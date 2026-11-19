@@ -1,0 +1,390 @@
+{
+  "status": "passed",
+  "passed": 93,
+  "total": 93,
+  "introduction_words": 541,
+  "annotation_words": {
+    "R1": 45,
+    "R2": 46,
+    "R3": 46,
+    "R4": 46,
+    "R5": 46,
+    "R6": 48,
+    "R7": 46
+  },
+  "scope": "Static files, cross references and example calculations, not completed system acceptance.",
+  "checks": [
+    {
+      "name": "introduction 400 to 800 words",
+      "status": "passed"
+    },
+    {
+      "name": "24 functional requirements",
+      "status": "passed"
+    },
+    {
+      "name": "11 use cases",
+      "status": "passed"
+    },
+    {
+      "name": "at least five detailed specifications",
+      "status": "passed"
+    },
+    {
+      "name": "at least ten glossary terms",
+      "status": "passed"
+    },
+    {
+      "name": "36 planned acceptance cases",
+      "status": "passed"
+    },
+    {
+      "name": "R1 annotation 30 to 60 words",
+      "status": "passed"
+    },
+    {
+      "name": "R2 annotation 30 to 60 words",
+      "status": "passed"
+    },
+    {
+      "name": "R3 annotation 30 to 60 words",
+      "status": "passed"
+    },
+    {
+      "name": "R4 annotation 30 to 60 words",
+      "status": "passed"
+    },
+    {
+      "name": "R5 annotation 30 to 60 words",
+      "status": "passed"
+    },
+    {
+      "name": "R6 annotation 30 to 60 words",
+      "status": "passed"
+    },
+    {
+      "name": "R7 annotation 30 to 60 words",
+      "status": "passed"
+    },
+    {
+      "name": "FR01 traceable to valid use case UI and test",
+      "status": "passed"
+    },
+    {
+      "name": "FR02 traceable to valid use case UI and test",
+      "status": "passed"
+    },
+    {
+      "name": "FR03 traceable to valid use case UI and test",
+      "status": "passed"
+    },
+    {
+      "name": "FR04 traceable to valid use case UI and test",
+      "status": "passed"
+    },
+    {
+      "name": "FR05 traceable to valid use case UI and test",
+      "status": "passed"
+    },
+    {
+      "name": "FR06 traceable to valid use case UI and test",
+      "status": "passed"
+    },
+    {
+      "name": "FR07 traceable to valid use case UI and test",
+      "status": "passed"
+    },
+    {
+      "name": "FR08 traceable to valid use case UI and test",
+      "status": "passed"
+    },
+    {
+      "name": "FR09 traceable to valid use case UI and test",
+      "status": "passed"
+    },
+    {
+      "name": "FR10 traceable to valid use case UI and test",
+      "status": "passed"
+    },
+    {
+      "name": "FR11 traceable to valid use case UI and test",
+      "status": "passed"
+    },
+    {
+      "name": "FR12 traceable to valid use case UI and test",
+      "status": "passed"
+    },
+    {
+      "name": "FR13 traceable to valid use case UI and test",
+      "status": "passed"
+    },
+    {
+      "name": "FR14 traceable to valid use case UI and test",
+      "status": "passed"
+    },
+    {
+      "name": "FR15 traceable to valid use case UI and test",
+      "status": "passed"
+    },
+    {
+      "name": "FR16 traceable to valid use case UI and test",
+      "status": "passed"
+    },
+    {
+      "name": "FR17 traceable to valid use case UI and test",
+      "status": "passed"
+    },
+    {
+      "name": "FR18 traceable to valid use case UI and test",
+      "status": "passed"
+    },
+    {
+      "name": "FR19 traceable to valid use case UI and test",
+      "status": "passed"
+    },
+    {
+      "name": "FR20 traceable to valid use case UI and test",
+      "status": "passed"
+    },
+    {
+      "name": "FR21 traceable to valid use case UI and test",
+      "status": "passed"
+    },
+    {
+      "name": "FR22 traceable to valid use case UI and test",
+      "status": "passed"
+    },
+    {
+      "name": "FR23 traceable to valid use case UI and test",
+      "status": "passed"
+    },
+    {
+      "name": "FR24 traceable to valid use case UI and test",
+      "status": "passed"
+    },
+    {
+      "name": "24 unique knowledge points",
+      "status": "passed"
+    },
+    {
+      "name": "all prerequisite identifiers exist",
+      "status": "passed"
+    },
+    {
+      "name": "prerequisites are acyclic",
+      "status": "passed"
+    },
+    {
+      "name": "resource catalogue has documentation video and PDF",
+      "status": "passed"
+    },
+    {
+      "name": "resource topics exist and links HTTPS",
+      "status": "passed"
+    },
+    {
+      "name": "seven editable models",
+      "status": "passed"
+    },
+    {
+      "name": "UC01_path_plan connected endpoints exist",
+      "status": "passed"
+    },
+    {
+      "name": "UC02_feedback_cycle connected endpoints exist",
+      "status": "passed"
+    },
+    {
+      "name": "BP01_initial_plan connected endpoints exist",
+      "status": "passed"
+    },
+    {
+      "name": "BP02_daily_learning connected endpoints exist",
+      "status": "passed"
+    },
+    {
+      "name": "BP03_adaptive_replan connected endpoints exist",
+      "status": "passed"
+    },
+    {
+      "name": "BP04_monthly_report connected endpoints exist",
+      "status": "passed"
+    },
+    {
+      "name": "DM01_domain connected endpoints exist",
+      "status": "passed"
+    },
+    {
+      "name": "use case diagrams cover all use cases",
+      "status": "passed"
+    },
+    {
+      "name": "UC01_path_plan PNG and SVG valid",
+      "status": "passed"
+    },
+    {
+      "name": "UC01_path_plan current image embedded in report",
+      "status": "passed"
+    },
+    {
+      "name": "UC02_feedback_cycle PNG and SVG valid",
+      "status": "passed"
+    },
+    {
+      "name": "UC02_feedback_cycle current image embedded in report",
+      "status": "passed"
+    },
+    {
+      "name": "BP01_initial_plan PNG and SVG valid",
+      "status": "passed"
+    },
+    {
+      "name": "BP01_initial_plan current image embedded in report",
+      "status": "passed"
+    },
+    {
+      "name": "BP02_daily_learning PNG and SVG valid",
+      "status": "passed"
+    },
+    {
+      "name": "BP02_daily_learning current image embedded in report",
+      "status": "passed"
+    },
+    {
+      "name": "BP03_adaptive_replan PNG and SVG valid",
+      "status": "passed"
+    },
+    {
+      "name": "BP03_adaptive_replan current image embedded in report",
+      "status": "passed"
+    },
+    {
+      "name": "BP04_monthly_report PNG and SVG valid",
+      "status": "passed"
+    },
+    {
+      "name": "BP04_monthly_report current image embedded in report",
+      "status": "passed"
+    },
+    {
+      "name": "DM01_domain PNG and SVG valid",
+      "status": "passed"
+    },
+    {
+      "name": "DM01_domain current image embedded in report",
+      "status": "passed"
+    },
+    {
+      "name": "UI01_onboarding PNG and SVG valid",
+      "status": "passed"
+    },
+    {
+      "name": "UI01_onboarding current image embedded in report",
+      "status": "passed"
+    },
+    {
+      "name": "UI02_today PNG and SVG valid",
+      "status": "passed"
+    },
+    {
+      "name": "UI02_today current image embedded in report",
+      "status": "passed"
+    },
+    {
+      "name": "UI03_path PNG and SVG valid",
+      "status": "passed"
+    },
+    {
+      "name": "UI03_path current image embedded in report",
+      "status": "passed"
+    },
+    {
+      "name": "UI04_calendar PNG and SVG valid",
+      "status": "passed"
+    },
+    {
+      "name": "UI04_calendar current image embedded in report",
+      "status": "passed"
+    },
+    {
+      "name": "UI05_availability PNG and SVG valid",
+      "status": "passed"
+    },
+    {
+      "name": "UI05_availability current image embedded in report",
+      "status": "passed"
+    },
+    {
+      "name": "UI06_journal PNG and SVG valid",
+      "status": "passed"
+    },
+    {
+      "name": "UI06_journal current image embedded in report",
+      "status": "passed"
+    },
+    {
+      "name": "UI07_quiz PNG and SVG valid",
+      "status": "passed"
+    },
+    {
+      "name": "UI07_quiz current image embedded in report",
+      "status": "passed"
+    },
+    {
+      "name": "UI08_results PNG and SVG valid",
+      "status": "passed"
+    },
+    {
+      "name": "UI08_results current image embedded in report",
+      "status": "passed"
+    },
+    {
+      "name": "UI09_replan PNG and SVG valid",
+      "status": "passed"
+    },
+    {
+      "name": "UI09_replan current image embedded in report",
+      "status": "passed"
+    },
+    {
+      "name": "UI10_monthly PNG and SVG valid",
+      "status": "passed"
+    },
+    {
+      "name": "UI10_monthly current image embedded in report",
+      "status": "passed"
+    },
+    {
+      "name": "report contains all requirement IDs",
+      "status": "passed"
+    },
+    {
+      "name": "report contains all use case IDs",
+      "status": "passed"
+    },
+    {
+      "name": "report contains all acceptance IDs",
+      "status": "passed"
+    },
+    {
+      "name": "interactive prototype contains 24 topics",
+      "status": "passed"
+    },
+    {
+      "name": "interactive prototype has all major page functions",
+      "status": "passed"
+    },
+    {
+      "name": "prototype labels demonstration boundary",
+      "status": "passed"
+    },
+    {
+      "name": "no real API key embedded in prototype",
+      "status": "passed"
+    },
+    {
+      "name": "reference examples passed",
+      "status": "passed"
+    }
+  ]
+}

@@ -1,0 +1,336 @@
+"""Build the editable Assignment 2 report from its text, diagrams and UI captures."""
+
+import argparse
+from pathlib import Path
+
+from docx import Document
+from docx.enum.table import WD_TABLE_ALIGNMENT, WD_CELL_VERTICAL_ALIGNMENT
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
+from docx.opc.constants import RELATIONSHIP_TYPE
+from docx.shared import Inches, Pt, RGBColor
+from PIL import Image
+
+from phase2_text import REFERENCES, SUMMARY
+
+
+ROOT = Path(__file__).resolve().parents[1]
+OUTPUT = ROOT / '31小组_SkillPath_Assignment2_设计报告.docx'
+TOTAL_WIDTH = 7.04
+FIGURES = ROOT / 'models' / 'phase2'
+CAPTURES = ROOT / 'ui' / 'phase2'
+
+
+def element(name, **attrs):
+    node = OxmlElement(f'w:{name}')
+    for key, value in attrs.items():
+        node.set(qn(f'w:{key}'), str(value))
+    return node
+
+
+class Report:
+    def __init__(self, draft=False):
+        self.doc = Document()
+        self.draft = draft
+        section = self.doc.sections[0]
+        section.page_width, section.page_height = Inches(8.27), Inches(11.69)
+        section.left_margin = section.right_margin = Inches(.615)
+        section.top_margin = section.bottom_margin = Inches(.69)
+        section.header_distance = section.footer_distance = Inches(.32)
+        for style in self.doc.styles:
+            if style.type == 1:
+                style.font.name = 'Calibri'
+                style.font.color.rgb = RGBColor.from_string('000000')
+                style.element.get_or_add_rPr().get_or_add_rFonts().set(qn('w:eastAsia'), 'Microsoft YaHei')
+                for border in list(style.element.xpath('.//w:pBdr')):
+                    border.getparent().remove(border)
+        normal = self.doc.styles['Normal']
+        normal.font.size = Pt(11)
+        normal.paragraph_format.line_spacing = 1.16
+        normal.paragraph_format.space_after = Pt(7)
+        for name, size, before, after in [('Title', 30, 0, 8), ('Subtitle', 13, 0, 15),
+                                           ('Heading 1', 22, 0, 10), ('Heading 2', 13, 10, 5)]:
+            style = self.doc.styles[name]
+            style.font.size = Pt(size)
+            style.font.bold = name != 'Subtitle'
+            style.font.italic = False
+            style.paragraph_format.space_before = Pt(before)
+            style.paragraph_format.space_after = Pt(after)
+            style.paragraph_format.keep_with_next = True
+            style.paragraph_format.line_spacing = 1.08
+        header = section.header.paragraphs[0]
+        header.add_run('系统分析与设计     第31组     Assignment 2').font.size = Pt(8.5)
+        footer = section.footer.paragraphs[0]
+        footer.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+        footer.add_run('SkillPath     ').font.size = Pt(8.5)
+        footer._p.append(element('fldSimple', instr='PAGE'))
+        props = self.doc.core_properties
+        props.title = 'SkillPath 第二阶段系统设计'
+        props.subject = 'System Analysis and Design Assignment 2'
+        props.author = '第31组 梁瀚文 李佳雨'
+
+    def p(self, text, size=None):
+        paragraph = self.doc.add_paragraph()
+        run = paragraph.add_run(text)
+        if size:
+            run.font.size = Pt(size)
+        return paragraph
+
+    def h(self, text):
+        return self.doc.add_heading(text, 2)
+
+    def page(self, title):
+        heading = self.doc.add_heading(title, 1)
+        heading.paragraph_format.page_break_before = True
+
+    def link(self, label, url):
+        paragraph = self.doc.add_paragraph()
+        hyperlink = element('hyperlink')
+        hyperlink.set(qn('r:id'), paragraph.part.relate_to(url, RELATIONSHIP_TYPE.HYPERLINK, is_external=True))
+        run = element('r')
+        props = element('rPr')
+        props.append(element('color', val='164C66'))
+        props.append(element('u', val='single'))
+        run.append(props)
+        target = element('t')
+        target.text = label
+        run.append(target)
+        hyperlink.append(run)
+        paragraph._p.append(hyperlink)
+
+    def table(self, headers, rows, widths, font=10):
+        table = self.doc.add_table(rows=0, cols=len(headers))
+        table.alignment = WD_TABLE_ALIGNMENT.CENTER
+        table.autofit = False
+        for column, width in zip(table.columns, widths):
+            column.width = Inches(width)
+        borders = element('tblBorders')
+        for side in ('top', 'left', 'bottom', 'right', 'insideH', 'insideV'):
+            borders.append(element(side, val='single', sz=5, color='D9D9D9'))
+        table._tbl.tblPr.append(borders)
+        for index, values in enumerate([headers, *rows]):
+            row = table.add_row()
+            row._tr.get_or_add_trPr().append(element('cantSplit'))
+            if index == 0:
+                row._tr.get_or_add_trPr().append(element('tblHeader'))
+            for cell, width, value in zip(row.cells, widths, values):
+                cell.width = Inches(width)
+                cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
+                cell_props = cell._tc.get_or_add_tcPr()
+                margins = element('tcMar')
+                for side in ('top', 'bottom', 'left', 'right'):
+                    margins.append(element(side, w=78 if side in ('top', 'bottom') else 106, type='dxa'))
+                cell_props.append(margins)
+                if index == 0:
+                    cell_props.append(element('shd', fill='E8EEF1'))
+                paragraph = cell.paragraphs[0]
+                paragraph.paragraph_format.space_after = Pt(0)
+                paragraph.paragraph_format.line_spacing = 1.07
+                run = paragraph.add_run(value)
+                run.font.size = Pt(font)
+                run.bold = index == 0
+        space = self.p('', 3)
+        space.paragraph_format.space_after = Pt(4)
+
+    def figure(self, name, caption, max_height, folder=FIGURES, width=TOTAL_WIDTH):
+        path = folder / f'{name}.png'
+        paragraph = self.doc.add_paragraph()
+        paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        paragraph.paragraph_format.space_after = Pt(3)
+        paragraph.paragraph_format.line_spacing = 1.0
+        paragraph.paragraph_format.keep_with_next = True
+        if path.exists():
+            with Image.open(path) as bitmap:
+                width = min(width, max_height * bitmap.width / bitmap.height)
+            picture = paragraph.add_run().add_picture(str(path), width=Inches(width))
+            picture._inline.docPr.set('descr', caption)
+        elif self.draft:
+            paragraph.add_run(f'[{name}]')
+        else:
+            raise FileNotFoundError(path)
+        note = self.p(caption, 9.5)
+        note.alignment = WD_ALIGN_PARAGRAPH.CENTER
+
+
+def build(draft=False):
+    r = Report(draft)
+    r.doc.add_paragraph('SkillPath 第二阶段系统设计', 'Title')
+    r.doc.add_paragraph('第31组   梁瀚文   李佳雨     2026年11月19日', 'Subtitle')
+    r.h('1  Design Summary')
+    for block in SUMMARY:
+        r.p(block)
+
+    r.page('2  架构与关键决策')
+    r.h('2.1  系统边界与逻辑架构')
+    r.p('学习者使用 SkillPath 安排 Python 学习、查看测验证据并管理自己的记录。预审资源由应用按 ID 解析。模型 API 接收按次组装的最小上下文，返回候选或建议。')
+    r.figure('G01_context', 'G01  系统上下文', 2.55)
+    r.figure('G02_logical', 'G02  逻辑架构与职责边界', 4.55)
+    r.p('计划生成组件负责提出方案，计划校验组件负责判定可行性，发布服务拥有写权限。测验、日志和报告各自维护本域记录。账户与数据组件协调跨域级联，冻结用户可下载的数据快照。', 10)
+
+    r.page('部署与技术架构')
+    r.figure('G03_deployment', 'G03  目标部署架构与本地演示', 4.6)
+    r.p('目标架构从单区域模块化单体起步。API 执行账号与记录归属检查。Worker 执行候选生成、月报封账、异步导出与到期注销。API 与 Worker 使用同一领域规则和数据库事务。')
+    r.table(['边界', '目标技术 / 备选', '选择依据'], [
+        ('浏览器', 'React + TypeScript / Vue、原生 JS', '静态部署与类型化组件。当前演示沿用来稿的原生 HTML、CSS 和 JS。'),
+        ('应用', 'FastAPI + Pydantic / Django', '同源 JSON API 和类型化 DTO。候选 Schema 与业务规则分别校验。'),
+        ('领域数据', 'PostgreSQL / SQLite', '版本事务、唯一约束与关联查询。SQLite 支撑单机演示。'),
+        ('后台与短期状态', 'Worker + Redis / PG 任务表', '长任务与请求隔离。Redis 存短期计数和缓存，发布真值在数据库。上线前测并发预算。'),
+        ('模型与规则', '服务端 DeepSeek JSON 适配器 + Python / 本地模型', '以已有 Schema 和 Python 规则起步，适配器封装供应商差异。'),
+    ], [1.15, 2.16, 3.73])
+
+    r.page('关键决策记录')
+    r.table(['编号与选择', '考虑过的方案', '依据与代价'], [
+        ('ADR-01 候选与发布分离', '模型直接写计划，或只用规则', '模型可表达软偏好，确定性校验保证可行。需要同时维护 Schema 与业务约束。'),
+        ('ADR-02 从证据派生掌握度', '在账户或节点表保存分数', '保持证据可复算，避免来源漂移。读路径增加聚合和缓存失效成本。'),
+        ('ADR-03 复习到期保留分数', '以时间衰减自动扣分', '到期是提醒，测验是观测。以界面说明区分复习风险与成绩变化。'),
+        ('ADR-04 计划版本追加', '直接覆盖计划和任务', '来源、差异和保护任务可追溯。需监控存储，裁剪策略待验证。'),
+        ('ADR-05 常驻规则排程', '只在异常分支临时运行', '可独立处理无授权与服务故障。两种候选共用不变式测试。'),
+        ('ADR-06 模块化单体', '每个领域拆微服务', '两人团队共享事务与部署。通过模块接口约束内部依赖。'),
+        ('ADR-07 按数据类型处理删除', '全部允许逐条删除，或全量保留', '保留证据链并支持清除日志及其标签。账户注销清除个人证据。历史报告需保留删除影响提示。'),
+    ], [1.85, 2.03, 3.16], 10.1)
+    r.h('优先质量属性')
+    r.table(['属性', '设计机制与可检查结果'], [
+        ('隐私与安全', '会话与记录归属检查、同意前置、密钥仅服务端。AT37 至 AT42 覆盖数据权利。'),
+        ('可靠性与追溯', '事务提交、发布版本比较及幂等键。提交重试应回原结果，冲突保留当前有效计划。'),
+        ('性能', '按账户和知识点索引证据，长任务异步。目标为 20 并发时非 AI 典型请求 P95 ≤2秒（NFR-P1/P2）。'),
+        ('可维护性', '集中维护规则阈值、Schema 与任务原因码。模型和规则方案执行相同校验，分别记录违反项。'),
+    ], [1.65, 5.39])
+
+    r.page('模型角色与执行护栏')
+    r.table(['角色', '按次上下文', '输出与批准'], [
+        ('Planner', '阶段目标、证据摘要、时段与资源 ID', '计划候选 JSON。校验后由发布服务依授权处理。'),
+        ('Diagnostician', '单独同意后的脱敏日志片段、课程节点', '候选困难标签。用户逐项确认后才进入排程。'),
+        ('Narrator', '可复算月度指标与已确认困难摘要', '带事实依据的建议。学习者确认后才能形成新目标。'),
+    ], [1.35, 2.54, 3.15])
+    r.p('编排服务先核对同意、版本、额度与预算，再请求模型。BR22 的试用基线为每账号每日最多20次、间隔至少10秒、单次0.10元和全组每日5元。候选调用超时设为20秒，业务修复最多两次，仍不可用时请求规则排程。')
+    r.figure('G13_validation', 'G13  计划候选的确定性校验', 4.55)
+    r.p('上下文由服务端读接口按需组装。目标设计的工具等价接口是课程目录、证据摘要、可用时间和资源查询。模型写工具数为零。单次上下文不形成模型长期记忆，缓存按账户与资料版本隔离。日志、资源与模型输出都作为数据解析。')
+
+    r.page('3  设计模型')
+    r.h('3.1  领域结构与责任归属')
+    r.p('读模型按账户和知识点重算掌握度，评估域拥有有效测验记录。计划版本引用来源事件，日志的困难标签引用原记录。账户注销是跨领域删除流程。')
+    r.figure('G04_domain', 'G04  领域类图与派生读模型', 7.35)
+    r.p('关系、关键属性与职责以图为准。课程知识点仍使用 Part I 的 K01 至 K24 和同一组前置依赖、资源白名单。', 10)
+
+    r.page('知识点状态与测验证据')
+    r.figure('G05_mastery_state', 'G05  知识点五状态状态机（FR05、BR11 至 BR16）', 6.2)
+    r.table(['检查场景', '状态及解释'], [
+        ('第1天 3/3', '学习中。一个自然日和3题尚未满足最小证据要求。'),
+        ('第2天 2/3', '已掌握。两个自然日共5/6，即83.3%，最新批次为2/3。'),
+        ('判定到期无新证据', '已掌握节点显示到期复习提示，仍为83.3%。学习中和复测变弱仍可有复习日期。'),
+        ('第三个证据日 0/3', '复测变弱。窗口变为5/9，即55.6%。保留题量与证据日期作为解释。'),
+    ], [2.08, 4.96])
+    r.p('同一知识点同一自然日仅采用最后一个有效批次，最多取最近三个有证据日期。学习活动、日志、标签及时间事件没有计分输入。', 10)
+
+    r.page('计划生成与任务生命周期')
+    r.figure('G08_plan_sequence', 'G08  计划生成校验与版本发布顺序', 4.95)
+    r.figure('G06_task_state', 'G06  计划任务生命周期与重排保护', 3.4)
+    r.p('首发须确认。自动发布限已授权范围，并在发布时再次检查资料和计划基版本。撤销产生新的版本，恢复仍可执行的未来任务。', 10)
+
+    r.page('测验提交与日志确认')
+    r.figure('G09_quiz_sequence', 'G09  提交计分与状态派生顺序', 4.6)
+    r.figure('G10_journal_sequence', 'G10  学习日志与困难确认顺序', 3.28)
+    r.p('测验服务在有效提交后生成每日证据。日志困难须经用户确认才进入排程，供调整优先级。', 10)
+
+    r.page('账户会话与数据权利')
+    r.figure('G07_login_sequence', 'G07  登录和今日首页顺序（目标设计）', 2.65)
+    r.figure('G11_account_sequence', 'G11  数据导出、日志删除和账户注销顺序', 5.52)
+
+    r.page('4  需求更新与变更记录')
+    r.p('以下为 Part I SRS v2.0 的增量。其余编号延用原 SRS 和验收计划。UC12 由已登录学习者从「账户与数据」进入，完成导出、日志删除、授权撤回和注销管理。')
+    r.table(['需求', '设计要求', '验收'], [
+        ('FR25 数据导出', '异步打包 JSON 与 CSV。包括账号设置、目标、空闲、日志、测验、计划版本与月报。状态与文件按记录归属保护。', 'AT37'),
+        ('FR26 删除日志', '支持单条及日期区间，执行前展示影响。移除正文、自报时长、分析缓存与来源标签，并更新当前月日志统计。', 'AT38'),
+        ('FR27 注销账户', '确认后进入7天冷静期。期间可使用和撤销，到期停用访问并级联清理。重复执行结果一致。', 'AT39'),
+        ('FR28 数据分级', '用户生成内容支持相应删除入口。测验作答、快照与分数可导出，统一随账户注销清除。', 'AT40'),
+        ('FR29 清除及保留', '清除个人记录、会话、导出和缓存。允许保留无法关联回个人的注销执行状态。备份过期时限在上线前确定。', 'AT41'),
+        ('FR30 选择与撤回同意', '用户可管理计划与日志的模型授权。撤回阻断后续外发，清除对应分析缓存，已保存的人工确认结果依资料生命周期处理。', 'AT42'),
+    ], [1.65, 4.62, .77])
+    r.h('业务规则增量')
+    r.table(['编号', '规则'], [
+        ('BR25  数据分级', '日志与评估证据按 FR28 处理。删除日志不改变测验证据。'),
+        ('BR26  冷静期与清除', '以申请时间加7天计算截止点。到期拒绝敏感访问，并按依赖清除记录与派生数据。'),
+        ('BR27  删除传播', '日志删除解除来源标签并使含原文的服务端导出失效。实时月重算。封账快照保留数值并独立标记删除影响。'),
+        ('BR28  同意授权', '每次模型调用检查账号同意与用途。撤回后后续请求停止外发，排程使用规则候选。'),
+    ], [1.65, 5.39])
+    r.p('NFR-S3 要求数据权利操作可验证。导出的身份归属、日志删除的证据不变和到期注销的不可访问性须通过 AT37 至 AT42 的复验。', 10)
+
+    r.page('需求追溯与新增验收')
+    r.table(['变更', '触发原因', '改动与追溯'], [
+        ('C-01 账户生命周期', '一阶段反馈缺少数据操作', 'FR25–FR27、UC12、G11、UI11、AT37–AT39。'),
+        ('C-02 数据分级与清除', '证据和日志产生不同依赖', 'FR28–FR29、BR25–BR27、ADR-07、AT40–AT41。'),
+        ('C-03 撤回同意', '明确撤回后的调用和缓存处理', 'FR24、FR30、BR28、AI-P1、AT42。'),
+        ('C-04 五状态形式化', '一阶段反馈建议用图', 'FR05 / FR18 以 G05 定义颜色和文字，已掌握到期保留分数。见 UI03、UI08。'),
+        ('C-05 证据派生', '避免分数副本与证据漂移', 'FR17 从有效批次派生分数，展示题量和日期。见 ADR-02、G04、G09。'),
+        ('C-06 未来任务保护', '重排与执行可能并发', 'FR19 / FR20 只调整未来、未开始且未锁定任务。新发布追加版本。见 G06、G08。'),
+        ('C-07 校验与发布', '模型接入需要明确可判定边界', 'FR08 执行 G13 七项校验并解释未排原因。FR24 禁止模型写工具。见 AT09–AT11。'),
+        ('C-08 首次测验澄清', '两日期门槛在状态图中可见', 'BR13、G05、AT22。验证首次满分只能进入学习中。'),
+    ], [1.62, 1.73, 3.69], 9.8)
+    r.table(['场景', '准备与操作', '通过条件'], [
+        ('AT37 导出', '有各类记录，提交个人导出；以另一账号访问该导出。', '本人文件完整可读，跨账号拒绝。'),
+        ('AT38 删除日志', '有确认标签和自报时长；分别执行单条与区间删除。', '原文、时长、标签移除，当前月重算，分数不变。'),
+        ('AT39 申请及取消', '申请后第6天撤回，重新申请并越过第7天重试任务。', '撤回后账号可用；到期清除只执行一次。'),
+        ('AT40 证据边界', '搜索逐条删除测验操作；触发整账户注销。', '证据无逐条删除入口，随注销清除。'),
+        ('AT41 清除与保留', '检查有日志、报告、任务、会话与导出的账户。', '注销后个人数据不可读。日志删除不覆盖封账快照。'),
+        ('AT42 撤回同意', '授权后撤回，再提交计划生成与日志分析。', '无新外发，计划可走规则候选，分析缓存失效。'),
+    ], [1.42, 2.83, 2.79])
+
+    r.page('5  界面与用户体验')
+    r.p('新原型采用提供的 HTML 中的侧栏、纸色背景、绿色层级和路径图。首页集中显示任务、复习和测验，路径节点用文字搭配颜色展示状态和证据。')
+    r.figure('UI02_today', 'UI02  今日首页的任务与学习入口', 3.75, CAPTURES)
+    r.figure('UI03_path', 'UI03  知识路径与节点依据', 3.75, CAPTURES)
+    r.p('完整界面包括初始目标（UI01）、今日（UI02）、路径（UI03）、日历（UI04）、可用时间（UI05）、日志（UI06）、测验（UI07）、证据（UI08）、调整（UI09）、月报（UI10）及账户（UI11）。', 10)
+
+    r.page('关键操作与用户流程')
+    r.figure('G12_user_flows', 'G12  目标计划、日常学习及账户数据用户流程', 3.9)
+    r.figure('UI11_account', 'UI11  账户与数据设置', 3.85, CAPTURES)
+    r.p('UI11 独立于首次引导。用户在同一页面理解导出、日志删除、授权及冷静期状态。调整预览与确认入口见原型 UI09。窄屏使用任务和节点列表并保留文字状态。', 10)
+
+    r.page('6  待验证问题与风险')
+    r.table(['问题与影响', 'Part III 验证方法或决策条件'], [
+        ('模型首轮可用率与费用', '50组生成案例。分别记空返回、解析、Schema、规则错误、耗时和成本。首次通过率低于60%时重新评估模型角色。'),
+        ('题库覆盖与重复练习偏差', '逐项检查24个知识点至少6道不同的预审题。题量不足展示未覆盖点。'),
+        ('首次满分仍显示学习中', '5名学习者完成自测并解释该状态。若多数误解，先调整证据说明，再评估阈值。'),
+        ('计划频繁变化或授权不明', '让用户判断哪些修改应确认，并回到日历复述差异。比较立即重排和按日合并事件。'),
+        ('证据查询及冲突开销', '对照 NFR-P1/P2 压测，另测100知识点×1000批次。模拟并发提交与发布，检查幂等和冲突率。'),
+        ('数据权利与封账口径', '执行 AT37–AT42，分别检查实时重算、历史标记和到期清除。补做跨账号与备份过期验证。'),
+        ('日历粒度与负荷', '观察5名用户如何切换日周月和定位未排项目，以任务实际用时检验80%负荷基线。'),
+    ], [2.45, 4.59])
+    r.p('暂保留计划版本全集，等测出记录增长后确定裁剪。阶段历史归属、自动重排节流、备份过期时限与弱网恢复列为后续设计决策。')
+    r.h('7  AI 工具反思')
+    r.table(['工具', '贡献', '输出检查与局限'], [
+        ('DeepSeek', '初拟 ADR、状态迁移、账户规则与图示规格。', '图示规格需比对已有实现。草稿把到期扩展到多种状态，也给出相互冲突的删除后月报口径。'),
+        ('ChatGPT / Codex', '对照作业、SRS 与原规则重写设计，绘图并调整 HTML 及演示 API。', '以原规则和代表场景复核首次计分与到期行为，明确目标与本地服务边界。真实模型表现与学习效果仍需测量。'),
+    ], [1.37, 2.42, 3.25])
+    r.p('采纳草稿对账户生命周期和候选校验的组织方式。以状态图、事件顺序、要求追溯与端到端演示检查关键主张。模型生成是辅助材料，团队须复核设计选择及分工记录。', 10)
+
+    r.page('8  注释参考文献')
+    for heading, url, blocks in REFERENCES[:2]:
+        r.h(heading)
+        for block in blocks:
+            r.p(block, 10.5)
+        r.link(url, url)
+
+    r.page('参考文献与成员贡献')
+    heading, url, blocks = REFERENCES[2]
+    r.h(heading)
+    for block in blocks:
+        r.p(block, 10.5)
+    r.link(url, url)
+    r.h('9  成员贡献')
+    r.p('下表依据 Part I 已记录方向及 Part II 草稿整理。第二阶段的实际贡献仍待两位成员提交前共同核实。')
+    r.table(['成员', '分析与建模', '设计与决策'], [
+        ('梁瀚文', '目标、可用时间、知识路径与可验证掌握规则。对应领域类图、状态机。', '知识树与可用时间，证据派生与到期显示决策（ADR-02、03）。'),
+        ('李佳雨', '测验、日志和报告场景。对应计划、测验交互与任务生命周期。', '候选接口、规则排程、质量与报告（ADR-01、05）。'),
+        ('共同', '账户生命周期需求与三种架构视图评审。', '计划版本、部署边界与数据分级（ADR-04、06、07）。'),
+    ], [1.02, 2.97, 3.05])
+    return r.doc
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--output', type=Path, default=OUTPUT)
+    parser.add_argument('--draft', action='store_true', help='Allow figures that are still being authored.')
+    args = parser.parse_args()
+    build(args.draft).save(args.output)

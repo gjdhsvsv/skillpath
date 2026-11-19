@@ -1,0 +1,180 @@
+{
+  "status": "passed",
+  "scope": "SRS reference-rule examples only; no production backend, real model, performance or user test was executed.",
+  "passed": 43,
+  "total": 43,
+  "checks": [
+    {
+      "name": "day horizon",
+      "status": "passed"
+    },
+    {
+      "name": "seven day horizon",
+      "status": "passed"
+    },
+    {
+      "name": "rolling month horizon",
+      "status": "passed"
+    },
+    {
+      "name": "month end clamping",
+      "status": "passed"
+    },
+    {
+      "name": "unassessed is not zero",
+      "status": "passed"
+    },
+    {
+      "name": "one date cannot light a node",
+      "status": "passed"
+    },
+    {
+      "name": "two date mastery threshold",
+      "status": "passed"
+    },
+    {
+      "name": "score decimal rounding",
+      "status": "passed"
+    },
+    {
+      "name": "new weak evidence turns orange",
+      "status": "passed"
+    },
+    {
+      "name": "weakened score uses all recent evidence",
+      "status": "passed"
+    },
+    {
+      "name": "same date only final batch",
+      "status": "passed"
+    },
+    {
+      "name": "only last three dates",
+      "status": "passed"
+    },
+    {
+      "name": "invalid batch excluded",
+      "status": "passed"
+    },
+    {
+      "name": "not due one minute before",
+      "status": "passed"
+    },
+    {
+      "name": "due exact boundary",
+      "status": "passed"
+    },
+    {
+      "name": "time does not change score",
+      "status": "passed"
+    },
+    {
+      "name": "48 minute valid candidate",
+      "status": "passed"
+    },
+    {
+      "name": "one minute capacity overflow rejected",
+      "status": "passed"
+    },
+    {
+      "name": "overlap rejected",
+      "status": "passed"
+    },
+    {
+      "name": "outside availability rejected",
+      "status": "passed"
+    },
+    {
+      "name": "outside horizon rejected",
+      "status": "passed"
+    },
+    {
+      "name": "unknown resource rejected",
+      "status": "passed"
+    },
+    {
+      "name": "resource topic mismatch rejected",
+      "status": "passed"
+    },
+    {
+      "name": "stale plan rejected",
+      "status": "passed"
+    },
+    {
+      "name": "stale profile rejected",
+      "status": "passed"
+    },
+    {
+      "name": "unmet prerequisite needs condition",
+      "status": "passed"
+    },
+    {
+      "name": "conditional task can follow earlier quiz gate",
+      "status": "passed"
+    },
+    {
+      "name": "future gate cannot unlock earlier task",
+      "status": "passed"
+    },
+    {
+      "name": "protected task cannot change",
+      "status": "passed"
+    },
+    {
+      "name": "stage deadline cannot be silently extended",
+      "status": "passed"
+    },
+    {
+      "name": "protected task outside new availability blocks publication",
+      "status": "passed"
+    },
+    {
+      "name": "completion rate fixed denominator",
+      "status": "passed"
+    },
+    {
+      "name": "zero activity rate is not applicable",
+      "status": "passed"
+    },
+    {
+      "name": "first plan requires confirmation",
+      "status": "passed"
+    },
+    {
+      "name": "authorized within bounds can be automatic",
+      "status": "passed"
+    },
+    {
+      "name": "goal changes need confirmation",
+      "status": "passed"
+    },
+    {
+      "name": "invalid plans cannot publish",
+      "status": "passed"
+    },
+    {
+      "name": "normal plan cost",
+      "status": "passed"
+    },
+    {
+      "name": "journal cost",
+      "status": "passed"
+    },
+    {
+      "name": "monthly report cost",
+      "status": "passed"
+    },
+    {
+      "name": "maximum call cost",
+      "status": "passed"
+    },
+    {
+      "name": "missing stage topic cannot pass",
+      "status": "passed"
+    },
+    {
+      "name": "full stage pass",
+      "status": "passed"
+    }
+  ]
+}
