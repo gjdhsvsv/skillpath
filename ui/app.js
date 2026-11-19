@@ -3,7 +3,7 @@
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const h = value => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[ch]);
-const ROUTES = {home:"首页 · 今日",path:"学习路径",plan:"学习计划",journal:"学习日志",quiz:"测验中心",report:"月度报告",settings:"目标与时间",account:"账户与数据",replan:"调整预览"};
+const ROUTES = {home:"首页 · 今日",path:"学习路径",plan:"学习计划",journal:"学习日志",quiz:"测验中心",report:"月度报告",settings:"目标与时间",account:"账户与数据",replan:"调整预览",probe:"定向验证"};
 const LEGACY_ROUTES = {today:"home",calendar:"plan",onboarding:"settings",availability:"settings"};
 const LABELS = {unassessed:"未评估",learning:"学习中",mastered:"已掌握",due:"到期复习",weakened:"复测变弱"};
 const TASK_LABELS = {planned:"待开始",pending:"待开始",started:"进行中",in_progress:"进行中",skipped:"待重排",completed:"已完成",done:"已完成",overdue:"已逾期",pending_replan:"待重排",replanned:"已重排",cancelled:"已取消"};
@@ -125,11 +125,12 @@ function navigate() {
   render();
   $("#view").focus({preventScroll:true});
   window.scrollTo(0,0);
+  if (["report","probe"].includes(controller.route)) void loadLearningReport();
 }
 function render() {
   const state = controller.state;
   const active = state.account.status === "deleted" ? "account" : controller.route;
-  const railPage = active === "replan" ? "plan" : active;
+  const railPage = {replan:"plan",probe:"quiz"}[active] || active;
   $(".u-name").textContent = state.account.name || "演示学习者";
   $(".u-goal").textContent = state.goal?.stage || "SkillPath";
   $("#crumb").textContent = ROUTES[active];
@@ -486,7 +487,8 @@ function quizView() {
   const select = ids.length ? `<form class="form" data-form="issue-quiz"><div class="field"><label for="quizTopic">选择本批知识点</label><select id="quizTopic" name="topic" required>${ids.map(id => `<option value="${h(id)}"${choice === id ? " selected" : ""}>${h(id)} ${h(topicName(id))}</option>`).join("")}</select></div>
     <div><button class="btn primary" type="submit"${standalone ? " disabled" : ""}>开始测验</button></div></form>` : empty("当前模式没有已覆盖的知识点。请设置阶段范围，或选择其他模式。");
   const scope = panel("测验范围",select + body(`<p class="quiet">本地题库覆盖 K01–K10。每批演示一个知识点、3 道题，阶段完整覆盖由正式实现检查。</p>`));
-  let active = modes + scope;
+  const probeEntry = panel("定向验证",body(`<div class="row"><p class="quiet">针对 for 循环和 range 边界获取一条可追溯的学习证据。</p>${action("browse-probes","选择子技能")}</div>`));
+  let active = modes + scope + probeEntry;
   if (attempt && !result) {
     const questions = attempt.questions.map((q,index) => `<fieldset class="fieldset q-item"><legend class="q-stem">${index + 1}. ${h(q.text)}</legend><div class="opts">${q.options.map((option,i) => `<label class="opt"><input required type="radio" name="${h(q.id)}" value="${i}"><span>${h(option)}</span></label>`).join("")}</div></fieldset>`).join("");
     active = panel(topicName(attempt.topic_id) + " · " + MODES[quizMode][0],`<form class="form quiz-body" data-form="submit-quiz">${questions}<div><button class="btn primary" type="submit">提交作答</button></div></form>`,attempt.expires_at ? "截止 " + formatTime(attempt.expires_at) : "3 题");
@@ -543,16 +545,21 @@ function reportView() {
   const minutes = logs.filter(item => item.date.startsWith(report.month)).reduce((minutes,log) => minutes + (log.minutes || 0),0);
   const rate = report.committed ? (report.completed_on_time / report.committed * 100).toFixed(1) + "%" : "—";
   const [year,month] = report.month.split("-");
-  const metrics = [["按时完成率",rate,`${report.completed_on_time} / ${report.committed} 项`],["有效测验批次",report.quiz_batches,"批"],["日志篇数",report.journal_count,"条"],["自报学习时长",minutes,"分钟"]];
-  const stats = `<div class="stat-row">${metrics.map(([label,value,unit]) => `<div class="stat"><p class="s-k">${h(label)}</p><p class="s-v num">${h(value)} <small>${h(unit)}</small></p></div>`).join("")}</div>`;
+  const metrics = [
+    ["按时完成率",rate,`${report.completed_on_time} / ${report.committed} 项`],
+    ["常规测验批次",report.quiz_batches,"批"],
+    ["学习日志",report.journal_count,"条"],
+    ["自报学习时长",minutes,"分钟"]
+  ];
+  const stats = `<dl class="engagement-stats">${metrics.map(([label,value,unit]) => `<div><dt>${h(label)}</dt><dd class="num">${h(value)} <small>${h(unit)}</small></dd></div>`).join("")}</dl>`;
   const stateRows = Object.keys(LABELS).map(key => {
     const count = topics.filter(t => t.state === key).length;
     return `<li class="rl-item">${badge(key)}<span class="arw">${count} 个知识点</span></li>`;
   }).join("");
-  const flagged = topics.filter(t => t.state === "due" || t.state === "weakened");
-  const advice = flagged.length ? `<p>优先复习或复测以下知识点。</p>${flagged.map(t => `<div class="row"><button class="linklike" type="button" data-action="node" data-value="${h(t.id)}">${h(t.name)}</button>${badge(t.state)}</div>`).join("")}` : "<p>按阶段目标和可用时间规划下一步。</p>";
-  return heading(`${year} 年 ${Number(month)} 月学习报告`,"按时完成率以到期的已承诺任务为分母。日志时长来自个人填写。",link("settings","查看阶段目标"),`截至 ${report.as_of} · 当月进行中`) +
-    `<div class="report-grid"><div class="section-stack">${stats}${panel("知识状态分布",`<ul class="report-list">${stateRows}</ul>`)}</div><aside>${panel("下一步",body(advice))}</aside></div>`;
+  const engagement = panel("学习参与度",stats + body('<p class="quiet">任务和日志反映当月学习投入。按时完成率以当月已到期的已承诺任务为分母。</p>'),"本月");
+  const knowledge = panel("知识路径状态",`<ul class="report-list">${stateRows}</ul>` + body('<p class="quiet">这些状态沿用常规测验，用于学习路径和排程。</p>'),"计划参考");
+  return heading(`${year} 年 ${Number(month)} 月学习报告`,"查看哪些子技能已有证据、证据有哪些局限，以及下一条最值得做的验证。",link("settings","查看阶段目标"),`截至 ${report.as_of} · 当月进行中`) +
+    `<div class="report-grid evidence-report"><div class="section-stack">${learningMonthPicker()}<div class="section-stack" id="learningReport" data-month="${h(selectedEvidenceMonth())}">${learningReportContent()}</div></div><aside class="section-stack">${engagement}${knowledge}</aside></div>`;
 }
 
 Object.assign(VIEWS,{quiz:quizView,settings:settingsView,report:reportView});

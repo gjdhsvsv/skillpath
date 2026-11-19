@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'design'))
 
 from demo_data import SHANGHAI
 from demo_server import DemoApp, DemoServer
+from learning_catalog import CATALOG
 
 
 class DemoApiTest(unittest.TestCase):
@@ -69,6 +70,28 @@ class DemoApiTest(unittest.TestCase):
             time.sleep(0.05)
         self.fail('asynchronous export did not complete')
 
+    def learning_report(self, month=None):
+        suffix = f'?month={month}' if month else ''
+        return self.request('GET', '/api/learning/report' + suffix)
+
+    def learning_probe(self, skill_id='K10.range-stop'):
+        return self.request('POST', '/api/learning/probes', {'skill_id': skill_id}, 201)
+
+    def learning_answer(self, probe, option_id, expected=200):
+        url = f"/api/learning/probes/{probe['id']}/submit"
+        return self.request('POST', url, {'option_id': option_id}, expected)
+
+    def learning_skill(self, report, skill_id='K10.range-stop'):
+        return next(row for row in report['subskills'] if row['id'] == skill_id)
+
+    def learning_item(self, probe):
+        family = CATALOG[probe['skill_id']]['families'][probe['family']]
+        return next(item for item in family if item['variant'] == probe['variant'])
+
+    def pass_learning_probe(self, probe):
+        self.now += timedelta(seconds=15)
+        return self.learning_answer(probe, self.learning_item(probe)['answer'])
+
     def test_same_origin_ui_and_five_states(self):
         self.assertIn(b'SkillPath', self.request('GET', '/'))
         state = self.state()
@@ -111,6 +134,214 @@ class DemoApiTest(unittest.TestCase):
         self.assertEqual(error['error']['code'], 'quiz_expired')
         self.assertEqual(self.answer(first, [1, 0, 2])['correct'], result['correct'])
         self.assertEqual(self.topic('K10')['questions'], 3)
+
+    def test_learning_report_keeps_legacy_quizzes_and_engagement_out_of_pilot_evidence(self):
+        before = self.learning_report()
+        self.assertEqual({row['id'] for row in before['subskills']}, {
+            'K09.for-items', 'K10.range-stop', 'K10.range-index',
+        })
+        self.assertEqual(before['coverage']['pilot_subskills'], 3)
+        self.assertEqual(before['coverage']['observed_subskills'], 0)
+
+        for _ in range(2):
+            quiz = self.request('POST', '/api/quizzes', {'topic_id': 'K10'}, 201)
+            self.answer(quiz, [1, 0, 2])
+            self.now += timedelta(days=1)
+        self.assertEqual(self.topic('K10')['core_state'], 'mastered')
+        self.request('POST', '/api/journals', {'text': '复习了 range', 'minutes': 45, 'topic_ids': ['K10']})
+        after = self.learning_report()
+        self.assertEqual(after['coverage'], before['coverage'])
+        self.assertTrue(all(not row['observations'] for row in after['subskills']))
+
+    def test_issued_learning_probe_exposes_no_answer_and_is_not_yet_evidence(self):
+        probe = self.learning_probe()
+        self.assertEqual(probe['skill_id'], 'K10.range-stop')
+        self.assertEqual(len({option['id'] for option in probe['options']}), len(probe['options']))
+        self.assertTrue(all(set(option) == {'id', 'text'} for option in probe['options']))
+        self.assertTrue({'answer', 'correct_option', 'correct_option_id', 'feedback'}.isdisjoint(probe))
+
+        after = self.learning_report()
+        self.assertEqual(after['coverage']['observation_count'], 0)
+        self.assertEqual(self.learning_skill(after)['observations'], [])
+
+    def test_learning_hint_is_recorded_server_side_and_retry_does_not_duplicate(self):
+        probe = self.learning_probe()
+        hint = self.request('POST', f"/api/learning/probes/{probe['id']}/help", {})
+        self.assertTrue(hint['help_used'])
+        self.assertTrue(hint['hint']['text'])
+        self.now += timedelta(seconds=12)
+        expected = self.learning_item(probe)['answer']
+        result = self.learning_answer(probe, expected)
+        observation = result['observation']
+        self.assertTrue(observation['correct'])
+        self.assertTrue(observation['help_used'])
+        self.assertEqual(observation['signal'], 'assisted')
+        self.assertEqual(result['report']['coverage']['observation_count'], 1)
+        self.assertEqual(result['report']['coverage']['independent_count'], 0)
+        self.assertEqual(self.topic('K10')['core_state'], 'unassessed')
+
+        self.now += timedelta(minutes=31)
+        retry = self.learning_answer(probe, expected)
+        self.assertEqual(retry['observation'], observation)
+        self.assertEqual(retry['report']['coverage']['observation_count'], 1)
+        alternate = next(option['id'] for option in probe['options'] if option['id'] != expected)
+        self.learning_answer(probe, alternate, expected=409)
+
+    def test_learning_repeat_after_fresh_practice_items_are_used_stays_practice(self):
+        skill = 'K10.range-stop'
+        families = CATALOG[skill]['families']
+        fresh_count = sum(len(families[key]) for key in ('diagnostic', 'confirmation', 'disambiguation'))
+        seen = set()
+        for _ in range(fresh_count):
+            probe = self.learning_probe(skill)
+            seen.add(probe['variant'])
+            self.request('POST', f"/api/learning/probes/{probe['id']}/help", {})
+            self.pass_learning_probe(probe)
+        self.assertEqual(len(seen), fresh_count)
+
+        repeated = self.learning_probe(skill)
+        self.assertIn(repeated['variant'], seen)
+        report = self.pass_learning_probe(repeated)
+        self.assertEqual(report['observation']['signal'], 'repeated')
+        self.assertFalse(report['observation']['first_seen'])
+        self.assertEqual(report['report']['coverage']['independent_count'], 0)
+
+    def test_learning_boundary_error_recommends_contrastive_probe(self):
+        initial = self.learning_probe()
+        self.assertEqual(initial['family'], 'diagnostic')
+        wrong = next(option['id'] for option in self.learning_item(initial)['options']
+                     if option.get('pattern_id') == 'stop_included')
+        self.now += timedelta(seconds=15)
+        result = self.learning_answer(initial, wrong)
+        self.assertFalse(result['observation']['correct'])
+        self.assertEqual(result['observation']['pattern_id'], 'stop_included')
+        skill = self.learning_skill(result['report'])
+        hypotheses = {candidate['id']: candidate for candidate in skill['patterns']}
+        self.assertEqual(hypotheses['stop_included']['count'], 1)
+        self.assertEqual(hypotheses['stop_included']['status'], 'suspected')
+        self.assertEqual(skill['next_probe']['family'], 'disambiguation')
+
+        followup = self.learning_probe()
+        self.assertEqual(followup['family'], 'disambiguation')
+        self.assertNotEqual(followup['variant'], initial['variant'])
+        second = self.pass_learning_probe(followup)
+        skill = self.learning_skill(second['report'])
+        self.assertEqual(skill['status'], 'conflicting_evidence')
+        by_id = {row['id']: row for row in skill['observations']}
+        self.assertFalse(by_id[result['observation']['id']]['correct'])
+        self.assertTrue(by_id[second['observation']['id']]['correct'])
+
+    def test_learning_retention_requires_elapsed_time_and_a_new_variant(self):
+        self.now = self.now.replace(hour=23, minute=55)
+        issued = []
+        for _ in range(2):
+            probe = self.learning_probe()
+            issued.append(probe)
+            self.pass_learning_probe(probe)
+        self.assertEqual(len({probe['family'] for probe in issued}), 2)
+        last_practice = self.now
+
+        self.now += timedelta(minutes=15)
+        next_probe = self.learning_skill(self.learning_report())['next_probe']
+        if next_probe['family'] == 'retention':
+            self.assertGreater(datetime.fromisoformat(next_probe['available_at']), self.now)
+
+        self.now = last_practice + timedelta(hours=24, seconds=1)
+        delayed = self.learning_probe()
+        self.assertEqual(delayed['family'], 'retention')
+        self.assertNotIn(delayed['variant'], {probe['variant'] for probe in issued})
+        result = self.pass_learning_probe(delayed)
+        self.assertTrue(result['observation']['first_seen'])
+        self.assertEqual(result['observation']['signal'], 'independent')
+        self.assertTrue(result['observation']['retention_eligible'])
+        self.assertGreaterEqual(result['observation']['delay_hours'], 24)
+        self.assertEqual(result['report']['coverage']['independent_count'], 3)
+
+        transfer = self.learning_probe()
+        self.assertEqual(transfer['family'], 'transfer')
+        wrong = next(option['id'] for option in transfer['options'] if option['id'] != self.learning_item(transfer)['answer'])
+        self.now += timedelta(seconds=15)
+        skill = self.learning_skill(self.learning_answer(transfer, wrong)['report'])
+        self.assertEqual(skill['dimensions']['retention']['status'], 'supported')
+        self.assertEqual(skill['dimensions']['retention']['basis_ids'], [result['observation']['id']])
+        self.assertEqual(skill['dimensions']['transfer']['status'], 'needs_practice')
+        self.assertEqual(skill['status'], 'transfer_gap')
+
+    def test_learning_retention_checks_exposures_after_a_probe_is_issued(self):
+        for _ in range(2):
+            self.pass_learning_probe(self.learning_probe())
+        self.now += timedelta(days=1)
+        delayed = self.learning_probe()
+        self.assertEqual(delayed['family'], 'retention')
+
+        self.now += timedelta(seconds=1)
+        self.request('POST', '/api/quizzes', {'topic_id': 'K10'}, 201)
+        disturbed = self.pass_learning_probe(delayed)
+        self.assertTrue(disturbed['observation']['correct'])
+        self.assertFalse(disturbed['observation']['retention_eligible'])
+        self.assertEqual(self.learning_skill(disturbed['report'])['dimensions']['retention']['status'], 'limited')
+
+    def test_learning_report_scopes_coverage_to_month_and_keeps_historical_cutoff(self):
+        self.now = self.now.replace(day=30, hour=23, minute=50)
+        first = self.learning_probe('K09.for-items')
+        self.now += timedelta(seconds=15)
+        self.learning_answer(first, self.learning_item(first)['answer'])
+        november = self.learning_report('2026-11')
+        self.assertEqual(november['coverage']['observed_subskills'], 1)
+        self.assertEqual(november['coverage']['independent_count'], 1)
+        self.assertEqual(self.topic('K09')['core_state'], 'mastered')  # Seeded legacy mastery, unchanged by the pilot.
+
+        self.now += timedelta(minutes=20)
+        second = self.learning_probe('K10.range-index')
+        self.now += timedelta(seconds=15)
+        self.learning_answer(second, self.learning_item(second)['answer'])
+        december = self.learning_report()
+        self.assertEqual(december['month'], '2026-12')
+        self.assertEqual(december['coverage']['observed_subskills'], 1)
+        self.assertEqual(len(self.learning_skill(december, 'K09.for-items')['observations']), 1)
+        historical = self.learning_report('2026-11')
+        self.assertEqual(self.learning_skill(historical, 'K10.range-index')['observations'], [])
+        self.assertEqual(historical['coverage'], november['coverage'])
+        self.assertEqual(datetime.fromisoformat(historical['evidence_cutoff_at']).date().isoformat(), '2026-11-30')
+
+    def test_learning_comparison_requires_a_later_comparable_attempt_and_links_both_results(self):
+        initial = self.learning_probe()
+        wrong = next(option['id'] for option in self.learning_item(initial)['options']
+                     if option.get('pattern_id') == 'stop_included')
+        self.now += timedelta(seconds=15)
+        before = self.learning_answer(initial, wrong)['observation']
+        for _ in range(2):
+            result = self.pass_learning_probe(self.learning_probe())
+            self.assertEqual(self.learning_skill(result['report'])['before_after']['status'], 'no_comparable_pair')
+
+        self.now += timedelta(days=1)
+        comparable = self.learning_probe()
+        self.assertEqual(comparable['family'], initial['family'])
+        self.assertNotEqual(comparable['variant'], initial['variant'])
+        result = self.pass_learning_probe(comparable)
+        pair = self.learning_skill(result['report'])['before_after']
+        self.assertEqual(pair['status'], 'improved')
+        self.assertEqual(pair['basis_ids'], [before['id'], result['observation']['id']])
+        self.assertFalse(pair['before']['correct'])
+        self.assertTrue(pair['after']['correct'])
+
+    def test_learning_observations_are_exported_and_purged_with_account(self):
+        pending = self.learning_probe('K09.for-items')
+        completed = self.pass_learning_probe(self.learning_probe())['observation']
+        job = self.export()
+        with ZipFile(io.BytesIO(self.request('GET', job['download_url']))) as archive:
+            document = json.loads(archive.read('skillpath.json'))
+            self.assertEqual([row['id'] for row in document['learning_observations']], [completed['id']])
+            exposure = next(row for row in document['learning_probe_exposures'] if row['id'] == pending['id'])
+            self.assertTrue({'answer', 'item', 'hints', 'options', 'correct_option'}.isdisjoint(exposure))
+
+        self.request('POST', '/api/account/deletion', {})
+        self.now += timedelta(days=7)
+        self.request('GET', '/api/learning/report', expected=410)
+        self.request('GET', job['download_url'], expected=410)
+        with closing(self.server.app.connection()) as db:
+            profile = json.loads(db.execute('SELECT body FROM profile WHERE id = 1').fetchone()[0])
+        self.assertNotIn('learning_pilot', profile)
 
     def test_journal_delete_revokes_tags_updates_live_report_and_invalidates_exports(self):
         before = self.state()

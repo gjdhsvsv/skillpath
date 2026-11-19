@@ -22,6 +22,7 @@ from demo_workflows import (
     invalid, make_preview, not_found, parse_day, publish, revert_plan,
     state_view, submit_quiz, text_value, topic_list, update_journal, update_task,
 )
+from learning_evidence import export_pilot, issue_probe, learning_report, probe_help, submit_probe
 
 UI = (HERE.parent / 'ui').resolve()
 ALLOWED_ASSETS = {'.css', '.js', '.json', '.html', '.png', '.jpg', '.svg', '.woff2', '.ico'}
@@ -46,6 +47,7 @@ def build_archive(data, now):
         'journals': data['logs'], 'quiz_evidence': data['evidence'], 'quizzes': public_quizzes,
         'plan_versions': data['history'], 'current_tasks': data['tasks'],
         'reports': [current_report(data, now)],
+        **export_pilot(data),
     }
     content = io.BytesIO()
     with ZipFile(content, 'w', ZIP_DEFLATED) as archive:
@@ -143,6 +145,18 @@ class DemoApp:
                 return {**state_view(data, now), 'deleted_count': len(ids), 'invalidated_exports': exports}
 
             match (method, parts):
+                case ('GET', ('learning', 'report')):
+                    months = params.get('month', [None])
+                    if len(months) != 1:
+                        raise invalid('每次只能查询一个月份。')
+                    return learning_report(data, now, months[0])
+                case ('POST', ('learning', 'probes')):
+                    return issue_probe(data, body, now), 201
+                case ('POST', ('learning', 'probes', probe_id, 'help')):
+                    return probe_help(data, probe_id, now)
+                case ('POST', ('learning', 'probes', probe_id, 'submit')):
+                    observation = submit_probe(data, probe_id, body, now)
+                    return {'observation': observation, 'report': learning_report(data, now)}
                 case ('PUT', ('availability',)):
                     data['availability'] = check_availability(body)
                     data['profile_version'] += 1
@@ -294,7 +308,7 @@ class DemoHandler(BaseHTTPRequestHandler):
             path = unquote(route.path)
             if path.startswith('/api/'):
                 body = self.body() if self.command in {'POST', 'PUT', 'PATCH', 'DELETE'} else {}
-                result = self.server.app.route(self.command, tuple(path[5:].split('/')), parse_qs(route.query), body)
+                result = self.server.app.route(self.command, tuple(path[5:].split('/')), parse_qs(route.query, keep_blank_values=True), body)
                 data, status = result if isinstance(result, tuple) else (result, 200)
                 if isinstance(data, bytes):
                     self.reply(status, data, 'application/zip', {'Content-Disposition': 'attachment; filename="skillpath-data.zip"'})
