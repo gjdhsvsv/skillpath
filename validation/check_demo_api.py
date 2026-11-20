@@ -10,6 +10,7 @@ import unittest
 from contextlib import closing
 from datetime import datetime, timedelta
 from pathlib import Path
+from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
@@ -77,6 +78,14 @@ class DemoApiTest(unittest.TestCase):
                 return job
             time.sleep(0.05)
         self.fail('asynchronous export did not complete')
+
+    def stop_background_worker(self):
+        self.server.worker_stop.set()
+        self.server.worker.join(timeout=2)
+
+    def journal(self, text, topics=None):
+        state = self.request('POST', '/api/journals', {'text': text, 'topic_ids': topics or []})
+        return state['logs'][0]
 
     def test_same_origin_ui_and_five_states(self):
         self.assertIn(b'SkillPath', self.request('GET', '/'))
@@ -295,6 +304,161 @@ class DemoApiTest(unittest.TestCase):
         self.assertEqual(empty['logs'], [])
         self.assertEqual(empty['deleted_count'], len(before['logs']))
 
+    def test_delete_preview_is_bound_to_selection_and_rejects_stale_journal(self):
+        selected = self.journal('本次循环的难点。', ['K10'])
+        path = '/api/journals/' + selected['id']
+        self.request('PATCH', path + '/tags', {'topic_ids': ['K10']})
+        original = self.request('POST', path + '/delete-preview', {})
+        self.assertEqual(original['matched_count'], 1)
+        self.assertEqual(original['difficulty_tag_count'], 1)
+        self.assertEqual(original['affected_topic_ids'], ['K10'])
+        self.assertTrue(original['quiz_evidence_unchanged'])
+        self.assertEqual(original['live_month_count'], 1)
+        unaffected = self.journal('另一条无关记录。')
+        self.assertEqual(self.request('POST', path + '/delete-preview', {}), original)
+        self.request('PATCH', path, {'text': '更正已经记录的难点。'})
+        stale = self.request('DELETE', path, {'preview_token': original['preview_token']}, 409)
+        self.assertEqual(stale['error']['code'], 'delete_preview_stale')
+        replacement = self.request('POST', path + '/delete-preview', {})
+        self.assertEqual(replacement['difficulty_tag_count'], 0)
+        old_evidence = self.topic('K10')['evidence']
+        deleted = self.request('DELETE', path, {'preview_token': replacement['preview_token']})
+        self.assertEqual(deleted['deleted_count'], 1)
+        self.assertIn(unaffected['id'], [row['id'] for row in deleted['logs']])
+        self.assertEqual(self.topic('K10')['evidence'], old_evidence)
+
+    def test_range_preview_rejects_changed_membership_or_different_bounds(self):
+        today = self.now.date().isoformat()
+        body = {'start': today, 'end': today}
+        range_path = f'/api/journals?start={today}&end={today}'
+        first = self.journal('第一条。')
+        preview = self.request('POST', '/api/journals/delete-preview', body)
+        self.assertEqual(preview['journal_ids'], [first['id']])
+        second = self.journal('第二条。')
+        self.request('DELETE', range_path, {'preview_token': preview['preview_token']}, 409)
+        renewed = self.request('POST', '/api/journals/delete-preview', body)
+        self.assertEqual(set(renewed['journal_ids']), {first['id'], second['id']})
+        broader = f'/api/journals?start={today}&end=2026-11-20'
+        self.request('DELETE', broader, {'preview_token': renewed['preview_token']}, 409)
+        removed = self.request('DELETE', range_path, {'preview_token': renewed['preview_token']})
+        self.assertEqual(removed['deleted_count'], 2)
+
+    def test_delete_invalidates_affected_ready_archives_and_keeps_pending_after_restart(self):
+        unaffected = self.export()
+        journal = self.journal('这个内容应从受影响的旧导出中消失。')
+        path = '/api/journals/' + journal['id']
+        before_ready = self.request('POST', path + '/delete-preview', {})
+        relevant = self.export()
+        old = self.export()
+
+        def remove_old_archive_lineage(data, now, db):
+            del data['exports'][old['id']]['journal_ids']
+
+        self.server.app.run(remove_old_archive_lineage)
+        self.stop_background_worker()
+        pending = self.request('POST', '/api/exports', {}, 202)
+        self.request('DELETE', path, {'preview_token': before_ready['preview_token']}, 409)
+        preview = self.request('POST', path + '/delete-preview', {})
+        self.assertEqual(preview['affected_exports'], 2)
+        current = self.request('DELETE', path, {'preview_token': preview['preview_token']})
+        self.assertEqual(current['invalidated_exports'], 2)
+        exports = {row['id']: row['status'] for row in current['exports']}
+        self.assertEqual(exports, {unaffected['id']: 'ready', pending['id']: 'pending'})
+        for job in (relevant, old):
+            self.request('GET', job['download_url'], expected=404)
+        self.assertIsInstance(self.request('GET', unaffected['download_url']), bytes)
+        reopened = DemoApp(self.db, lambda: self.now)
+        reopened.tick()
+        resumed = self.request('GET', '/api/exports/' + pending['id'])
+        self.assertEqual(resumed['status'], 'ready')
+        self.assertNotIn('journal_ids', resumed)
+        with ZipFile(io.BytesIO(self.request('GET', resumed['download_url']))) as archive:
+            document = json.loads(archive.read('skillpath.json'))
+            self.assertNotIn(journal['id'], [row['id'] for row in document['journals']])
+
+    def test_export_expiry_is_checked_at_download_without_worker(self):
+        job = self.export()
+        self.stop_background_worker()
+        self.now = datetime.fromisoformat(job['expires_at']) - timedelta(microseconds=1)
+        self.assertIsInstance(self.request('GET', job['download_url']), bytes)
+        self.now += timedelta(microseconds=1)
+        self.request('GET', job['download_url'], expected=404)
+        self.request('GET', '/api/exports/' + job['id'], expected=404)
+        self.assertEqual(self.state()['exports'], [])
+        with closing(self.server.app.connection()) as db:
+            self.assertEqual(db.execute('SELECT count(*) FROM archives').fetchone()[0], 0)
+
+    def test_export_failure_is_terminal_and_replacement_can_succeed(self):
+        self.stop_background_worker()
+        pending = self.request('POST', '/api/exports', {}, 202)
+        with patch('demo_server.build_archive', side_effect=OSError('test package failure')), patch('demo_server.traceback.print_exc'):
+            self.server.app.tick()
+        first = self.request('GET', '/api/exports/' + pending['id'])
+        self.assertEqual(first['status'], 'failed')
+        self.assertTrue(first['error'])
+        self.assertNotIn('download_url', first)
+        reopened = DemoApp(self.db, lambda: self.now)
+        reopened.tick()
+        self.assertEqual(self.request('GET', '/api/exports/' + pending['id']), first)
+        replacement = self.request('POST', '/api/exports', {}, 202)
+        reopened.tick()
+        self.assertEqual(self.request('GET', '/api/exports/' + replacement['id'])['status'], 'ready')
+
+    def test_sealed_month_keeps_numbers_and_releases_no_deleted_journal_trace(self):
+        self.now = datetime(2026, 11, 30, 23, 59, 59, tzinfo=SHANGHAI)
+        journal = self.journal('封账以后删除的私密文字。', ['K10'])
+        path = '/api/journals/' + journal['id']
+        self.request('PATCH', path + '/tags', {'topic_ids': ['K10']})
+        self.answer(self.quiz(), [1, 0, 2], confidence='high')
+        live = self.state()['report']
+        self.stop_background_worker()
+        self.now = datetime(2026, 12, 1, 0, 4, 59, 999999, tzinfo=SHANGHAI)
+        self.assertEqual(self.state()['report_history'], [])
+        self.now += timedelta(microseconds=1)
+        reopened = DemoApp(self.db, lambda: self.now)
+        reopened.tick()
+        snapshot = self.state()['report_history'][0]
+        self.assertEqual(snapshot['as_of'], '2026-11-30')
+        self.assertEqual(datetime.fromisoformat(snapshot['sealed_at']), self.now)
+        self.assertEqual(snapshot['version'], 1)
+        self.assertEqual(snapshot['journal_count'], live['journal_count'])
+        self.assertEqual(snapshot['quiz_batches'], live['quiz_batches'])
+        self.assertEqual(snapshot['observed']['journal_count'], 1)
+        self.assertEqual(snapshot['observed']['performance']['practice'], {'batches': 1, 'correct': 3, 'questions': 3, 'rate': 100})
+        self.assertEqual(snapshot['observed']['performance']['immediate']['rate'], None)
+        self.assertFalse(snapshot['journal_data_changed'])
+        self.assertNotIn(journal['id'], json.dumps(snapshot))
+        preview = self.request('POST', path + '/delete-preview', {})
+        self.assertEqual(preview['live_month_count'], 0)
+        self.assertEqual(preview['sealed_months'], ['2026-11'])
+        removed = self.request('DELETE', path, {'preview_token': preview['preview_token']})
+        self.assertEqual(removed['report_history'], [{**snapshot, 'journal_data_changed': True}])
+        self.assertFalse(any(event['id'] == journal['id'] for event in self.topic('K10')['evidence_timeline']))
+        pending = self.request('POST', '/api/exports', {}, 202)
+        reopened.tick()
+        ready = self.request('GET', '/api/exports/' + pending['id'])
+        with ZipFile(io.BytesIO(self.request('GET', ready['download_url']))) as archive:
+            raw = archive.read('skillpath.json').decode()
+            self.assertNotIn(journal['id'], raw)
+            self.assertNotIn(journal['text'], raw)
+            records = json.loads(raw)['reports']
+            self.assertIn({**snapshot, 'journal_data_changed': True}, records)
+
+    def test_purpose_specific_consent_preserves_legacy_boolean_contract(self):
+        self.assertEqual(self.state()['account']['consents'], {'plan': False, 'journal': False})
+        endpoint = '/api/account/consent'
+        enabled = self.request('PATCH', endpoint, {'scope': 'plan', 'enabled': True})['account']
+        self.assertEqual(enabled['consents'], {'plan': True, 'journal': False})
+        self.assertFalse(enabled['ai_consent'])
+        both = self.request('PATCH', endpoint, {'enabled': True})['account']
+        self.assertEqual(both['consents'], {'plan': True, 'journal': True})
+        self.assertTrue(both['ai_consent'])
+        disabled = self.request('PATCH', endpoint, {'scope': 'journal', 'enabled': False})['account']
+        self.assertEqual(disabled, enabled)
+        self.request('PATCH', endpoint, {'scope': 'report', 'enabled': True}, 400)
+        reopened = DemoApp(self.db, lambda: self.now).route('GET', ('state',), {}, {})
+        self.assertEqual(reopened['account'], disabled)
+
     def test_account_cooling_off_cancel_persist_and_purge(self):
         state = self.request('PATCH', '/api/account/consent', {'enabled': True})
         self.assertTrue(state['account']['ai_consent'])
@@ -306,9 +470,13 @@ class DemoApiTest(unittest.TestCase):
         due = pending['account']['deletion_due_at']
         self.assertEqual(datetime.fromisoformat(due), self.now + timedelta(days=7))
         self.assertEqual(self.request('POST', path, {})['account']['deletion_due_at'], due)
+        self.now = datetime.fromisoformat(due) - timedelta(microseconds=1)
+        self.assertEqual(self.state()['account']['status'], 'pending_deletion')
+        self.journal('冷静期内学习继续。')
         self.assertEqual(self.request('DELETE', path)['account']['status'], 'active')
         job = self.export()
         self.request('POST', path, {})
+        self.stop_background_worker()
         self.now += timedelta(days=7)
         self.request('DELETE', path, expected=410)
         state = self.state()
@@ -317,6 +485,7 @@ class DemoApiTest(unittest.TestCase):
         self.assertEqual(state['logs'], [])
         self.assertEqual(state['tasks'], [])
         self.assertEqual(state['plan']['history'], [])
+        self.assertEqual(state['report_history'], [])
         self.assertTrue(all(row['score'] is None for row in state['topics']))
         self.request('GET', job['download_url'], expected=410)
         with closing(self.server.app.connection()) as db:

@@ -6,6 +6,7 @@ from datetime import date, datetime, timedelta
 from uuid import uuid4
 
 from demo_data import QUESTION_BANK_VERSION, QUESTION_CONCEPTS, QUESTION_DISTRACTORS, QUESTIONS, RESOURCES, TOPICS
+from demo_lifecycle import account_view, public_export, report_history
 from knowledge_tracking import classify_quiz, evidence_timeline, knowledge_projection, knowledge_report, latest_exposure
 from reference_rules import minute, monthly_rate, plan_window, validate_candidate
 
@@ -134,8 +135,9 @@ def state_view(data, now):
     return {
         'today': now.date().isoformat(), 'topics': topics,
         'tasks': [task_view(row, now) for row in data['tasks']],
-        'logs': list(reversed(data['logs'])), 'account': data['account'], 'goal': data['goal'],
+        'logs': list(reversed(data['logs'])), 'account': account_view(data['account']), 'goal': data['goal'],
         'availability': data['availability'], 'report': current_report(data, now, topics),
+        'report_history': report_history(data),
         'plan': {
             **{key: active_plan[key] for key in ('version', 'explanation', 'backlog')},
             'history': [
@@ -143,13 +145,7 @@ def state_view(data, now):
                 for row in reversed(data['history'])
             ],
         },
-        'exports': [
-            {
-                'id': job['id'], 'status': job['status'],
-                **({'download_url': f"/api/exports/{job['id']}/download"} if job['status'] == 'ready' else {}),
-            }
-            for job in data['exports'].values()
-        ],
+        'exports': [public_export(job) for job in data['exports'].values()],
         'quiz_topics': list(QUESTIONS) if data['account']['status'] != 'deleted' else [],
     }
 

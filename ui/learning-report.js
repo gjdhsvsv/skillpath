@@ -122,5 +122,5 @@ function reportView() {
       ${panel("知识点分数趋势",`<div id="trendContent">${selectedTrend(learning,report.as_of)}</div>`)}
       ${conceptPanel(learning.topics)}${selfReportPanel(learning.topics)}
       </div><aside>${retentionPanel(learning)}</aside></div>` : "";
-  return title + `<div class="section-stack">${measuredOutcomes(learning?.performance)}${scope}${analysis}${reportParticipation(report,logs,learning)}</div>`;
+  return title + `<div class="section-stack">${measuredOutcomes(learning?.performance)}${scope}${analysis}${reportParticipation(report,logs,learning)}${archivedReportPanel(controller.state.report_history)}</div>`;
 }

@@ -86,25 +86,30 @@ async function api(path, method = "GET", data) {
     ...(data === undefined ? {} : {headers:{"Content-Type":"application/json"},body:JSON.stringify(data)})
   });
   const value = await response.json();
-  if (!response.ok) throw Object.assign(new Error(value.error?.message || `请求失败（${response.status}）`),{status:response.status});
+  if (!response.ok) throw Object.assign(new Error(value.error?.message || `请求失败（${response.status}）`),{status:response.status,code:value.error?.code});
   return value;
 }
 async function perform(trigger, operation) {
   if (standalone || controller.pending) return;
   controller.pending = true;
+  const focused = document.activeElement === trigger;
   trigger.disabled = true;
   try {
     await operation();
   } catch (error) {
-    setMessage(error.message || "连接失败，请重试。", true);
+    if (error.code !== "account_deleted" || !await showDeletedAccount()) {
+      setMessage(error.message || "连接失败，请重试。", true);
+    }
   } finally {
     trigger.disabled = false;
     controller.pending = false;
+    if (focused && trigger.isConnected && document.activeElement === document.body) trigger.focus();
   }
 }
 function update(state, message) {
+  if (controller.state?.account.status === "deleted" && state.account.status !== "deleted") return;
   controller.state = state;
-  if (Array.isArray(state.exports)) controller.exports = new Map(state.exports.map(job => [job.id,job]));
+  if (Array.isArray(state.exports)) syncExports(state.exports);
   render();
   if (message) setMessage(message);
 }
@@ -156,6 +161,7 @@ function render() {
   $("#view").innerHTML = notice + VIEWS[active]();
   if (active === "path") mountGraph();
   if (active === "report") bindLearningTrend();
+  bindAccountDeadline(active);
 }
 function nameTags(ids) {
   return (ids || []).map(id => tag(topicName(id),"pine")).join(" ");
@@ -221,33 +227,6 @@ function homeView() {
       ${panel("快捷操作", `<div class="quick">${link("path","学习路径")}${link("settings","设置空闲")}</div>`)}
     </aside></div>`;
 }
-function exportJobs() {
-  if (!controller.exports.size) return "";
-  const statuses = {pending:"等待处理",running:"准备中",ready:"可以下载",failed:"导出失败",expired:"已过期",invalidated:"已失效"};
-  return [...controller.exports.values()].reverse().map(job => `<div class="row export-job">
-    <span class="quiet">导出包 · ${h(statuses[job.status] || job.status)}</span>
-    ${job.status === "ready" && job.download_url ? `<a class="btn sm" href="/api/exports/${encodeURIComponent(job.id)}/download">下载 ZIP</a>` : ""}
-  </div>`).join("");
-}
-function accountView() {
-  const {account,today} = controller.state;
-  if (account.status === "deleted") {
-    return heading("账户已注销","该演示账户已完成注销。") + panel("账户状态",body("<p>个人数据已清理。</p>"));
-  }
-  const pending = account.status === "pending_deletion";
-  const exportPanel = panel("导出我的数据",body(`<p>申请后生成 ZIP，包含个人数据的 JSON 和 CSV 文件。可在这里查看进度与下载。</p><div class="row">${action("export","申请导出",{css:"primary",write:true})}<span class="quiet">范围含目标、空闲、日志、测验、计划和报告</span></div><div id="exportJobs">${exportJobs()}</div>`));
-  const deletePanel = panel("按日期删除学习日志", `<form class="form" data-form="delete-range">
-    <p class="quiet">删除起止日期内的日志及其确认过的困难标签。后续排程与当月日志统计会更新，测验证据保留。</p>
-    <div class="field-inline"><div class="field"><label for="deleteFrom">起始日期</label><input required type="date" id="deleteFrom" name="start" max="${h(today)}"></div><div class="field"><label for="deleteTo">结束日期</label><input required type="date" id="deleteTo" name="end" max="${h(today)}"></div></div>
-    <div class="row"><button type="submit" class="btn danger"${standalone ? " disabled" : ""}>删除区间日志</button>${link("journal","查看或删除单条日志")}</div></form>`);
-  const consentPanel = panel("模型调用授权",body(`<div class="row"><p class="semibold">${account.ai_consent ? "已开启" : "已关闭"}</p>${action("consent",account.ai_consent ? "撤销授权" : "开启授权",{write:true})}</div><p class="quiet">撤销后禁止新的模型调用，已保存结果保留。当前本地原型使用规则与预审内容。</p>`));
-  const privacyPanel = panel("数据保留",body(`<p class="quiet">学习日志可随时删除。测验作答与分数用于计算掌握状态，在账户注销时一并处理。</p>`));
-  const status = pending ? `<p class="semibold">冷静期进行中</p><p>预计清理时间 ${h(formatTime(account.deletion_due_at))}。在此之前可继续使用，也可取消注销。</p>${action("cancel-delete","取消注销",{write:true})}` :
-    `<p class="quiet">确认申请后进入 7 天冷静期，期间可撤销。到期按注销流程清理账户与个人数据。</p>${action("request-delete","申请注销账户",{css:"danger",write:true})}`;
-  return heading("账户与数据","管理数据导出、日志删除、模型授权与账户注销。","","个人数据") +
-    `<div class="report-grid"><div class="section-stack">${exportPanel}${deletePanel}</div><aside class="section-stack">${consentPanel}${privacyPanel}${panel("注销账户",body(status),pending ? "已申请" : "")}</aside></div>`;
-}
-
 const VIEWS = {home:homeView,path:pathView,account:accountView};
 function main() {
   $("#burger").onclick = () => openRail(true);
@@ -288,10 +267,7 @@ function main() {
   api("/state").then(state => {
     controller.state = state;
     controller.date = state.today;
-    for (const job of state.exports || []) {
-      controller.exports.set(job.id,job);
-      void watchExport(job);
-    }
+    syncExports(state.exports || []);
     navigate();
   }).catch(error => {
     $("#view").innerHTML = panel("暂时无法连接",body(`<p>${h(error.message)}</p><p>请启动本地服务后刷新页面。</p>`));
@@ -396,8 +372,7 @@ function journalView() {
     <div class="field"><label for="journalMinutes">自报学习时长（分钟）</label><input type="number" id="journalMinutes" name="minutes" value="${h(current?.minutes || 0)}" min="0" max="1440" step="1" required></div>
     <fieldset class="field fieldset"><legend>关联知识点</legend>${fieldCheck("topic_ids",topics.map(t => t.id),current?.topic_ids)}</fieldset>
     <div class="form-actions"><button type="submit" class="btn primary"${standalone ? " disabled" : ""}>${current ? "保存修改" : "保存日志"}</button>
-    ${current ? action("journal-delete","删除本条日志",{value:current.id,css:"danger",write:true}) : ""}</div>
-    ${current ? `<p class="quiet">删除日志同时撤销该条日志确认的困难标签，并更新后续排程和当月统计。</p>` : ""}
+    ${current ? action("journal-delete","查看删除影响",{value:current.id,css:"danger",write:true}) : ""}</div>
   </form>`;
   const tags = current ? panel("确认困难标签",current.topic_ids.length ? `<form class="form" data-form="journal-tags">
     <fieldset class="field fieldset"><legend>勾选确实遇到困难的知识点</legend>${fieldCheck("topic_ids",current.topic_ids,current.confirmed_topic_ids)}</fieldset>
@@ -406,64 +381,17 @@ function journalView() {
   return heading("学习日志","记录学习内容与自报时长。困难标签经你确认后才影响排程。",action("journal-new","新建日志",{css:"primary"})) +
     `<div class="journal-grid"><aside>${recent}</aside><div class="section-stack">${panel(current ? "编辑日志" : "写学习日志",editor,current?.date || today)}${tags}</div></div>`;
 }
-function showExportStatus() {
-  const surface = $("#exportJobs");
-  if (surface) surface.innerHTML = exportJobs();
-}
-async function watchExport(job) {
-  for (let count = 0; count < 32 && ["pending","running"].includes(job.status); count++) {
-    await new Promise(resolve => setTimeout(resolve,500));
-    if (!controller.exports.has(job.id)) return;
-    try {
-      job = await api("/exports/" + encodeURIComponent(job.id));
-    } catch (error) {
-      if (![404,410].includes(error.status)) continue;
-      if (controller.exports.has(job.id)) controller.exports.set(job.id,{id:job.id,status:"invalidated"});
-      showExportStatus();
-      return;
-    }
-    if (!controller.exports.has(job.id)) return;
-    controller.exports.set(job.id,job);
-    showExportStatus();
-  }
-}
-function confirmAction(title, description, ok) {
-  const dialog = $("#dialog");
-  if (dialog.open) return Promise.resolve(false);
-  $("#modalTitle").textContent = title;
-  $("#modalBody").textContent = description;
-  $("#modalOk").textContent = ok;
-  dialog.returnValue = "cancel";
-  return new Promise(resolve => {
-    dialog.addEventListener("close",() => resolve(dialog.returnValue === "confirm"),{once:true});
-    dialog.showModal();
-  });
-}
-function handleDeletedLogs(next) {
-  const count = next.deleted_count;
-  if (count !== 0) controller.exports.clear();
-  if (controller.journal && !next.logs.some(item => item.id === controller.journal)) controller.journal = null;
-  update(next,count === 0 ? "该区间没有日志。" : "日志已删除，关联困难已撤销。后续排程和当月日志统计将采用更新后的数据。");
-}
-
 Object.assign(VIEWS,{journal:journalView});
 Object.assign(ACTIONS,{
   "journal-select":(button,id) => { controller.journal = id; render(); $("#journalText").focus(); },
   "journal-new":() => { controller.journal = null; render(); $("#journalText").focus(); },
-  "journal-delete":(button,id) => perform(button,async () => handleDeletedLogs(await api("/journals/" + encodeURIComponent(id),"DELETE"))),
-  export:button => perform(button,async () => {
-    const job = await api("/exports","POST",{});
-    controller.exports.set(job.id,job);
-    showExportStatus();
-    setMessage("已申请导出。");
-    void watchExport(job);
-  }),
-  consent:button => perform(button,() => write("/account/consent","PATCH",{enabled:!controller.state.account.ai_consent},"模型授权已更新。")),
-  "request-delete":async button => {
-    if (!await confirmAction("申请注销账户","确认后进入 7 天冷静期，可在此期间取消。到期后会清理账户和个人数据。","确认申请")) return;
-    await perform(button,() => write("/account/deletion","POST",{},"已申请注销，可在冷静期内取消。"));
-  },
-  "cancel-delete":button => perform(button,() => write("/account/deletion","DELETE",undefined,"已取消注销，账户恢复为正常状态。"))
+  "journal-delete":(button,id) => perform(button,() => deleteSingleJournal(id)),
+  export:button => perform(button,requestExport),
+  "export-refresh":button => perform(button,refreshAccountData),
+  "export-download":(button,id) => perform(button,() => downloadExport(id)),
+  "consent-scope":(button,scope) => perform(button,() => updateConsent(scope)),
+  "request-delete":button => perform(button,requestAccountDeletion),
+  "cancel-delete":button => perform(button,cancelAccountDeletion)
 });
 Object.assign(FORMS,{
   journal:async form => {
@@ -474,11 +402,7 @@ Object.assign(FORMS,{
     update(next,"日志已保存。");
   },
   "journal-tags":form => write(`/journals/${encodeURIComponent(controller.journal)}/tags`,"PATCH",{topic_ids:form.getAll("topic_ids")},"困难标签已更新。"),
-  "delete-range":async form => {
-    if (form.get("start") > form.get("end")) throw new Error("结束日期必须不早于起始日期。");
-    const query = new URLSearchParams({start:form.get("start"),end:form.get("end")});
-    handleDeletedLogs(await api("/journals?" + query,"DELETE"));
-  }
+  "delete-range":deleteJournalRange
 });
 function openLinkedQuiz(id,mode,{taskId = null,review = false} = {}) {
   controller.quizMode = mode;

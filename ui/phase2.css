@@ -164,3 +164,29 @@ tr:last-child td{border-bottom:none}
   .outcome-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .outcome-card[data-measurement="practice"]{grid-column:1/-1}
 }
+
+/* 账户数据、导出与删除影响 */
+.account-grid > *{min-width:0}
+.export-content{display:grid;gap:8px}
+.export-content .form-actions{padding:1px 0 3px}
+.export-list{list-style:none;margin:0;padding:0}
+.export-job{padding:12px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.export-job:last-child{padding-bottom:0}
+.export-job .row{margin-bottom:4px}
+.export-job .btn{margin-top:6px}
+.export-job time,.account-deadline time{font-variant-numeric:tabular-nums}
+.account-grid .block-row strong{font-size:13px}
+.account-deadline{background:#f6eee4;color:#674824;border-left:3px solid #a05d31;border-radius:var(--r);padding:9px 11px}
+.account-deadline strong{display:block;font-size:12px}
+.account-deadline time{font-weight:600;font-size:13px}
+#dialog{width:min(555px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto}
+#dialog .modal-head{font-weight:600}
+.delete-impact > * + *{margin-top:9px}
+.impact-totals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);margin-bottom:0}
+.impact-totals > div{background:var(--surface-2);padding:8px 10px}
+.impact-totals dt{font-size:11px;color:var(--text-2)}
+.impact-totals dd{margin:0;color:var(--text);font-variant-numeric:tabular-nums;font-size:20px;font-weight:600;line-height:1.4}
+@media(max-width:550px){
+  .account-grid .form-actions{gap:6px}
+  .impact-totals > div{padding:7px 8px}
+}

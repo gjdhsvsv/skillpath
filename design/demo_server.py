@@ -17,6 +17,10 @@ from uuid import uuid4
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from demo_data import HERE, SHANGHAI, seed
+from demo_lifecycle import (
+    CONSENT_SCOPES, EXPORT_FAILURE, account_view, consent_preferences, journal_delete_preview,
+    maintain_exports, public_export, report_history, same_preview, seal_reports,
+)
 from demo_workflows import (
     ApiError, check_availability, create_quiz, current_report, expire_account,
     invalid, make_preview, not_found, parse_day, publish, revert_plan,
@@ -25,7 +29,6 @@ from demo_workflows import (
 
 UI = (HERE.parent / 'ui').resolve()
 ALLOWED_ASSETS = {'.css', '.js', '.json', '.html', '.png', '.jpg', '.svg', '.woff2', '.ico'}
-EXPORT_RETENTION = timedelta(hours=24)
 
 
 def json_text(value):
@@ -42,10 +45,10 @@ def build_archive(data, now):
         ]
         public_quizzes.append(item)
     sections = {
-        'account': data['account'], 'goals': data['goal'], 'availability': data['availability'],
+        'account': account_view(data['account']), 'goals': data['goal'], 'availability': data['availability'],
         'journals': data['logs'], 'quiz_evidence': data['evidence'], 'quizzes': public_quizzes,
         'plan_versions': data['history'], 'current_tasks': data['tasks'],
-        'reports': [current_report(data, now)],
+        'reports': [current_report(data, now), *report_history(data)],
     }
     content = io.BytesIO()
     with ZipFile(content, 'w', ZIP_DEFLATED) as archive:
@@ -86,9 +89,9 @@ class DemoApp:
         return db
 
     def run(self, operation):
-        now = self.clock()
         with closing(self.connection()) as db, db:
             db.execute('BEGIN IMMEDIATE')
+            now = self.clock()
             previous = db.execute('SELECT body FROM profile WHERE id = 1').fetchone()[0]
             data = json.loads(previous)
             account = data['account']
@@ -96,27 +99,41 @@ class DemoApp:
             if deadline and datetime.fromisoformat(deadline) <= now:
                 expire_account(data)
                 db.execute('DELETE FROM archives')
-                db.execute('UPDATE profile SET body = ? WHERE id = 1', (json_text(data),))
-                db.commit()
-                db.execute('BEGIN IMMEDIATE')
-            result = operation(data, now, db)
+            elif account['status'] != 'deleted':
+                maintain_exports(data['exports'], now, db)
+                seal_reports(data, now)
+            maintained = json_text(data)
+            if maintained != previous:
+                db.execute('UPDATE profile SET body = ? WHERE id = 1', (maintained,))
+                db.execute('SAVEPOINT request')
+            try:
+                result = operation(data, now, db)
+            except ApiError:
+                if maintained != previous:
+                    # Expiry and sealing still take effect for requests that
+                    # find the expired resource unavailable at the boundary.
+                    db.execute('ROLLBACK TO request')
+                    db.execute('RELEASE request')
+                    db.commit()
+                raise
             updated = json_text(data)
-            if updated != previous:
+            if updated != maintained:
                 db.execute('UPDATE profile SET body = ? WHERE id = 1', (updated,))
             return result
 
     def tick(self):
         def export_worker(data, now, db):
-            exports = data['exports']
-            for export_id, job in list(exports.items()):
-                timestamp = datetime.fromisoformat(job['requested_at'])
-                if now - timestamp >= EXPORT_RETENTION:
-                    db.execute('DELETE FROM archives WHERE id = ?', (export_id,))
-                    del exports[export_id]
-                elif job['status'] == 'pending':
+            for export_id, job in data['exports'].items():
+                if job['status'] != 'pending':
+                    continue
+                try:
                     content = build_archive(data, now)
-                    db.execute('INSERT INTO archives VALUES (?, ?)', (export_id, content))
-                    job['status'] = 'ready'
+                except Exception:
+                    traceback.print_exc()
+                    job.update(status='failed', error=EXPORT_FAILURE)
+                else:
+                    db.execute('INSERT OR REPLACE INTO archives VALUES (?, ?)', (export_id, content))
+                    job.update(status='ready', ready_at=now.isoformat(), journal_ids=[row['id'] for row in data['logs']])
         self.run(export_worker)
 
     def route(self, method, parts, params, body):
@@ -132,15 +149,29 @@ class DemoApp:
                     raise not_found('学习日志不存在。')
                 return matches[0]
 
-            def remove_journals(ids):
-                data['logs'] = [row for row in data['logs'] if row['id'] not in ids]
-                exports = len(data['exports']) if ids else 0
-                # Existing server-side ZIPs may hold copies of deleted journals.
+            def by_range(start, end):
+                first, last = parse_day(start).isoformat(), parse_day(end).isoformat()
+                if first > last:
+                    raise invalid('区间结束日期早于开始日期。')
+                return [row for row in data['logs'] if first <= row['date'] <= last], ('range', first, last)
+
+            def remove_journals(rows, scope):
+                impact, packages = journal_delete_preview(data, rows, scope, now)
+                if 'preview_token' in body and not same_preview(body['preview_token'], impact['preview_token']):
+                    raise ApiError(409, 'delete_preview_stale', '删除范围或影响已变化，请重新预览。')
+                ids = set(impact['journal_ids'])
                 if ids:
-                    db.execute('DELETE FROM archives')
-                    data['exports'].clear()
+                    data['logs'] = [row for row in data['logs'] if row['id'] not in ids]
+                    for month in impact['sealed_months']:
+                        data['report_history'][month]['journal_data_changed'] = True
+                    for export_id in packages:
+                        db.execute('DELETE FROM archives WHERE id = ?', (export_id,))
+                        del data['exports'][export_id]
                     data['revision'] += 1
-                return {**state_view(data, now), 'deleted_count': len(ids), 'invalidated_exports': exports}
+                return {
+                    **state_view(data, now), 'deleted_count': len(ids), 'invalidated_exports': len(packages),
+                    'affected_topic_ids': impact['affected_topic_ids'], 'sealed_months': impact['sealed_months'],
+                }
 
             match (method, parts):
                 case ('PUT', ('availability',)):
@@ -177,19 +208,30 @@ class DemoApp:
                     }
                     row['confirmed_topic_ids'] = confirmed
                     data['revision'] += 1
+                case ('POST', ('journals', 'delete-preview')):
+                    rows, scope = by_range(body.get('start'), body.get('end'))
+                    return journal_delete_preview(data, rows, scope, now)[0]
+                case ('POST', ('journals', journal_id, 'delete-preview')):
+                    return journal_delete_preview(data, [find_journal(journal_id)], ('journal', journal_id), now)[0]
                 case ('DELETE', ('journals', journal_id)):
-                    return remove_journals({find_journal(journal_id)['id']})
+                    if 'preview_token' in body:
+                        rows = [row for row in data['logs'] if row['id'] == journal_id]
+                    else:
+                        rows = [find_journal(journal_id)]
+                    return remove_journals(rows, ('journal', journal_id))
                 case ('DELETE', ('journals',)):
-                    start = parse_day(params.get('start', [''])[0])
-                    end = parse_day(params.get('end', [''])[0])
-                    if end < start:
-                        raise invalid('区间结束日期早于开始日期。')
-                    return remove_journals({row['id'] for row in data['logs'] if start.isoformat() <= row['date'] <= end.isoformat()})
+                    return remove_journals(*by_range(params.get('start', [''])[0], params.get('end', [''])[0]))
                 case ('PATCH', ('account', 'consent')):
                     enabled = body.get('enabled')
                     if type(enabled) is not bool:
                         raise invalid('模型授权须为布尔值。')
-                    data['account']['ai_consent'] = enabled
+                    scope = body.get('scope')
+                    if 'scope' in body and scope not in CONSENT_SCOPES:
+                        raise invalid('请指定计划生成或日志分析的模型授权。')
+                    preferences = consent_preferences(data['account'])
+                    for purpose in CONSENT_SCOPES if scope is None else (scope,):
+                        preferences[purpose] = enabled
+                    data['account'].update(consents=preferences, ai_consent=all(preferences.values()))
                 case ('POST', ('account', 'deletion')):
                     if not data['account']['deletion_due_at']:
                         data['account'].update(status='pending_deletion', deletion_due_at=(now + timedelta(days=7)).isoformat())
@@ -198,15 +240,16 @@ class DemoApp:
                 case ('POST', ('exports',)):
                     key = uuid4().hex
                     data['exports'][key] = {'id': key, 'status': 'pending', 'requested_at': now.isoformat()}
-                    return data['exports'][key], 202
+                    return public_export(data['exports'][key]), 202
                 case ('GET', ('exports', export_id)):
                     job = data['exports'].get(export_id)
                     if job is None:
                         raise not_found('导出任务不存在、已过期或因删日志而失效。')
-                    if job['status'] == 'ready':
-                        return {**job, 'download_url': f'/api/exports/{export_id}/download'}
-                    return job
+                    return public_export(job)
                 case ('GET', ('exports', export_id, 'download')):
+                    job = data['exports'].get(export_id)
+                    if job is None or job['status'] != 'ready':
+                        raise not_found('导出文件暂不可用。')
                     row = db.execute('SELECT content FROM archives WHERE id = ?', (export_id,)).fetchone()
                     if row is None:
                         raise not_found('导出文件暂不可用。')

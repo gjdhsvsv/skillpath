@@ -1,0 +1,119 @@
+"""Small, deterministic lifecycle rules for the local SkillPath profile."""
+
+import hashlib
+import json
+import secrets
+from datetime import date, datetime, time, timedelta
+
+from demo_data import SHANGHAI
+from knowledge_tracking import performance, sample_record
+from reference_rules import monthly_rate
+
+CONSENT_SCOPES = ('plan', 'journal')
+EXPORT_RETENTION = timedelta(hours=24)
+EXPORT_FAILURE = '导出生成失败，可以重新申请。'
+SEAL_TIME = time(0, 5, tzinfo=SHANGHAI)
+
+
+def consent_preferences(account):
+    recorded = account.get('consents', {})
+    return {scope: recorded.get(scope, bool(account.get('ai_consent'))) for scope in CONSENT_SCOPES}
+
+
+def account_view(account):
+    preferences = consent_preferences(account)
+    return {**account, 'consents': preferences, 'ai_consent': all(preferences.values())}
+
+
+def export_deadline(job):
+    return datetime.fromisoformat(job['requested_at']) + EXPORT_RETENTION
+
+
+def public_export(job):
+    result = {key: job[key] for key in ('id', 'status', 'requested_at', 'ready_at', 'error') if key in job}
+    result['expires_at'] = export_deadline(job).isoformat()
+    if job['status'] == 'ready':
+        result['download_url'] = f"/api/exports/{job['id']}/download"
+    return result
+
+
+def maintain_exports(exports, now, db):
+    for export_id, job in list(exports.items()):
+        if export_deadline(job) <= now:
+            db.execute('DELETE FROM archives WHERE id = ?', (export_id,))
+            del exports[export_id]
+    ready = [key for key, job in exports.items() if job['status'] == 'ready']
+    if ready:
+        stored = {row[0] for row in db.execute('SELECT id FROM archives')}
+        for key in ready:
+            if key not in stored:
+                exports[key].update(status='failed', error=EXPORT_FAILURE)
+
+
+def report_history(data):
+    records = data.get('report_history', {})
+    return [records[month] for month in sorted(records, reverse=True)]
+
+
+def seal_reports(data, now):
+    history = data.get('report_history', {})
+    months = {row['date'][:7] for name in ('tasks', 'evidence', 'logs') for row in data[name]}
+    for month in sorted(months - history.keys()):
+        first = date.fromisoformat(month + '-01')
+        next_month = (first + timedelta(days=32)).replace(day=1)
+        seal_at = datetime.combine(next_month, SEAL_TIME)
+        if now < seal_at:
+            continue
+        cutoff = datetime.combine(next_month, time.min, tzinfo=SHANGHAI)
+        tasks = [row for row in data['tasks'] if row['date'].startswith(month)]
+        scores = [row for row in data['evidence'] if row['date'].startswith(month)
+                  and datetime.fromisoformat(row['submitted_at']) < cutoff]
+        measured = [row for row in scores if not sample_record(row) and row.get('valid', True)]
+        journals = [row for row in data['logs'] if row['date'].startswith(month)]
+        completed = sum(
+            row.get('completed_on_time', False) and bool(row.get('completed_at'))
+            and datetime.fromisoformat(row['completed_at']) < cutoff for row in tasks
+        )
+        cohorts = {}
+        for kind in ('immediate', 'practice', 'delayed'):
+            metric = performance([row for row in measured if row.get('measurement', 'practice') == kind])
+            cohorts[kind] = {key: metric[key] for key in ('batches', 'correct', 'questions', 'rate')}
+        history[month] = {
+            'month': month, 'version': 1, 'as_of': (next_month - timedelta(days=1)).isoformat(),
+            'sealed_at': seal_at.isoformat(), 'recorded_at': now.isoformat(), 'journal_data_changed': False,
+            'committed': len(tasks), 'completed_on_time': completed,
+            'completion_rate': monthly_rate(len(tasks), completed),
+            'quiz_batches': len(scores), 'journal_count': len(journals),
+            'observed': {'journal_count': sum(not sample_record(row) for row in journals), 'performance': cohorts},
+        }
+    if history:
+        data['report_history'] = history
+
+
+def journal_delete_preview(data, rows, scope, now):
+    ids = {row['id'] for row in rows}
+    packages = [
+        key for key, job in data['exports'].items()
+        if ids and job['status'] == 'ready'
+        and ('journal_ids' not in job or ids.intersection(job['journal_ids']))
+    ]
+    current_month = now.date().isoformat()[:7]
+    sealed_months = sorted({row['date'][:7] for row in rows}.intersection(data.get('report_history', {})))
+    impact = {
+        'matched_count': len(rows), 'journal_ids': sorted(ids),
+        'difficulty_tag_count': sum(len(row['confirmed_topic_ids']) for row in rows),
+        'affected_topic_ids': sorted({topic for row in rows for topic in row['confirmed_topic_ids']}),
+        'affected_exports': len(packages),
+        'live_month_count': sum(row['date'].startswith(current_month) for row in rows),
+        'sealed_months': sealed_months, 'quiz_evidence_unchanged': True,
+    }
+    # The token is a compare-and-swap value, not an authorization credential.
+    # Scope includes request bounds even when two selections happen to match.
+    watched = [scope, sorted(rows, key=lambda row: row['id']), impact, sorted(packages)]
+    payload = json.dumps(watched, sort_keys=True, ensure_ascii=False, separators=(',', ':')).encode()
+    impact['preview_token'] = hashlib.sha256(payload).hexdigest()
+    return impact, packages
+
+
+def same_preview(candidate, issued):
+    return isinstance(candidate, str) and candidate.isascii() and secrets.compare_digest(candidate, issued)

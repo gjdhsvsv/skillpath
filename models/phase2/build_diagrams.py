@@ -313,7 +313,7 @@ def domain():
     cls(b, 234, w, 'JournalEntry / 日志', 'entryId · accountId · date', 'content · reportedMinutes')
     cls(b, 373, w, 'DifficultyTag / 困难标签', 'tagId · topicId · journalId', 'pending / confirmed / revoked')
     rel((425, 330), (425, 373), 425, 343, '1 : 0..*')
-    cls(b, 498, w, 'Report / 月度报告', 'accountId · month · cutoffAt', 'metrics · snapshotVersion')
+    cls(b, 498, w, 'Report / 月度报告', 'accountId · month · cutoffAt', '数值快照 · snapshotVersion')
 
     cls(c, 234, w, 'QuizAttempt / 有效提交', 'attemptId · accountId · mode', 'submittedAt · reviewContext')
     cls(e, 234, w, 'QuestionSnapshot / 快照', 'issuedAt · expiresAt', 'questionIds · answerVersion')
@@ -333,10 +333,12 @@ def domain():
     d.text(590, 625, '按有效提交的时间顺序重算', 14, PURPLE)
     cls(582, 652, 245, 'ReviewSchedule / 复习安排', '状态 · 下次日期 · 间隔', fg=PURPLE, bg=WHITE)
 
-    cls(a, 652, w, 'DataRequest / 数据请求', 'requestId · accountId · status', 'type · coolingUntil · readyAt')
-    cls(b, 652, w, 'DeletionRecord / 删除留痕', 'targetType=journal · deletedAt', 'revokedTagCount')
+    cls(a, 652, w, 'DataRequest / 数据请求', 'requestId · accountId · status', 'type · requestedAt · deadlineAt')
+    cls(b, 652, w, 'DeletionRecord / 删除留痕', 'targetType=journal · deletedAt', 'affectedMonths · revokedTags')
     d.line([(425, 652), (425, 615), (554, 615), (554, 422), (541, 422)], ORANGE, 2, (6, 4))
     d.label(474, 597, '撤销关联标签', ORANGE, 13)
+    d.line([(331, 652), (331, 593)], PURPLE, 1.8, (5, 4))
+    d.label(378, 620, '封账影响', PURPLE, 12)
     d.note(30, 772, 1077, '根据有效证据窗口派生掌握状态，根据测验顺序与当前日期派生复习状态。\n学习时间线汇集有效测验、已完成的学习任务和已确认的日志困难，并标记样例记录。')
     return d
 
@@ -484,31 +486,33 @@ def quiz_sequence():
 
 def account_sequence():
     d = Sequence('G11_account_sequence', '账户与数据权利顺序图',
-                 [('学习者', '账户与数据'), ('数据权利服务', 'C9'), ('后台作业', '导出 / 到期'),
-                  ('个人数据存储', '账户范围'), ('报告服务', 'C8')], 894)
-    d.band(98, '导出个人数据 · FR25')
-    d.message(0, 1, 157, '请求导出')
-    d.message(1, 2, 187, '入队 / 返回导出 ID')
-    d.message(2, 3, 217, '读取当前账户数据')
-    d.message(1, 0, 247, '查询完成后下载 ZIP', True, TEAL)
-    d.band(262, '删除日志 · FR26 / FR28')
-    d.message(0, 1, 321, '删除单条或日期区间')
-    d.message(1, 3, 351, '事务删除日志并撤销关联标签', False, ORANGE)
-    d.message(1, 4, 381, '触发未封账月复算 / 已封账月留影响提示', False, ORANGE)
-    d.message(1, 0, 411, '返回删除数量与影响', True)
-    d.band(429, '申请注销、撤销或执行 · FR27 / FR29')
-    d.message(0, 1, 486, '确认申请注销')
-    d.message(1, 3, 516, '持久化到期时间 = 请求时间 + 7 天')
-    d.message(1, 0, 546, '显示到期日，账户继续可用', True)
-    d.message(0, 1, 576, '[期限内] 撤销申请', False, BLUE, 14)
-    d.message(1, 3, 606, '取消待执行申请', False, BLUE)
-    d.message(2, 1, 636, '[到期且未撤销] 请求执行', False, ORANGE)
-    d.message(1, 3, 666, '按账户清除数据与导出文件', False, ORANGE)
-    d.band(685, '模型授权 · FR30')
-    d.message(0, 1, 742, '修改或撤回授权')
-    d.message(1, 3, 772, '持久化授权选择；后续请求检查')
-    d.message(1, 0, 802, '显示当前授权状态', True)
-    d.note(27, 839, 1066, '导出包含 JSON 与 CSV。删除日志保留测验证据；注销到期后清除账户关联记录。')
+                 [('学习者', '账户与数据'), ('数据权利 API', '申请与状态'),
+                  ('数据存储', 'SQLite / 导出包'), ('同机调度', '导出与到期')], 867)
+    d.band(96, '课程试点 · 申请、查询、下载和修改均校验登录会话与记录归属。', BLUE, BLUE_BG)
+
+    d.band(137, '导出个人数据 · FR25')
+    d.message(0, 1, 191, '申请导出并取得任务号')
+    d.message(1, 2, 218, '持久化排队任务')
+    d.message(3, 2, 245, '按任务号打包 JSON 与 CSV', color=TEAL)
+    d.message(0, 1, 272, '凭任务号查询或请求下载')
+    d.message(1, 0, 299, '排队、就绪或失败 · 就绪后下载', True, TEAL)
+    d.note(27, 307, 1066, '排队任务随服务重启恢复。自申请起 24 小时有效，到期回收导出包并使下载链接失效。')
+
+    d.band(351, '预览并删除日志 · FR26 / FR28', ORANGE, ORANGE_BG)
+    d.message(0, 1, 407, '选择单条日志或日期区间')
+    d.message(1, 0, 437, '返回预计影响与预览令牌', True)
+    d.message(0, 1, 467, '携令牌确认删除')
+    d.message(1, 2, 497, '核对影响范围并事务删除', color=ORANGE)
+    d.message(1, 0, 527, '返回删除数量和影响 · 预览不一致则重做', True)
+    d.note(27, 545, 1066, '移除日志和困难关联，重新计算当前月。撤下含被删日志的旧导出。\n封账历史保留原数值，并另记影响标记。测验证据保留。', ORANGE, ORANGE_BG)
+
+    d.band(613, '申请注销、撤回或到期清除 · FR27 / FR29')
+    d.message(0, 1, 668, '确认申请注销')
+    d.message(1, 2, 699, '截止时刻 = 首次申请时刻 + 7 天')
+    d.message(0, 1, 730, '[当前时刻 < 截止] 可撤回并继续使用')
+    d.message(1, 2, 752, '保存撤回状态')
+    d.message(3, 2, 778, '[当前时刻 ≥ 截止且仍待注销] 事务清除', color=ORANGE)
+    d.note(27, 793, 1066, '到期清除账户关联记录、测验证据、封账报告及导出。重复执行按同一申请处理。\n本地演示保留匿名注销状态，课程试点到期后使会话失效。')
     return d
 
 
@@ -546,12 +550,12 @@ def user_flows():
     d.line([(415, 600), (458, 600)])
     d.line([(415, 600), (415, 637), (458, 637)])
     for y, label, desc in [(563, '导出', '请求 ZIP → 查看进度 → 下载'),
-                           (600, '删除日志', '删除记录 → 撤销标签 → 查看影响'),
+                           (600, '删除日志', '预览影响 → 确认删除 → 查看结果'),
                            (637, '注销', '申请 → 冷静期（可撤销）→ 到期执行')]:
         d.card(458, y - 15, 130, 32, label)
         d.line([(588, y), (617, y)], MUTED)
         d.text(632, y - 12, desc, 16, MUTED)
-    d.note(26, 680, 1068, '学习路径节点支持查看证据依据。账户与数据页面也提供模型授权开关。')
+    d.note(26, 680, 1068, '学习路径节点支持查看证据。账户与数据页可分别管理计划生成与日志分析的模型授权。')
     return d
 
 

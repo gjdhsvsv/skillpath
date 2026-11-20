@@ -14,7 +14,7 @@ py -3 design/demo_server.py
 
 | 方法与路径 | 请求或响应 |
 | --- | --- |
-| `GET /state` | 返回 `today`、`topics`、`tasks`、`logs`、`account`、`goal`、`availability`、`report`、`plan`、`quiz_topics` 和可在页面刷新后恢复的 `exports` 状态摘要。 |
+| `GET /state` | 返回 `today`、`topics`、`tasks`、`logs`、`account`、`goal`、`availability`、`report`、`report_history`、`plan`、`quiz_topics` 和可在页面刷新后恢复的 `exports` 状态摘要。 |
 | `PUT /goals` | `{stage, final, due, scope}`，`scope` 为知识点 ID 数组。设置阶段目标时须同时设置截止日与知识点。 |
 | `PUT /availability` | `{weekly, exceptions}`。周一至周日键为 `"1"` 至 `"7"`，值是 `[["19:00","20:00"]]` 一类区间列表。例外以日期为键并覆盖周规则，空列表表示当日无空闲。 |
 | `POST /plans/preview` | `{horizon, start?, topic_ids?}`。返回 `201` 与 `{id,start,end,tasks,replaced_task_ids,backlog,explanation}`。`tasks` 为本次候选新增项，当前时间窗之外、已开始、过去及锁定任务由服务端保留。 |
@@ -26,14 +26,16 @@ py -3 design/demo_server.py
 | `POST /journals` | `{text,minutes?,topic_ids?}`。记录原文、自报分钟及相关知识点。 |
 | `PATCH /journals/{id}` | 修改 `text`、`minutes` 或 `topic_ids`。原文改动后需重新确认困难。 |
 | `PATCH /journals/{id}/tags` | `{topic_ids}`，保存用户确认的困难集合。 |
-| `DELETE /journals/{id}` | 删除单条日志及其关联确认。返回状态和 `deleted_count`、`invalidated_exports`。 |
-| `DELETE /journals?start=…&end=…` | 删除闭区间内的日志及关联确认。当前月报告随日志更新，并使服务端之前的导出链接失效。返回与单条删除相同的数量信息。 |
-| `PATCH /account/consent` | `{enabled: true 或 false}`，保存模型同意偏好。 |
-| `POST /exports` | `{}`，返回 `202` 与排队状态及 `id`。 |
-| `GET /exports/{id}` | 查询 `pending` 或 `ready`。就绪时返回 `download_url`。 |
-| `GET /exports/{id}/download` | 下载 ZIP，包括个人资料、目标、空闲时间、日志、测验与证据、版本、任务和当前月报告，提供 JSON 及 UTF-8 CSV。链接有效期为 24 小时。 |
-| `POST /account/deletion` | `{}`，记录七天冷静期。重复申请保持原执行时间。 |
-| `DELETE /account/deletion` | 冷静期内撤回申请。到期后服务清理本地档案与导出文件，`GET /state` 保留匿名注销状态供演示。 |
+| `POST /journals/{id}/delete-preview` | `{}`，预览单条日志删除及关联影响。 |
+| `POST /journals/delete-preview` | `{start,end}`，预览闭区间内日志删除及关联影响。 |
+| `DELETE /journals/{id}` | 删除单条日志及关联困难。响应含最新状态及 `deleted_count`、`invalidated_exports`、`affected_topic_ids`、`sealed_months`。 |
+| `DELETE /journals?start=…&end=…` | 删除闭区间日志及关联困难。界面的两种删除方式均提交 `{preview_token}`，影响变化时返回 `409 delete_preview_stale`。 |
+| `PATCH /account/consent` | `{scope:"plan" 或 "journal",enabled}`，两种用途可分别设置。`{enabled}` 同时设置两项。 |
+| `POST /exports` | `{}`，返回 `202` 与导出 ID、排队状态及时间。 |
+| `GET /exports/{id}` | 查询排队、就绪或失败状态。就绪时返回 `download_url`。过期或取消可用性后返回 `404`。 |
+| `GET /exports/{id}/download` | 下载就绪的 ZIP，包含 JSON 和 UTF-8 CSV。24 小时从申请时间计算，服务端收到下载请求时复核有效期。 |
+| `POST /account/deletion` | `{}`，记录首次申请后的第七天同一时刻为截止点。重复申请返回同一截止点。 |
+| `DELETE /account/deletion` | 截止点前取消注销。到期清除档案与导出文件，`GET /state` 仅用于呈现匿名注销界面，其余 API 返回 `410`。 |
 
 `topics[].mastery_state` 独立于复习时间，取 `unassessed`、`learning`、`mastered`、`weakened`。`review.state` 取 `unscheduled`、`scheduled`、`due`，并随 `review.next_review_at` 解释下次复习时间。`score` 无成绩时返回 `null`，`evidence` 提供近期有效日期与计分题量，`evidence_timeline` 汇集学习、测验、复习与已确认困难。`core_state` 供依赖门禁使用，旧的 `state` 和 `next_review_at` 供已有客户端读取。
 
@@ -45,17 +47,25 @@ py -3 design/demo_server.py
 
 `report.learning` 同时提供知识点走势、概念错题、学习者自评对照及保持率估计。保持率采用单参数指数半衰期，按同一知识点、同版本题库的历史延迟复测做有界似然拟合。样本须包含至少三个有效批次、两个不同的整天间隔和合格与不合格结果。风险顺序基于统计时点 72 小时后的复测通过概率，其中间隔从最近的学习完成或交卷起算。估计可说明原型固定题组下的风险，掌握度与排程按各自的证据规则推导。
 
+## 账户与数据保留
+
+日志删除预览返回匹配数量、困难标签数量、相关知识点、受影响的导出和月报及确认令牌。确认动作再次检查影响。就绪导出若包含删除的日志，服务端会使它失效。仍在排队的导出在处理时读取最新数据。已下载的 ZIP 由学习者保管。
+
+北京时间每月 1 日 00:05 起，服务按仍保留的上月记录封存数值汇总，重启后补处理。`observed` 提供排除演示样例的日志数量和分组作答统计。日志删除重算当前月，并给受影响的封账月报添加 `journal_data_changed` 标记。封账汇总仅保留数值和版本信息。账户到期清除测验证据、日志、封账报告和导出内容。
+
+账户返回 `consents.plan` 与 `consents.journal`。旧 `ai_consent` 表示两项均开启。本机服务持久化选择，使用本地规则排程。邀测服务接入模型时按用途核验有效同意。
+
 ## 设计范围与验收
 
-本地服务采用单份合成档案、服务内后台线程和即时重算的当前月报告。`/account/consent` 在演示环境中只保存同意偏好，排程使用规则实现。测验覆盖 K01–K10 的单知识点题组。阶段模式展示单节结果，完整阶段验收属于后续验证范围。
+本地服务采用单份合成档案，提交操作及后台作业使用同一份 SQLite 持久化状态。测验覆盖 K01–K10 的单知识点题组。阶段模式展示单节结果，完整阶段验收属于后续验证范围。
 
 课程试点目标是邀请 5 人先行，验证后扩至最多 20 名参与者。学生通过浏览器登录并独立管理 24 个 Python 基础知识点范围内的学习目标、计划、练习和复习。单台主机运行一个 Web 实例，界面和 API 由同源 HTTPS 提供。服务端根据认证会话确定当前学习者，并在查询、修改和导出时核验归属。SQLite 使用持久卷并备份。后台导出和到期清理由服务进程内或同机调度执行。规则排程始终可用，模型建议需同意并受共享预算限制，模型调用失败时回退到规则方案。
 
-扩围前用两名测试学习者核验跨账户读写和导出隔离，用代表性请求核验响应和写入，并演练从备份恢复。根据试点观察的写入竞争、任务恢复和部署需求，再评估数据库与任务调度选型。[设计报告 §2.1](../31小组_SkillPath_Assignment2_设计报告.docx) · [部署架构 G03](../models/phase2/G03_deployment.svg)
+扩围前用两名测试学习者核验跨账户读写和导出隔离，用代表性请求核验响应和写入，并从旧备份演练恢复。试点设计采用每日备份并滚动保留 7 天，恢复服务前应用期间的账号与日志删除记录。[设计报告](../31小组_SkillPath_Assignment2_设计报告.docx) · [部署架构 G03](../models/phase2/G03_deployment.svg)
 
 ```powershell
 py -3 validation/check_demo_api.py
 py -3 -X utf8 validation/check_reference_rules.py
 ```
 
-第一条使用临时 SQLite 数据库和固定时钟，经真实 HTTP 验证界面入口、掌握与复习状态、题量与日期、延迟复测的分类、报告聚合及测验重试，并覆盖账户数据操作与计划版本。第二条运行第一阶段的 43 条规则算例，涵盖候选校验边界、费用计算与阶段达标等。
+第一条使用临时 SQLite 数据库和固定时钟，经真实 HTTP 验证考核与计划流程，也覆盖删除影响变化、导出重启与精确过期、封账标记、用途授权和七天到期清理。第二条运行第一阶段的 43 条规则算例，涵盖候选校验边界、费用计算与阶段达标等。
