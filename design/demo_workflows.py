@@ -5,8 +5,9 @@ import re
 from datetime import date, datetime, timedelta
 from uuid import uuid4
 
-from demo_data import QUESTIONS, RESOURCES, TOPICS
-from reference_rules import mastery, minute, monthly_rate, plan_window, validate_candidate
+from demo_data import QUESTION_BANK_VERSION, QUESTION_CONCEPTS, QUESTION_DISTRACTORS, QUESTIONS, RESOURCES, TOPICS
+from knowledge_tracking import classify_quiz, evidence_timeline, knowledge_projection, knowledge_report, latest_exposure
+from reference_rules import minute, monthly_rate, plan_window, validate_candidate
 
 QUIZ_VALIDITY = timedelta(minutes=30)
 
@@ -83,46 +84,15 @@ def check_availability(body):
     }
 
 
-def historical_projection(rows, now):
-    if not rows:
-        return {**mastery([]), 'core_state': 'unassessed', 'evidence': [], 'next_review_at': None}
-    rows = sorted(rows, key=lambda row: row['submitted_at'])
-    ever_mastered = False
-    latest_per_date = {}
-    review_day = None
-    interval_index = 0
-    intervals = [1, 3, 7, 14]
-    tracked_review_dates = {parse_day(rows[0]['date'])}
-    for row in rows:
-        day = parse_day(row['date'])
-        latest_per_date[row['date']] = row
-        recent = [latest_per_date[key] for key in sorted(latest_per_date)[-3:]]
-        result = mastery(recent, ever_mastered)
-        if review_day is None or row['correct'] < 2:
-            interval_index = 0
-            review_day = day + timedelta(days=1)
-        elif row['planned_review'] and day not in tracked_review_dates:
-            interval_index = min(interval_index + 1, len(intervals) - 1)
-            review_day = day + timedelta(days=intervals[interval_index])
-            tracked_review_dates.add(day)
-        ever_mastered = ever_mastered or result['core_state'] == 'mastered'
-    projected = mastery(recent, ever_mastered, now.date(), review_day)
-    projected['next_review_at'] = review_day.isoformat()
-    projected['evidence'] = [
-        {key: row[key] for key in ('date', 'correct', 'total')}
-        for row in reversed(recent)
-    ]
-    return projected
-
-
 def topic_projection(data, now):
     evidence = {topic_id: [] for topic_id in TOPICS}
     for row in data['evidence']:
         evidence[row['topic_id']].append(row)
-    return [
-        {**topic, **historical_projection(evidence[topic_id], now)}
-        for topic_id, topic in TOPICS.items()
-    ]
+    views = []
+    for topic_id, topic in TOPICS.items():
+        projected, scores = knowledge_projection(evidence[topic_id], now)
+        views.append({**topic, **projected, 'evidence_timeline': evidence_timeline(data, topic_id, scores, now)})
+    return views
 
 
 def task_clock(task, field, now):
@@ -154,6 +124,7 @@ def current_report(data, now, topics=None):
         'journal_count': sum(row['date'].startswith(month) for row in data['logs']),
         'strong_topics': [row['id'] for row in topics if row['core_state'] == 'mastered'],
         'weak_topics': [row['id'] for row in topics if row['core_state'] == 'weakened'],
+        'learning': knowledge_report(data, now),
     }
 
 
@@ -208,8 +179,15 @@ def update_journal(data, body, now, current=None):
     # again against the updated content.
     confirmed = [topic for topic in row['confirmed_topic_ids'] if topic in topics and text == row['text']]
     row.update(text=text, minutes=minutes, topic_ids=topics, confirmed_topic_ids=confirmed)
+    if 'confirmed_at' in row:
+        row['confirmed_at'] = {topic: instant for topic, instant in row['confirmed_at'].items() if topic in confirmed}
     if current is None:
         data['logs'].append(row)
+
+
+def linked_tasks(data, topic, now):
+    return [task for task in data['tasks'] if task['topic_id'] == topic and task['date'] == now.date().isoformat()
+            and task['type'] in {'quiz', 'stage', 'review'} and task['status'] in {'planned', 'in_progress'}]
 
 
 def create_quiz(data, body, now):
@@ -221,13 +199,30 @@ def create_quiz(data, body, now):
         raise invalid('测验模式无效。')
     if mode == 'stage' and topic_id not in data['goal']['scope']:
         raise invalid('请选择阶段目标范围内的知识点。')
+    task_id = body.get('task_id')
+    review = body.get('review', False)
+    if type(review) is not bool or (task_id is not None and (not isinstance(task_id, str) or not task_id)):
+        raise invalid('测验来源无效。')
+    if review and task_id is not None:
+        raise invalid('请选择任务入口或到期复习入口之一。')
+    if task_id is not None and not any(task['id'] == task_id for task in linked_tasks(data, topic_id, now)):
+        raise conflict('该测验任务当前不可用。')
+    if review:
+        projected, _ = knowledge_projection([row for row in data['evidence'] if row['topic_id'] == topic_id], now)
+        if projected['review']['state'] != 'due':
+            raise conflict('这个知识点目前没有到期的复习。')
     quiz_id = uuid4().hex
-    questions = [
-        {'id': f'{topic_id}-{index}', 'text': prompt, 'options': options, 'answer': option}
-        for index, (prompt, options, option) in enumerate(QUESTIONS[topic_id], 1)
-    ]
+    questions = []
+    for index, (prompt, options, option) in enumerate(QUESTIONS[topic_id], 1):
+        concept_id, label = QUESTION_CONCEPTS[topic_id][index - 1]
+        signals = {str(position): {'id': signal_id, 'label': name}
+                   for position, (signal_id, name) in QUESTION_DISTRACTORS.get((topic_id, index), {}).items()}
+        questions.append({'id': f'{topic_id}-{index}', 'text': prompt, 'options': options, 'answer': option,
+                          'concept': {'id': concept_id, 'label': label}, 'signals': signals})
     data['quizzes'][quiz_id] = {
         'id': quiz_id, 'topic_id': topic_id, 'mode': mode, 'created_at': now.isoformat(), 'questions': questions,
+        'task_id': task_id, 'review_requested': review, 'bank_version': QUESTION_BANK_VERSION,
+        'evidence_anchor': latest_exposure(data, topic_id, now),
     }
     return {
         'id': quiz_id, 'topic_id': topic_id, 'expires_at': (now + QUIZ_VALIDITY).isoformat(),
@@ -235,7 +230,7 @@ def create_quiz(data, body, now):
     }
 
 
-def submit_quiz(data, quiz, answers, now):
+def submit_quiz(data, quiz, answers, now, confidence=None):
     expected = {row['id'] for row in quiz['questions']}
     if not isinstance(answers, dict) or set(answers) != expected:
         raise invalid('请作答本批次的全部题目。')
@@ -245,9 +240,17 @@ def submit_quiz(data, quiz, answers, now):
         if type(selected) is not int or not 0 <= selected < len(row['options']):
             raise invalid('作答选项无效。')
         option = row['answer']
-        results.append({'id': row['id'], 'selected': selected, 'correct_option': option, 'correct': option == selected})
+        result = {'id': row['id'], 'selected': selected, 'correct_option': option, 'correct': option == selected}
+        if row.get('concept'):
+            result['concept'] = row['concept']
+        signal = row.get('signals', {}).get(str(selected))
+        if signal and not result['correct']:
+            result['signal'] = signal
+        results.append(result)
+    if confidence is not None and confidence not in ('low', 'medium', 'high'):
+        raise invalid('信心请选择低、中或高。')
     if 'result' in quiz:
-        if quiz['answers'] != answers:
+        if quiz['answers'] != answers or (confidence is not None and quiz.get('confidence') != confidence):
             raise conflict('该批次已经提交。若要重新练习，请开始新测验。')
         return quiz['result']
     if now > datetime.fromisoformat(quiz['created_at']) + QUIZ_VALIDITY:
@@ -255,23 +258,37 @@ def submit_quiz(data, quiz, answers, now):
     correct = sum(row['correct'] for row in results)
     day = now.date().isoformat()
     topic = quiz['topic_id']
-    scheduled_task = None
-    if quiz['mode'] in {'daily', 'stage'}:
-        eligible = [
-            task for task in data['tasks']
-            if task['topic_id'] == topic and task['date'] == day
-            and task['type'] in {'quiz', 'stage', 'review'} and task['status'] in {'planned', 'in_progress'}
-        ]
+    scheduled_task, link_type, link_source = None, None, None
+    if quiz.get('review_requested'):
+        link_type, link_source = 'review', 'due_review'
+    elif quiz.get('task_id'):
+        issued_at = datetime.fromisoformat(quiz['created_at'])
+        scheduled_task = next((task for task in linked_tasks(data, topic, issued_at) if task['id'] == quiz['task_id']), None)
+        if scheduled_task is None:
+            raise conflict('测验任务已变更，请从计划重新打开。')
+        link_type, link_source = scheduled_task['type'], 'explicit_task'
+    elif quiz['mode'] in {'daily', 'stage'}:
+        eligible = linked_tasks(data, topic, now)
         scheduled_task = min(eligible, key=lambda t: (t['status'] != 'in_progress', t['start']), default=None)
+        if len(eligible) == 1:
+            link_type, link_source = scheduled_task['type'], 'unambiguous_task'
+    measurement = classify_quiz(data, quiz, link_type, now)
     if scheduled_task:
         task_completed(scheduled_task, now)
+    observation = {'task_id': scheduled_task['id']} if scheduled_task else {}
+    if confidence is not None:
+        observation['confidence'] = confidence
+        quiz['confidence'] = confidence
     data['evidence'].append({
         'id': quiz['id'], 'date': day, 'submitted_at': now.isoformat(), 'topic_id': topic,
-        'correct': correct, 'total': len(results), 'planned_review': bool(scheduled_task and scheduled_task['type'] == 'review'),
-        'mode': quiz['mode'],
+        'correct': correct, 'total': len(results),
+        'planned_review': link_type == 'review',
+        'mode': quiz['mode'], 'measurement_link': link_source, 'bank_version': quiz.get('bank_version'),
+        **measurement, **observation,
     })
     quiz['answers'] = answers
-    quiz['result'] = {'correct': correct, 'total': len(results), 'results': results}
+    quiz['result'] = {'correct': correct, 'total': len(results), 'results': results, 'measurement': measurement['measurement'],
+                      **({'confidence': confidence} if confidence is not None else {})}
     data['revision'] += 1
     return quiz['result']
 

@@ -4,6 +4,14 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from fractions import Fraction
 
+# Engineering defaults for the pilot. Study data and calibration can motivate
+# changing these values without changing the projection or its API contract.
+MASTERY_WINDOW_DAYS = 3
+MASTERY_MIN_DAYS = 2
+MASTERY_THRESHOLD = Fraction(4, 5)
+REVIEW_MIN_CORRECT = 2
+REVIEW_INTERVAL_DAYS = (1, 3, 7, 14)
+
 def plan_window(start, kind):
     a=date.fromisoformat(start)
     if kind=='day':b=a
@@ -25,10 +33,10 @@ def mastery(batches, ever_mastered=False, now=None, next_review_at=None):
         if b.get('total',3)!=3 or not 0<=b['correct']<=3:raise ValueError('invalid three-question batch')
         key=(b.get('submitted_at',b['date']),str(b.get('id',i)))
         if b['date'] not in by_day or key>by_day[b['date']][0]:by_day[b['date']]=(key,b)
-    evidence=[by_day[d][1] for d in sorted(by_day)[-3:]]
+    evidence=[by_day[d][1] for d in sorted(by_day)[-MASTERY_WINDOW_DAYS:]]
     if not evidence:return {'state':'unassessed','score':None,'days':0,'questions':0}
     ratio=Fraction(sum(b['correct'] for b in evidence),3*len(evidence))
-    lit=len(evidence)>=2 and ratio>=Fraction(4,5) and evidence[-1]['correct']>=2
+    lit=len(evidence)>=MASTERY_MIN_DAYS and ratio>=MASTERY_THRESHOLD and evidence[-1]['correct']>=REVIEW_MIN_CORRECT
     core='mastered' if lit else 'weakened' if ever_mastered else 'learning'
     state='due' if core=='mastered' and now is not None and next_review_at is not None and now>=next_review_at else core
     return {'state':state,'core_state':core,'score':round_score(ratio*100),'days':len(evidence),'questions':3*len(evidence)}

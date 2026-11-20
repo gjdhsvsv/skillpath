@@ -1,0 +1,297 @@
+"""Derive knowledge views and report only traceable observations of learning."""
+
+from collections import defaultdict
+from datetime import date, datetime, timedelta
+from math import log, log1p
+
+from demo_data import QUESTION_BANK_VERSION, QUESTIONS, SHANGHAI, TOPICS
+from reference_rules import MASTERY_WINDOW_DAYS, REVIEW_INTERVAL_DAYS, REVIEW_MIN_CORRECT, mastery, monthly_rate
+
+REPORT_VERSION = 'knowledge-tracking-1'
+MIN_REVIEW_DELAY = timedelta(hours=24)
+PREDICTION_HORIZON = timedelta(days=3)
+DIFFICULTY_OUTCOME_WINDOW = timedelta(days=7)
+RETENTION_MIN_OBSERVATIONS = 3
+RETENTION_MIN_INTERVALS = 2
+HALF_LIFE_BOUNDS = (0.25, 365)
+HALF_LIFE_GRID = 240
+
+
+def instant(value):
+    parsed = datetime.fromisoformat(value)
+    return (parsed if parsed.tzinfo else parsed.replace(tzinfo=SHANGHAI)).astimezone(SHANGHAI)
+
+
+def sample_record(row):
+    return row.get('mode') == 'sample' or row.get('source') == 'sample' or row['id'].startswith('sample-')
+
+
+def valid_batches(rows, now):
+    return sorted(
+        (row for row in rows if row.get('valid', True) and instant(row['submitted_at']) <= now),
+        key=lambda row: instant(row['submitted_at']),
+    )
+
+
+def knowledge_projection(rows, now):
+    rows = valid_batches(rows, now)
+    ever_mastered = False
+    latest_per_date = {}
+    review_day = None
+    interval_index = 0
+    tracked_review_dates = {date.fromisoformat(rows[0]['date'])} if rows else set()
+    scores = []
+    recent = []
+    for row in rows:
+        day = date.fromisoformat(row['date'])
+        latest_per_date[row['date']] = row
+        recent = [latest_per_date[key] for key in sorted(latest_per_date)[-MASTERY_WINDOW_DAYS:]]
+        result = mastery(recent, ever_mastered)
+        if review_day is None or row['correct'] < REVIEW_MIN_CORRECT:
+            interval_index = 0
+            review_day = day + timedelta(days=REVIEW_INTERVAL_DAYS[0])
+        elif row['planned_review'] and day not in tracked_review_dates:
+            interval_index = min(interval_index + 1, len(REVIEW_INTERVAL_DAYS) - 1)
+            review_day = day + timedelta(days=REVIEW_INTERVAL_DAYS[interval_index])
+            tracked_review_dates.add(day)
+        ever_mastered |= result['core_state'] == 'mastered'
+        scores.append((row, result))
+
+    projected = mastery(recent, ever_mastered, now.date(), review_day)
+    core = projected.get('core_state', 'unassessed')
+    next_date = review_day.isoformat() if review_day else None
+    review_state = 'unscheduled' if review_day is None else 'due' if review_day <= now.date() else 'scheduled'
+    return {
+        **projected, 'core_state': core, 'mastery_state': core, 'next_review_at': next_date,
+        'review': {'state': review_state, 'next_review_at': next_date},
+        'evidence': [{key: row[key] for key in ('date', 'correct', 'total')} for row in reversed(recent)],
+    }, scores
+
+
+def learning_events(data, topic_id, now):
+    events = []
+    auto_completed = {row.get('task_id') for row in data['evidence'] if row.get('task_id')}
+    for task in data['tasks']:
+        if (task['topic_id'] != topic_id or task['type'] not in {'study', 'review'} or not task.get('completed_at')
+                or task['id'] in auto_completed):
+            continue
+        performed = instant(task['completed_at'])
+        if performed <= now:
+            source = 'sample' if task.get('source') == 'sample' else 'observed'
+            events.append({'id': task['id'], 'kind': 'learning', 'activity': task['type'], 'source': source,
+                           'date': performed.date().isoformat(), 'at': performed.isoformat(), 'task_id': task['id']})
+    return events
+
+
+def difficulty_events(data, topic_id, now):
+    events = []
+    for log_row in data['logs']:
+        if topic_id not in log_row['confirmed_topic_ids']:
+            continue
+        confirmed = log_row.get('confirmed_at', {}).get(topic_id)
+        recorded = instant(confirmed if confirmed else log_row['date'])
+        if recorded <= now:
+            events.append({'id': log_row['id'], 'kind': 'difficulty', 'date': recorded.date().isoformat(),
+                           'at': recorded.isoformat(), 'exact_time': bool(confirmed),
+                           'source': 'sample' if sample_record(log_row) else 'observed'})
+    return events
+
+
+def evidence_timeline(data, topic_id, scored_rows, now):
+    timeline = learning_events(data, topic_id, now) + difficulty_events(data, topic_id, now)
+    for row, result in scored_rows:
+        synthetic = sample_record(row)
+        timeline.append({
+            'id': row['id'], 'kind': 'quiz', 'date': row['date'], 'at': row['submitted_at'],
+            'source': 'sample' if synthetic else 'observed', 'correct': row['correct'], 'total': row['total'],
+            'measurement': None if synthetic else row.get('measurement', 'practice'),
+            'score': result['score'], 'mastery_state': result['core_state'], **(
+                {'task_id': row['task_id']} if row.get('task_id') else {}
+            ),
+            **{key: row[key] for key in ('measurement_reason', 'elapsed_hours', 'anchor_id', 'anchor_at', 'bank_version', 'confidence')
+               if not synthetic and row.get(key) is not None},
+        })
+    return sorted(timeline, key=lambda row: instant(row['at']))
+
+
+def latest_exposure(data, topic_id, now, *, exclude_id=None, include_issued=True):
+    """Include observable quiz presentation, feedback and completed activity."""
+    events = [row for row in learning_events(data, topic_id, now) if row['source'] == 'observed']
+    scored = [row for row in data['evidence'] if row['topic_id'] == topic_id and row['id'] != exclude_id
+              and not sample_record(row) and row.get('valid', True) and instant(row['submitted_at']) <= now]
+    events.extend({'id': row['id'], 'kind': 'quiz_feedback', 'at': row['submitted_at']} for row in scored)
+    if include_issued:
+        events.extend({'id': row['id'], 'kind': 'quiz_issued', 'at': row['created_at']}
+                      for row in data['quizzes'].values() if row['topic_id'] == topic_id and row['id'] != exclude_id
+                      and instant(row['created_at']) <= now)
+    # A successful grade can coincide with issue time in fixtures. Prefer the
+    # more informative observation without using a random ID as chronology.
+    kinds = {'learning': 0, 'quiz_issued': 1, 'quiz_feedback': 2}
+    return max(reversed(events), key=lambda row: (instant(row['at']), kinds[row['kind']]), default=None)
+
+
+def classify_quiz(data, quiz, link_type, now):
+    issued = instant(quiz['created_at'])
+    result = {'measurement': 'practice', 'measurement_reason': 'no_verified_learning_or_review_link'}
+    if 'evidence_anchor' not in quiz:
+        return result
+    previous = quiz['evidence_anchor']
+    latest = latest_exposure(data, quiz['topic_id'], now, exclude_id=quiz['id'])
+    if previous != latest:
+        return {**result, 'measurement_reason': 'intervening_exposure'}
+    if previous is None:
+        return {**result, 'measurement_reason': 'no_prior_observed_exposure'}
+    anchor = instant(previous['at'])
+    result.update(anchor_id=previous['id'], anchor_at=previous['at'], anchor_kind=previous['kind'])
+    gap = issued - anchor
+    if gap < timedelta(0):
+        return {**result, 'measurement_reason': 'intervening_exposure'}
+    if link_type == 'review':
+        if gap >= MIN_REVIEW_DELAY:
+            return {**result, 'measurement': 'delayed', 'measurement_reason': 'review_after_minimum_delay',
+                    'elapsed_hours': gap.total_seconds() / 3600}
+        return {**result, 'measurement_reason': 'review_interval_too_short', 'elapsed_hours': gap.total_seconds() / 3600}
+    if (link_type in {'quiz', 'stage'} and previous.get('activity') == 'study'
+            and anchor.date() == issued.date() == now.date()):
+        return {**result, 'measurement': 'immediate', 'measurement_reason': 'linked_quiz_after_same_day_study'}
+    return result
+
+
+def performance(rows):
+    questions = sum(row['total'] for row in rows)
+    correct = sum(row['correct'] for row in rows)
+    return {'batches': len(rows), 'correct': correct, 'questions': questions,
+            'rate': monthly_rate(questions, correct), 'basis_ids': [row['id'] for row in rows]}
+
+
+def concept_errors(data, rows):
+    concepts = {}
+    for row in rows:
+        quiz = data['quizzes'].get(row['id'], {})
+        for item in quiz.get('result', {}).get('results', []):
+            if 'concept' not in item:
+                continue
+            concept = item['concept']
+            key = concept['id']
+            stats = concepts.setdefault(key, {**concept, 'attempts': 0, 'errors': 0, 'basis_ids': [],
+                                             'trend': {}, 'signals': {}})
+            stats['attempts'] += 1
+            stats['errors'] += not item['correct']
+            if row['id'] not in stats['basis_ids']:
+                stats['basis_ids'].append(row['id'])
+            point = stats['trend'].setdefault(row['date'], {'date': row['date'], 'attempts': 0, 'errors': 0})
+            point['attempts'] += 1
+            point['errors'] += not item['correct']
+            if 'signal' in item:
+                signal = item['signal']
+                observed = stats['signals'].setdefault(signal['id'], {**signal, 'count': 0, 'basis_ids': []})
+                observed['count'] += 1
+                observed['basis_ids'].append(row['id'])
+    return sorted(
+        ({**stats, 'concept_id': stats['id'], 'trend': list(stats['trend'].values()),
+          'signals': list(stats['signals'].values())} for stats in concepts.values()),
+        key=lambda stats: (-stats['errors'], stats['id']),
+    )
+
+
+def difficulty_comparison(data, topic_id, month, rows, now):
+    difficulty = [event for event in difficulty_events(data, topic_id, now)
+                  if event['source'] == 'observed' and event['date'].startswith(month)]
+    pairings = []
+    paired = {}
+    for event in difficulty:
+        registered = instant(event['at'])
+        following = next((row for row in rows if timedelta(0) < instant(row['submitted_at']) - registered <= DIFFICULTY_OUTCOME_WINDOW
+                          and (event['exact_time'] or row['date'] > event['date'])), None)
+        if following:
+            pairings.append({'log_id': event['id'], 'batch_id': following['id']})
+            paired[following['id']] = following
+    return {'log_count': len(difficulty), 'log_ids': [event['id'] for event in difficulty],
+            'pairings': pairings, 'performance': performance(list(paired.values()))}
+
+
+def confidence_comparison(rows):
+    observations = [row for row in rows if row.get('confidence')]
+    high = [row for row in observations if row['confidence'] == 'high']
+    low = [row for row in observations if row['confidence'] == 'low']
+    high_failed = [row['id'] for row in high if row['correct'] < REVIEW_MIN_CORRECT]
+    low_passed = [row['id'] for row in low if row['correct'] >= REVIEW_MIN_CORRECT]
+    return {'paired_count': len(observations), 'high_count': len(high), 'low_count': len(low),
+            'high_on_incorrect': len(high_failed), 'low_on_correct': len(low_passed),
+            'high_on_incorrect_ids': high_failed, 'low_on_correct_ids': low_passed,
+            'basis_ids': [row['id'] for row in observations]}
+
+
+def retention_estimate(rows, latest, now):
+    hours_per_day = timedelta(days=1).total_seconds() / 3600
+    minimum_gap_hours = MIN_REVIEW_DELAY.total_seconds() / 3600
+    eligible = [row for row in rows if row.get('bank_version') == QUESTION_BANK_VERSION
+                and row.get('measurement') == 'delayed' and row.get('elapsed_hours', 0) >= minimum_gap_hours]
+    observations = [(row['elapsed_hours'] / hours_per_day, row['correct'] >= REVIEW_MIN_CORRECT) for row in eligible]
+    intervals = len({int(gap) for gap, _ in observations})
+    passes = sum(passed for _, passed in observations)
+    projected = {
+        'status': 'insufficient', 'probability': None, 'half_life_days': None, 'gap_days': None,
+        'predicted_at': (now + PREDICTION_HORIZON).isoformat(), 'eligible_count': len(eligible),
+        'interval_count': intervals, 'pass_count': passes, 'basis_ids': [row['id'] for row in eligible],
+    }
+    if len(eligible) < RETENTION_MIN_OBSERVATIONS:
+        return {**projected, 'reason': f'至少需要 {RETENTION_MIN_OBSERVATIONS} 次符合间隔要求的复习测验。'}
+    if intervals < RETENTION_MIN_INTERVALS or not 0 < passes < len(eligible):
+        return {**projected, 'reason': '估计需要至少两个不同的整天间隔区间，且观察中同时有合格和未合格。'}
+
+    def likelihood(half_life):
+        return sum((-gap / half_life * log(2)) if passed else log1p(-2 ** (-gap / half_life))
+                   for gap, passed in observations)
+
+    low, high = HALF_LIFE_BOUNDS
+    values = (low * (high / low) ** (step / HALF_LIFE_GRID) for step in range(HALF_LIFE_GRID + 1))
+    half_life = max(values, key=likelihood)
+    elapsed = now + PREDICTION_HORIZON - instant(latest['at'])
+    gap_days = elapsed.total_seconds() / 86400
+    return {**projected, 'status': 'estimated', 'reason': '基于本人的合格与不合格延迟复习拟合。',
+            'probability': round(100 * 2 ** (-gap_days / half_life), 1), 'half_life_days': round(half_life, 2),
+            'gap_days': round(gap_days, 2), 'anchor_id': latest['id'], 'anchor_at': latest['at'], 'anchor_kind': latest['kind']}
+
+
+def knowledge_report(data, now):
+    month = now.date().isoformat()[:7]
+    rows = [row for row in valid_batches(data['evidence'], now) if not sample_record(row)]
+    month_rows = [row for row in rows if row['date'].startswith(month)]
+    all_by_topic = defaultdict(list)
+    for row in rows:
+        all_by_topic[row['topic_id']].append(row)
+    topics = []
+    risk = []
+    for topic_id in TOPICS:
+        all_rows = all_by_topic[topic_id]
+        observed = [row for row in all_rows if row['date'].startswith(month)]
+        _, projections = knowledge_projection(all_rows, now)
+        daily = {}
+        for row, result in projections:
+            if row['date'].startswith(month):
+                daily[row['date']] = {'date': row['date'], 'score': result['score'], 'questions': result['questions'],
+                                      'days': result['days'], 'mastery_state': result['core_state'], 'batch_id': row['id']}
+        latest = latest_exposure(data, topic_id, now, include_issued=False) if all_rows else None
+        retention = retention_estimate(all_rows, latest, now)
+        if topic_id not in QUESTIONS and retention['status'] == 'insufficient':
+            retention['reason'] = '演示题库暂未覆盖此知识点。'
+        if retention['status'] == 'estimated':
+            risk.append({'topic_id': topic_id, 'risk': round(100 - retention['probability'], 1),
+                         **{key: retention[key] for key in ('probability', 'predicted_at', 'gap_days', 'half_life_days',
+                                                           'basis_ids', 'anchor_id', 'anchor_at', 'anchor_kind')}})
+        topics.append({
+            'topic_id': topic_id, 'bank_covered': topic_id in QUESTIONS, 'trend': list(daily.values()),
+            'concept_errors': concept_errors(data, observed),
+            'difficulty': difficulty_comparison(data, topic_id, month, observed, now),
+            'confidence': confidence_comparison(observed), 'retention': retention,
+        })
+    return {
+        'version': REPORT_VERSION, 'period_start': month + '-01', 'cutoff_at': now.isoformat(),
+        'prediction_horizon_days': PREDICTION_HORIZON.days,
+        'bank_version': QUESTION_BANK_VERSION, 'bank_coverage': len(QUESTIONS),
+        'bank_note': '演示题库每个覆盖点只有一组固定题。熟悉题目可能影响表现，预测尚未经过独立题组校准。',
+        'performance': {cohort: performance([row for row in month_rows if row.get('measurement', 'practice') == cohort])
+                        for cohort in ('immediate', 'practice', 'delayed')},
+        'topics': topics, 'risk_ranking': sorted(risk, key=lambda row: (-row['risk'], row['topic_id'])),
+    }

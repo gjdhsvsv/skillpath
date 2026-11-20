@@ -70,6 +70,29 @@ QUESTIONS = {
     ],
 }
 
+QUESTION_BANK_VERSION = 'pilot-fixed-1'
+QUESTION_CONCEPTS = {
+    'K01': (('output', '输出与返回'), ('input-type', '输入值的类型'), ('input-conversion', '输入与类型转换')),
+    'K02': (('value-type', '值与类型'), ('assignment', '赋值与重新绑定'), ('identifiers', '标识符规则')),
+    'K03': (('floor-division', '整除'), ('remainder', '求余'), ('operator-order', '运算优先级')),
+    'K04': (('string-index', '字符串索引'), ('slice-end', '切片边界'), ('concatenation', '字符串拼接')),
+    'K05': (('boolean-and', '逻辑与'), ('comparison', '比较与赋值'), ('negation', '逻辑非')),
+    'K06': (('list-index', '列表索引'), ('length', '列表长度'), ('list-literal', '列表字面量')),
+    'K07': (('if-syntax', '条件语句语法'), ('if-execution', '条件分支执行'), ('indentation', '代码块缩进')),
+    'K08': (('elif-syntax', '多条件语法'), ('branch-order', '分支匹配顺序'), ('else-case', '默认分支')),
+    'K09': (('loop-values', '循环变量与元素'), ('empty-iteration', '空序列迭代'), ('enumerate', '索引与元素配对')),
+    'K10': (('range-stop', '停止边界'), ('range-direction', '负步长与停止边界'), ('range-empty', '空范围')),
+}
+
+# Selected, distinguishable distractors express observable error patterns.
+QUESTION_DISTRACTORS = {
+    ('K09', 1): {1: ('index-as-value', '把列表下标当作循环变量的值')},
+    ('K09', 2): {0: ('empty-runs-once', '认为空序列仍会执行一次')},
+    ('K10', 1): {0: ('includes-stop', '把停止值算进结果'), 2: ('ignores-start', '忽略显式起点')},
+    ('K10', 2): {1: ('includes-stop', '把停止值算进结果'), 2: ('ignores-direction', '把负步长当作正向遍历')},
+    ('K10', 3): {0: ('includes-stop', '在起止相同的范围中计入一个值')},
+}
+
 
 def seed(now):
     today = now.date()

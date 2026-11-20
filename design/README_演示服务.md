@@ -21,8 +21,8 @@ py -3 design/demo_server.py
 | `POST /plans/{id}/publish` | `{}`。再次核对候选基准及当前约束，新增版本并返回状态。 |
 | `POST /plans/revert` | `{}`。参考前一版本恢复符合当前约束的未来任务，并新增版本。 |
 | `PATCH /tasks/{id}` | `{action}` 支持 `start`、`complete`、`skip`、`lock`、`unlock`。测验任务由测验提交完成。普通活动完成与测验证据分别记录。 |
-| `POST /quizzes` | `{topic_id,mode?}`。返回 `201` 与 `{id,topic_id,questions,expires_at}`，每题含 `id`、`text`、`options`。`mode` 为 `self`、`daily` 或 `stage`，题目快照有效期 30 分钟。 |
-| `POST /quizzes/{id}/submit` | `{answers: {"题目ID": 选项下标}}`，下标从 0 开始。返回 `{correct,total,results,state}`，同一批次的相同答案重复提交使用已有结果。 |
+| `POST /quizzes` | `{topic_id,mode?,task_id?,review?}`。返回 `201` 与 `{id,topic_id,questions,expires_at}`，每题含 `id`、`text`、`options`。`mode` 为 `self`、`daily` 或 `stage`，题目快照有效期 30 分钟。显式指定 `task_id` 可关联当天的测验或复习任务。到期节点可使用 `mode:"daily", review:true` 发起复习。 |
+| `POST /quizzes/{id}/submit` | `{answers: {"题目ID": 选项下标}, confidence?}`，下标从 0 开始。可在评分前提交 `low`、`medium` 或 `high` 信心档。返回 `{correct,total,results,state}`，同一批次重复提交由幂等校验处理。 |
 | `POST /journals` | `{text,minutes?,topic_ids?}`。记录原文、自报分钟及相关知识点。 |
 | `PATCH /journals/{id}` | 修改 `text`、`minutes` 或 `topic_ids`。原文改动后需重新确认困难。 |
 | `PATCH /journals/{id}/tags` | `{topic_ids}`，保存用户确认的困难集合。 |
@@ -35,7 +35,15 @@ py -3 design/demo_server.py
 | `POST /account/deletion` | `{}`，记录七天冷静期。重复申请保持原执行时间。 |
 | `DELETE /account/deletion` | 冷静期内撤回申请。到期后服务清理本地档案与导出文件，`GET /state` 保留匿名注销状态供演示。 |
 
-五种 `topics[].state` 为 `unassessed`、`learning`、`mastered`、`weakened`、`due`。`core_state` 用于依赖门禁。`score` 在无有效证据时为 `null`，`evidence` 展示最近三个有效日期，`next_review_at` 为建议复习日。任务状态包括 `planned`、`in_progress`、`completed`、`skipped`、`overdue`，另有 `locked` 标志。逾期显示使用 `overdue`，并通过 `core_status` 提供原任务状态。排程候选调用了第一阶段的 `validate_candidate` 业务校验。演示排程将缺少已掌握前置的知识点保留在待排队列，第一阶段的条件门禁校验仍可通过独立算例演示。
+`topics[].mastery_state` 独立于复习时间，取 `unassessed`、`learning`、`mastered`、`weakened`。`review.state` 取 `unscheduled`、`scheduled`、`due`，并随 `review.next_review_at` 解释下次复习时间。`score` 无成绩时返回 `null`，`evidence` 提供近期有效日期与计分题量，`evidence_timeline` 汇集学习、测验、复习与已确认困难。`core_state` 供依赖门禁使用，旧的 `state` 和 `next_review_at` 供已有客户端读取。
+
+任务状态包括 `planned`、`in_progress`、`completed`、`skipped`、`overdue`，另有 `locked` 标志。逾期显示通过 `core_status` 提供原任务状态。排程候选调用第一阶段的 `validate_candidate`。缺少已掌握前置的知识点留在待排队列，条件门禁可通过第一阶段规则算例验证。
+
+## 当前月学习证据
+
+`report.learning` 按北京时间与截至时点汇总。已记录的同主题学习任务完成后，当天关联的有效测验计入 `performance.immediate`。发起复习测验时，距最近一次站内同主题学习、发题或交卷满 24 小时才进入 `performance.delayed`，其余有效测验进入 `performance.practice`。各组提供题数、批次数、正确题数、正确率与证据编号。合成作答仅供路径演示。
+
+`report.learning` 同时提供知识点走势、概念错题、学习者自评对照及保持率估计。保持率采用单参数指数半衰期，按同一知识点、同版本题库的历史延迟复测做有界似然拟合。样本须包含至少三个有效批次、两个不同的整天间隔和合格与不合格结果。风险顺序基于统计时点 72 小时后的复测通过概率，其中间隔从最近的学习完成或交卷起算。估计可说明原型固定题组下的风险，掌握度与排程按各自的证据规则推导。
 
 ## 设计范围与验收
 
@@ -50,4 +58,4 @@ py -3 validation/check_demo_api.py
 py -3 -X utf8 validation/check_reference_rules.py
 ```
 
-第一条使用临时 SQLite 数据库和固定时钟，经真实 HTTP 验证界面入口、五状态、首测和同日证据、测验过期与相同批次重试、日志删除、后台导出、冷静期与到期清除、候选失效、锁定任务和追加撤销版本。第二条运行第一阶段的 43 条规则算例，涵盖候选校验边界、费用计算与阶段达标等。
+第一条使用临时 SQLite 数据库和固定时钟，经真实 HTTP 验证界面入口、掌握与复习状态、题量与日期、延迟复测的分类、报告聚合及测验重试，并覆盖账户数据操作与计划版本。第二条运行第一阶段的 43 条规则算例，涵盖候选校验边界、费用计算与阶段达标等。

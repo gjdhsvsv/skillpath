@@ -37,7 +37,7 @@ def build_archive(data, now):
     for quiz in data['quizzes'].values():
         item = {key: value for key, value in quiz.items() if key != 'questions'}
         item['questions'] = [
-            {key: value for key, value in question.items() if key != 'answer' or 'result' in quiz}
+            {key: value for key, value in question.items() if key not in {'answer', 'signals'} or 'result' in quiz}
             for question in quiz['questions']
         ]
         public_quizzes.append(item)
@@ -170,6 +170,11 @@ class DemoApp:
                     confirmed = topic_list(body.get('topic_ids'))
                     if any(topic not in row['topic_ids'] for topic in confirmed):
                         raise invalid('确认的困难须是该日志的关联知识点。')
+                    previous = row.get('confirmed_at', {})
+                    row['confirmed_at'] = {
+                        topic: previous[topic] if topic in previous else now.isoformat()
+                        for topic in confirmed
+                    }
                     row['confirmed_topic_ids'] = confirmed
                     data['revision'] += 1
                 case ('DELETE', ('journals', journal_id)):
@@ -212,7 +217,7 @@ class DemoApp:
                     quiz = data['quizzes'].get(quiz_id)
                     if quiz is None:
                         raise not_found('测验不存在。')
-                    result = submit_quiz(data, quiz, body.get('answers'), now)
+                    result = submit_quiz(data, quiz, body.get('answers'), now, body.get('confidence'))
                     return {**result, 'state': state_view(data, now)}
                 case ('PATCH', ('tasks', task_id)):
                     task = next((row for row in data['tasks'] if row['id'] == task_id), None)

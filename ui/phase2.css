@@ -94,3 +94,73 @@ tr:last-child td{border-bottom:none}
 @media(max-width:1079px){.report-grid{display:grid;gap:14px}}
 @media(max-width:899px){.graph-key canvas{display:none}.graph-meta{display:block}}
 @media(max-width:549px){.field-inline{grid-template-columns:1fr}.task-actions{justify-content:flex-start}.task{display:grid;grid-template-columns:minmax(0,1fr) auto}.task-main{grid-column:1/-1}.task-idx{display:none}.task-actions{grid-column:1/-1}.plan-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* 掌握度、复习安排与实际作答证据 */
+.topic-badges{display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px 10px}
+.review-dot{width:7px;height:7px;border:1px solid #6d756f;border-radius:1px;display:inline-block;flex:none}
+.review-scheduled{background:#e2ebee;border-color:#547381}
+.review-due{background:#694e8b;border-color:#694e8b}
+.labeled-legend{gap:5px 14px}
+.labeled-legend > span{display:flex;align-items:center;flex-wrap:wrap;gap:0 8px}
+.labeled-legend strong{color:var(--text)}
+.node .n-meta{display:flex;align-items:center;justify-content:space-between;gap:3px}
+.node-review{background:#edf0eb;color:#4e5b50;padding:0 3px;border-radius:2px;font-size:9px;white-space:nowrap}
+.node-review[data-review="due"]{background:#efe7f4;color:#5b3e7b}
+.node-review[data-review="scheduled"]{background:#e8eff1;color:#375464}
+.gl-item{flex-wrap:wrap}
+.gl-item .gl-st{white-space:normal}
+.node-status-pair{display:grid;grid-template-columns:1fr 1fr;margin:0 0 16px;gap:8px}
+.node-status-pair > div{padding:8px;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r)}
+.node-status-pair dt{font-size:11px;color:var(--text-3)}
+.node-status-pair dd{margin:0}
+.node-status-pair dd small{display:block;font-size:10.5px;color:var(--text-2)}
+.node-status-pair dd .status-dot{font-size:13px;font-weight:600}
+.node-timeline{margin:8px 0;padding:0;list-style:none}
+.node-timeline li{display:grid;grid-template-columns:63px 1fr;gap:6px;padding:7px 0;border-bottom:1px solid var(--line);font-size:11px}
+.node-timeline li time,.node-timeline li small{color:var(--text-2)}
+.node-timeline li small:not(:empty){display:block}
+.sample-evidence{margin-top:8px}
+.sample-evidence summary,.report-details summary{cursor:pointer;color:var(--pine);font-size:12px;font-weight:600}
+.empty-evidence{margin-top:5px}
+.confidence-field{max-width:350px}
+.outcome-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.outcome-card{padding:14px 17px;background:#f4f7f2}
+.outcome-card[data-measurement="delayed"]{background:#f0f4f7;border-color:#d3dde2}
+.outcome-card h2{font-size:14px;color:#344b38}
+.outcome-card[data-measurement="delayed"] h2{color:#365364}
+.outcome-value{font:600 clamp(23px,3.5vw,38px)/1.25 "Noto Serif SC","SimSun",serif;color:#233b2e;margin:4px 0}
+.outcome-card[data-measurement="delayed"] .outcome-value{color:#293f50}
+.outcome-sample{font-size:13px;font-weight:600;margin-bottom:3px}
+.report-scope{margin:0 2px;color:var(--text-2)}
+.learning-report-grid > *{min-width:0}
+.learning-trend{display:block;width:100%;height:auto;max-height:210px;overflow:visible}
+.learning-trend text{font:11px system-ui,sans-serif;fill:#4a5a50}
+.trend-grid line{stroke:#e3e8e0;stroke-width:1}
+.trend-line{stroke:#356b55;stroke-width:2.4;fill:none;stroke-linejoin:round}
+.trend-point{fill:#356b55;stroke:#fff;stroke-width:1}
+.risk-list,.plain-list{margin:0;padding:0;list-style:none}
+.risk-item,.plain-list li{padding:8px 0;border-bottom:1px solid var(--line)}
+.risk-item:first-child,.plain-list li:first-child{padding-top:0}
+.risk-item .tag{white-space:normal}
+.plain-list p{font-size:12px;color:var(--text-2)}
+.report-noestimate{font-weight:600;color:#49554d}
+.report-process-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;margin:0;background:var(--line);border-bottom:1px solid var(--line)}
+.report-process-grid > div{padding:12px 14px;background:var(--surface)}
+.report-process-grid dt{font-size:12px;color:var(--text-2)}
+.report-process-grid dd{margin:0;font-size:19px;font-weight:600}
+.report-process-grid small{font-size:11px;color:var(--text-2);font-weight:400}
+@media(max-width:620px){
+  .outcome-grid{gap:8px}
+  .outcome-card{padding:11px}
+  .outcome-card h2{font-size:13px}
+  .outcome-sample{font-size:12px}
+  .report-process-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+.outcome-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.outcome-card[data-measurement="practice"]{background:var(--surface-2)}
+.outcome-card[data-measurement="practice"] .outcome-value{color:var(--text-2)}
+.concept-signals{margin-top:3px;padding-left:16px;color:var(--text-2)}
+@media(max-width:620px){
+  .outcome-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .outcome-card[data-measurement="practice"]{grid-column:1/-1}
+}

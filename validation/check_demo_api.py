@@ -55,9 +55,18 @@ class DemoApiTest(unittest.TestCase):
     def topic(self, key):
         return next(row for row in self.state()['topics'] if row['id'] == key)
 
-    def answer(self, quiz, options, expected=200):
+    def answer(self, quiz, options, expected=200, confidence=None):
         answers = dict(zip((row['id'] for row in quiz['questions']), options))
-        return self.request('POST', f"/api/quizzes/{quiz['id']}/submit", {'answers': answers}, expected)
+        body = {'answers': answers}
+        if confidence is not None:
+            body['confidence'] = confidence
+        return self.request('POST', f"/api/quizzes/{quiz['id']}/submit", body, expected)
+
+    def quiz(self, **options):
+        return self.request('POST', '/api/quizzes', {'topic_id': 'K10', **options}, 201)
+
+    def topic_report(self, key='K10'):
+        return next(row for row in self.state()['report']['learning']['topics'] if row['topic_id'] == key)
 
     def export(self):
         job = self.request('POST', '/api/exports', {}, 202)
@@ -111,6 +120,157 @@ class DemoApiTest(unittest.TestCase):
         self.assertEqual(error['error']['code'], 'quiz_expired')
         self.assertEqual(self.answer(first, [1, 0, 2])['correct'], result['correct'])
         self.assertEqual(self.topic('K10')['questions'], 3)
+
+    def test_independent_review_clock_preserves_legacy_mastery_and_seed_boundaries(self):
+        initial = self.topic('K10')
+        self.assertEqual(initial['mastery_state'], 'unassessed')
+        self.assertEqual(initial['review'], {'state': 'unscheduled', 'next_review_at': None})
+        self.assertEqual(self.topic('K04')['review']['state'], 'scheduled')
+        seeded = self.state()['report']['learning']
+        self.assertTrue(all(observation['batches'] == 0 and observation['rate'] is None
+                            for observation in seeded['performance'].values()))
+        self.assertFalse(seeded['risk_ranking'])
+        self.assertTrue(all(not topic['trend'] for topic in seeded['topics']))
+        self.assertEqual(self.topic('K04')['evidence_timeline'][0]['source'], 'sample')
+        self.answer(self.quiz(), [1, 0, 2])
+        self.now += timedelta(hours=6)
+        weak = self.topic('K04')
+        self.assertEqual((weak['state'], weak['mastery_state'], weak['score']), ('weakened', 'weakened', 66.7))
+        self.assertEqual(weak['review']['state'], 'due')
+        learning = self.topic('K10')
+        self.assertEqual((learning['state'], learning['mastery_state'], learning['score']), ('learning', 'learning', 100))
+        self.assertEqual(learning['review']['state'], 'due')
+        early = self.answer(self.quiz(mode='daily', review=True), [1, 0, 2])
+        self.assertEqual(early['measurement'], 'practice')
+        self.assertEqual(early['state']['report']['learning']['performance']['delayed']['batches'], 0)
+
+    def test_immediate_measurement_requires_completed_same_topic_study_before_issue(self):
+        task = '/api/tasks/sample-task-1'
+        self.request('PATCH', task, {'action': 'complete'})
+        self.now += timedelta(minutes=1)
+        immediate = self.answer(self.quiz(mode='daily', task_id='sample-task-3'), [1, 0, 2])
+        self.assertEqual(immediate['measurement'], 'immediate')
+        self.assertEqual(self.answer(self.quiz(), [1, 0, 2])['measurement'], 'practice')
+        report = self.state()['report']['learning']['performance']
+        self.assertEqual(report['immediate']['batches'], 1)
+        self.assertEqual(report['practice']['batches'], 1)
+        observed = [event for event in self.topic('K10')['evidence_timeline'] if event['source'] == 'observed']
+        self.assertEqual([event['kind'] for event in observed], ['learning', 'quiz', 'quiz'])
+        self.assertEqual(observed[0]['id'], 'sample-task-1')
+        self.assertEqual([event['measurement'] for event in observed[1:]], ['immediate', 'practice'])
+
+    def test_submit_after_study_or_pending_review_exposure_does_not_move_the_measurement_start(self):
+        opened = self.quiz(mode='daily', task_id='sample-task-3')
+        self.now += timedelta(minutes=1)
+        self.request('PATCH', '/api/tasks/sample-task-1', {'action': 'complete'})
+        self.assertEqual(self.answer(opened, [1, 0, 2])['measurement'], 'practice')
+        self.now += timedelta(days=1)
+        opened = self.quiz(mode='daily', review=True)
+        self.quiz()
+        self.assertEqual(self.answer(opened, [1, 0, 2])['measurement'], 'practice')
+        self.assertEqual(self.topic_report()['retention']['eligible_count'], 0)
+
+    def test_explicit_task_remains_valid_across_midnight_within_quiz_window(self):
+        self.now = self.now.replace(hour=23, minute=55)
+        opened = self.quiz(mode='daily', task_id='sample-task-3')
+        self.now += timedelta(minutes=10)
+        result = self.answer(opened, [1, 0, 2])
+        self.assertEqual(result['correct'], 3)
+        activity = next(row for row in result['state']['tasks'] if row['id'] == 'sample-task-3')
+        self.assertEqual(activity['status'], 'completed')
+        self.assertFalse(activity['completed_on_time'])
+
+    def test_ambiguous_legacy_match_can_complete_task_without_advancing_review(self):
+        self.answer(self.quiz(), [1, 0, 2])
+        self.now += timedelta(days=1)
+        due_date = self.now.date().isoformat()
+
+        def add_same_topic_tasks(data, now, db):
+            source = next(row for row in data['tasks'] if row['id'] == 'sample-task-3')
+            data['tasks'].extend([
+                {**source, 'id': 'alternate-review', 'date': due_date, 'type': 'review', 'start': '18:00', 'end': '18:12'},
+                {**source, 'id': 'alternate-quiz', 'date': due_date},
+            ])
+
+        self.server.app.run(add_same_topic_tasks)
+        result = self.answer(self.quiz(mode='daily'), [1, 0, 2])
+        self.assertEqual(result['measurement'], 'practice')
+        self.assertEqual(self.topic('K10')['review'], {'state': 'due', 'next_review_at': due_date})
+        processed = next(row for row in result['state']['tasks'] if row['id'] == 'alternate-review')
+        self.assertEqual(processed['status'], 'completed')
+
+    def test_delayed_reviews_train_only_mixed_actual_gaps_and_keep_estimate_out_of_mastery(self):
+        self.answer(self.quiz(), [1, 0, 2])
+        ids = []
+        for gap, options in ((1, [1, 0, 2]), (3, [0, 1, 0]), (2, [1, 0, 2])):
+            self.now += timedelta(days=gap)
+            attempt = self.quiz(mode='daily', review=True)
+            answer = self.answer(attempt, options)
+            self.assertEqual(answer['measurement'], 'delayed')
+            ids.append(attempt['id'])
+            if len(ids) < 3:
+                self.assertEqual(self.topic_report()['retention']['status'], 'insufficient')
+        report = self.state()['report']['learning']
+        retention = self.topic_report()['retention']
+        ranking = report['risk_ranking']
+        self.assertEqual(retention['status'], 'estimated')
+        self.assertEqual(retention['eligible_count'], 3)
+        self.assertEqual(retention['basis_ids'], ids)
+        self.assertGreater(retention['probability'], 0)
+        self.assertLess(retention['probability'], 100)
+        self.assertEqual(retention['gap_days'], 3)
+        self.assertEqual(ranking[0]['topic_id'], 'K10')
+        self.assertEqual(ranking[0]['anchor_id'], ids[-1])
+        self.assertEqual(report['performance']['delayed']['basis_ids'], ids)
+        grade = self.topic('K10')['mastery_state']
+        self.now += timedelta(hours=12)
+        later = self.topic_report()['retention']
+        self.assertLess(later['probability'], retention['probability'])
+        self.quiz()
+        self.assertEqual(self.topic_report()['retention'], later)
+        self.assertEqual(self.topic('K10')['mastery_state'], grade)
+
+    def test_month_boundary_retains_past_anchor_and_trend_window_without_counting_old_batches(self):
+        self.now = datetime(2026, 11, 30, 19, 0, tzinfo=SHANGHAI)
+        first = self.quiz()
+        self.answer(first, [1, 0, 2])
+        self.now += timedelta(days=1)
+        later = self.quiz(mode='daily', review=True)
+        result = self.answer(later, [0, 1, 2])
+        self.assertEqual(result['measurement'], 'delayed')
+        self.assertEqual(result['state']['report']['learning']['performance']['practice']['batches'], 0)
+        trend = self.topic_report()['trend']
+        self.assertEqual(trend, [{'date': '2026-12-01', 'score': 66.7, 'questions': 6, 'days': 2,
+                                  'mastery_state': 'learning', 'batch_id': later['id']}])
+
+    def test_report_preserves_concept_signals_and_pairs_confidence_and_difficulty(self):
+        created = self.request('POST', '/api/journals', {'text': 'range 的停止值很难。', 'topic_ids': ['K10']})
+        log_id = created['logs'][0]['id']
+        self.request('PATCH', f'/api/journals/{log_id}/tags', {'topic_ids': ['K10']})
+        self.now += timedelta(minutes=1)
+        first = self.quiz()
+        first_result = self.answer(first, [0, 1, 0], confidence='high')
+        retry = self.answer(first, [0, 1, 0])
+        self.assertEqual(retry['confidence'], first_result['confidence'])
+        self.answer(first, [0, 1, 0], expected=409, confidence='low')
+        second = self.quiz()
+        self.answer(second, [1, 0, 2], confidence='low')
+        self.now += timedelta(days=1)
+        third = self.quiz()
+        self.answer(third, [0, 1, 0])
+        report = self.topic_report()
+        stop = next(row for row in report['concept_errors'] if row['concept_id'] == 'range-stop')
+        self.assertEqual((stop['attempts'], stop['errors']), (3, 2))
+        self.assertEqual(stop['signals'][0]['basis_ids'], [first['id'], third['id']])
+        self.assertEqual([point['score'] for point in report['trend']], [100, 50])
+        self.assertEqual([point['batch_id'] for point in report['trend']], [second['id'], third['id']])
+        self.assertEqual(report['difficulty']['pairings'], [{'log_id': log_id, 'batch_id': first['id']}])
+        self.assertEqual(report['difficulty']['performance']['rate'], 0)
+        self.assertEqual(report['confidence']['high_on_incorrect_ids'], [first['id']])
+        self.assertEqual(report['confidence']['low_on_correct_ids'], [second['id']])
+        self.request('DELETE', f'/api/journals/{log_id}')
+        self.assertEqual(self.topic_report()['difficulty']['log_count'], 0)
+        self.assertEqual(self.topic_report()['trend'], report['trend'])
 
     def test_journal_delete_revokes_tags_updates_live_report_and_invalidates_exports(self):
         before = self.state()
