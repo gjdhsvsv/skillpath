@@ -269,7 +269,8 @@ class DemoApp:
                     update_task(data, task, body.get('action'), now)
                 case ('POST', ('plans', 'preview')):
                     preview = make_preview(data, body, now)
-                    return {key: value for key, value in preview.items() if key != 'revision'}, 201
+                    internal = {'revision', 'base_plan_version', 'profile_version'}
+                    return {key: value for key, value in preview.items() if key not in internal}, 201
                 case ('POST', ('plans', 'revert')):
                     revert_plan(data, now)
                 case ('POST', ('plans', candidate_id, 'publish')):

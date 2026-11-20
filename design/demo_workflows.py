@@ -230,19 +230,10 @@ def submit_quiz(data, quiz, answers, now, confidence=None):
     expected = {row['id'] for row in quiz['questions']}
     if not isinstance(answers, dict) or set(answers) != expected:
         raise invalid('请作答本批次的全部题目。')
-    results = []
     for row in quiz['questions']:
         selected = answers[row['id']]
         if type(selected) is not int or not 0 <= selected < len(row['options']):
             raise invalid('作答选项无效。')
-        option = row['answer']
-        result = {'id': row['id'], 'selected': selected, 'correct_option': option, 'correct': option == selected}
-        if row.get('concept'):
-            result['concept'] = row['concept']
-        signal = row.get('signals', {}).get(str(selected))
-        if signal and not result['correct']:
-            result['signal'] = signal
-        results.append(result)
     if confidence is not None and confidence not in ('low', 'medium', 'high'):
         raise invalid('信心请选择低、中或高。')
     if 'result' in quiz:
@@ -251,6 +242,18 @@ def submit_quiz(data, quiz, answers, now, confidence=None):
         return quiz['result']
     if now > datetime.fromisoformat(quiz['created_at']) + QUIZ_VALIDITY:
         raise ApiError(409, 'quiz_expired', '该测验已超过 30 分钟。请重新开始。')
+
+    results = []
+    for row in quiz['questions']:
+        selected = answers[row['id']]
+        option = row['answer']
+        result = {'id': row['id'], 'selected': selected, 'correct_option': option, 'correct': option == selected}
+        if row.get('concept'):
+            result['concept'] = row['concept']
+        signal = row.get('signals', {}).get(str(selected))
+        if signal and not result['correct']:
+            result['signal'] = signal
+        results.append(result)
     correct = sum(row['correct'] for row in results)
     day = now.date().isoformat()
     topic = quiz['topic_id']
@@ -357,6 +360,11 @@ def plan_context(data, start, end, now):
     return context, protected, projections
 
 
+def replaceable_task_ids(tasks, protected):
+    preserved = {row['id'] for row in protected}
+    return [row['id'] for row in tasks if row['id'] not in preserved]
+
+
 def make_preview(data, body, now):
     horizon = body.get('horizon', 'week')
     if horizon not in ('day', 'week', 'month'):
@@ -427,11 +435,10 @@ def make_preview(data, body, now):
             backlog.append({'knowledge_id': topic, 'reason': '窗口内没有符合截止日、可用时段和 80% 负荷上限的区间。'})
 
     explanation = '按证据复习、已确认困难和阶段目标生成。仅替换所选窗口内未来未开始且未锁定的任务。'
-    protected_ids = {row['id'] for row in protected}
-    replaced = [row['id'] for row in data['tasks'] if row['id'] not in protected_ids]
     draft = {
         'id': uuid4().hex, 'revision': data['revision'], 'start': start, 'end': end, 'tasks': selected,
-        'replaced_task_ids': replaced,
+        'base_plan_version': context['base_plan_version'], 'profile_version': context['profile_version'],
+        'replaced_task_ids': replaceable_task_ids(data['tasks'], protected),
         'backlog': backlog, 'explanation': explanation,
     }
     validate_preview(draft, data, now)
@@ -441,11 +448,19 @@ def make_preview(data, body, now):
 
 def validate_preview(draft, data, now):
     context, protected, _ = plan_context(data, draft['start'], draft['end'], now)
+    if draft.get('base_plan_version') != context['base_plan_version']:
+        raise conflict('已发布计划的版本已更新，请重新预览。')
+    if draft.get('profile_version') != context['profile_version']:
+        raise conflict('目标或空闲时间的版本已更新，请重新预览。')
+    if draft['revision'] != data['revision']:
+        raise conflict('任务或学习证据已有更新，请重新预览。')
     if any(now >= task_clock(task, 'start', now) for task in draft['tasks']):
         raise conflict('候选任务的开始时间已过，请重新生成。')
+    if set(draft['replaced_task_ids']) != set(replaceable_task_ids(data['tasks'], protected)):
+        raise conflict('可替换任务的范围已变化，请重新预览。')
     protected_ids = {row['task_id'] for row in context['protected_tasks']}
     candidate = {
-        'base_plan_version': context['base_plan_version'], 'profile_version': context['profile_version'],
+        'base_plan_version': draft['base_plan_version'], 'profile_version': draft['profile_version'],
         'tasks': [candidate_row(row) for row in protected if row['id'] in protected_ids]
         + [candidate_row(row) for row in draft['tasks']],
     }
@@ -456,10 +471,8 @@ def validate_preview(draft, data, now):
 
 
 def publish(data, draft, now):
-    if draft['revision'] != data['revision']:
-        raise conflict('资料、任务或证据已有更新，请重新预览。')
     protected = validate_preview(draft, data, now)
-    plan_version = data['history'][-1]['version']
+    plan_version = draft['base_plan_version']
     data['tasks'] = sorted(protected + copy.deepcopy(draft['tasks']), key=lambda row: (row['date'], row['start'], row['id']))
     data['history'].append({
         'version': plan_version + 1, 'base_version': plan_version, 'published_at': now.isoformat(),
@@ -477,7 +490,7 @@ def revert_plan(data, now):
     if not dates:
         raise conflict('上一版本没有可还原的未来任务。')
     until = max(dates)
-    _, protected, _ = plan_context(data, today, until, now)
+    context, protected, _ = plan_context(data, today, until, now)
     protected_ids = {task['id'] for task in protected}
     restored = [
         copy.deepcopy(task) for task in previous['tasks']
@@ -485,6 +498,8 @@ def revert_plan(data, now):
     ]
     draft = {
         'start': today, 'end': until, 'tasks': restored, 'revision': data['revision'],
+        'base_plan_version': context['base_plan_version'], 'profile_version': context['profile_version'],
+        'replaced_task_ids': replaceable_task_ids(data['tasks'], protected),
         'backlog': previous['backlog'], 'explanation': f"参考 v{previous['version']} 还原未来任务。现有已执行和锁定任务继续保留。",
     }
     publish(data, draft, now)

@@ -1,17 +1,16 @@
 # API契约与规则参考
 
-这些文件支撑SRS的可实现性和可测试性，属于设计与可执行算例，不是完整应用后端。
+这些文件提供候选契约、确定性规则和离线模型响应校验。课程试点的模型计量、跨账号会话和部署边界见第二阶段设计报告。
 
 ## 调用与发布顺序
 
-1. 后端验证会话、记录归属、AI同意与当前资料版本。
-2. 计算剩余配额与预算，原子预留；把目标、允许的空闲、知识摘要、资源ID及保护任务传给候选生成器。
-3. 调用模型JSON模式，解析返回内容；空响应、截断和超时均不发布。
-4. 用plan_candidate.schema.json检查结构，再用业务规则检查时段、容量、依赖门禁、版本与保护任务。
-5. 首次或超出授权边界的调整交用户确认；在已授权边界内的合规调整可自动发布。
-6. 发布时再次验证当前基版本，以事务保存新版本、任务差异和事件编号。API没有写库工具。
+1. 按会话读取本人的目标、时段、证据和受保护任务，记录计划基版本、资料版本与排程修订。
+2. 编排层核对模型用途同意与缓存版本。新请求在调用前原子预留账号配额与全组预算。未授权、额度不足或服务故障时使用规则候选。
+3. 模型 JSON 候选先检查返回状态和 JSON 对象，再按 `plan_candidate.schema.json` 校验结构。空白、截断、格式不符和业务拒绝分别记录。
+4. 模型与规则候选共用 `validate_candidate`，检查时段、负荷、资源、重叠、前置门禁、版本与保护任务。规则生成器按优先级选择最早可容纳区间。
+5. 首次和超出授权边界的调整交用户确认。发布事务再核对基版本、资料版本、排程修订和保护任务，只在匹配时保存新版本、任务差异与来源。版本冲突由当前状态重新预览。
 
-月计划可按周最多分5段，每段最多60个候选任务；完整计划统一校验后一次发布。生产服务必须防止并发重复任务与预算超售。
+月计划可分最多 5 段，每段最多 60 个候选任务。合并后重验跨段依赖、负荷与重叠，完整计划一次发布。试点计划请求整轮上限为 20 秒，最多两次修复。每次出站均进入账号限流和预算预留，无法得到合规候选时执行规则排程。规则校验也失败时保留现行计划。
 
 ## 文件
 
@@ -19,21 +18,29 @@
 - resources.json：预审资源元数据，含文档、网课与PDF示例。偏好与困难可影响排序，模型不得编造网址。
 - context_example.json：一次单日调用的脱敏设计输入。
 - plan_candidate_example.json：48分钟合规候选，与报告示例一致。
-- plan_candidate.schema.json：候选结构定义；Schema有效不代表业务约束合格。
+- plan_candidate.schema.json：候选的 Draft 2020-12 结构契约。
 - runtime_prompts.json：拟用于排程、日志、月报的提示词。
 - reference_rules.py：窗口、近期证据、候选约束、阶段验收、完成率及费用的可执行参考。
-- api_adapter_example.py：候选API调用示例，无写库操作。
+- api_adapter_example.py：支持 dry-run、离线响应校验及显式模型调用的候选适配样例。
 
-## 运行
+## 本地验证
 
-```text
-python validation/check_reference_rules.py
-python design/api_adapter_example.py design/context_example.json
+```powershell
+py -3 validation/check_reference_rules.py
+py -3 validation/check_demo_api.py
+py -3 design/api_adapter_example.py design/context_example.json
 ```
 
-默认dry-run只验证输入边界并输出预算说明，不向API发送请求。示例使用deepseek-flash、非思考模式、JSON对象输出；官方文档与价格核对日期2026-10-23，正式接入前再次复核。
+默认 dry-run 使用标准库离线检查上下文长度，并按 Part I 的历史样例费率估算。HTTP 测试覆盖固定时钟下的并发计分、不同答案冲突、双确认发布和保护范围变化。
 
-如在自己的开发后端联调，设置环境变量DEEPSEEK_API_KEY，再为示例加--execute。不要把密钥放进前端HTML或提交文件。生产调用前还须接入账号同意、共享配额、预算事务、完整Schema校验和发布服务；这些不是该单文件示例已经完成的功能。
+如需运行候选结构测试，可在开发环境中安装可选依赖：
+
+```powershell
+py -3 -m pip install "jsonschema>=4.18,<5"
+py -3 validation/check_candidate_adapter.py
+```
+
+`--validate-response <文件>` 可检查已保存的 Chat Completions 响应。响应含一个 `choices` 项，正常结束时 `finish_reason` 为 `stop`，`message.content` 为候选 JSON 文本。离线模式返回结果阶段、原因和校验项。DeepSeek 联调使用独立的 `--execute` 模式。其计费预估仍以历史样例计算，试点的实际预算门禁由编排层执行。[DeepSeek JSON 输出](https://api-docs.deepseek.com/guides/json_mode/) · [结构验证规范](https://json-schema.org/draft/2020-12/json-schema-validation)
 
 ## 明确的限制
 

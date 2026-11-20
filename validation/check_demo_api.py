@@ -7,6 +7,7 @@ import tempfile
 import threading
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -46,9 +47,26 @@ class DemoApiTest(unittest.TestCase):
         except HTTPError as error:
             response = error
         with response:
-            self.assertEqual(response.status, expected, f'{method} {path}')
+            if expected is not None:
+                self.assertEqual(response.status, expected, f'{method} {path}')
             contents = response.read()
-            return json.loads(contents) if response.headers.get_content_type() == 'application/json' else contents
+            result = json.loads(contents) if response.headers.get_content_type() == 'application/json' else contents
+            return (response.status, result) if expected is None else result
+
+    def concurrent_posts(self, path, bodies):
+        # Synchronize the HTTP handlers before they enter the real SQLite
+        # transaction so the writers contend even when one would be very fast.
+        arrived = threading.Barrier(len(bodies))
+        original = self.server.app.run
+
+        def simultaneous(operation):
+            if operation.__name__ == 'handle':
+                arrived.wait(timeout=4)
+            return original(operation)
+
+        with patch.object(self.server.app, 'run', new=simultaneous), ThreadPoolExecutor(max_workers=len(bodies)) as pool:
+            futures = [pool.submit(self.request, 'POST', path, body, None) for body in bodies]
+            return [future.result() for future in futures]
 
     def state(self):
         return self.request('GET', '/api/state')
@@ -129,6 +147,40 @@ class DemoApiTest(unittest.TestCase):
         self.assertEqual(error['error']['code'], 'quiz_expired')
         self.assertEqual(self.answer(first, [1, 0, 2])['correct'], result['correct'])
         self.assertEqual(self.topic('K10')['questions'], 3)
+
+    def test_concurrent_identical_quiz_submissions_append_one_attempt(self):
+        quiz = self.quiz(mode='daily', task_id='sample-task-3')
+        path = f"/api/quizzes/{quiz['id']}/submit"
+        answers = dict(zip((row['id'] for row in quiz['questions']), [1, 0, 2]))
+        before = self.state()['report']['quiz_batches']
+        replies = self.concurrent_posts(path, [{'answers': answers, 'confidence': 'high'}] * 5)
+        self.assertEqual([status for status, _ in replies], [200] * 5)
+        first = replies[0][1]
+        self.assertEqual(first['correct'], 3)
+        for _, retry in replies[1:]:
+            self.assertEqual(retry, first)
+        saved = self.state()
+        self.assertEqual(saved['report']['quiz_batches'], before + 1)
+        events = [event for event in self.topic('K10')['evidence_timeline'] if event['id'] == quiz['id']]
+        self.assertEqual(len(events), 1)
+        completed = next(row for row in saved['tasks'] if row['id'] == 'sample-task-3')
+        self.assertEqual(completed['status'], 'completed')
+
+    def test_concurrent_competing_quiz_submissions_do_not_overwrite_winner(self):
+        quiz = self.quiz()
+        path = f"/api/quizzes/{quiz['id']}/submit"
+        keys = [row['id'] for row in quiz['questions']]
+        before = self.state()['report']['quiz_batches']
+        bodies = [{'answers': dict(zip(keys, options))} for options in ([1, 0, 2], [0, 1, 0])]
+        replies = self.concurrent_posts(path, bodies)
+        self.assertEqual(sorted(status for status, _ in replies), [200, 409])
+        winner = next(index for index, (status, _) in enumerate(replies) if status == 200)
+        won = replies[winner][1]
+        self.assertEqual(won['correct'], 3 if winner == 0 else 0)
+        self.assertEqual(self.request('POST', path, bodies[winner]), won)
+        self.assertEqual(self.state()['report']['quiz_batches'], before + 1)
+        counts = self.topic_report()['trend']
+        self.assertEqual((counts[-1]['batch_id'], counts[-1]['score']), (quiz['id'], 100 if winner == 0 else 0))
 
     def test_independent_review_clock_preserves_legacy_mastery_and_seed_boundaries(self):
         initial = self.topic('K10')
@@ -502,7 +554,8 @@ class DemoApiTest(unittest.TestCase):
         availability = state['availability']
         availability['exceptions']['2026-11-20'] = []
         self.request('PUT', '/api/availability', availability)
-        self.request('POST', publish_path, {}, 409)
+        stale = self.request('POST', publish_path, {}, 409)
+        self.assertIn('目标或空闲时间', stale['error']['message'])
         draft = self.request('POST', schedule, {'horizon': 'week'}, 201)
         self.assertTrue(draft['tasks'])
         self.assertFalse(any(row['date'] == '2026-11-20' for row in draft['tasks']))
@@ -515,6 +568,42 @@ class DemoApiTest(unittest.TestCase):
         self.assertEqual([row['version'] for row in reverted['plan']['history']], [3, 2, 1])
         self.assertTrue(any(row['id'] == task['id'] and row['locked'] for row in reverted['tasks']))
         self.assertEqual(reverted['topics'], state['topics'])
+
+    def test_concurrent_plan_confirmations_append_once_and_preserve_protected_tasks(self):
+        self.request('PATCH', '/api/tasks/sample-task-1', {'action': 'lock'})
+        seeded = self.request('PATCH', '/api/tasks/sample-task-2', {'action': 'start'})
+        protected_ids = {'sample-task-1', 'sample-task-2'}
+        retained = {task['id']: task for task in seeded['tasks'] if task['id'] in protected_ids}
+        preview = self.request('POST', '/api/plans/preview', {'horizon': 'week'}, 201)
+        path = f"/api/plans/{preview['id']}/publish"
+        self.assertTrue(preview['tasks'])
+        self.assertTrue(preview['replaced_task_ids'])
+        self.assertFalse(set(preview['replaced_task_ids']) & protected_ids)
+        replies = self.concurrent_posts(path, [{}, {}])
+        self.assertEqual(sorted(status for status, _ in replies), [200, 409])
+        other = next(reply for status, reply in replies if status == 409)
+        self.assertIn('已发布计划的版本', other['error']['message'])
+        final = self.state()
+        self.assertEqual([row['version'] for row in final['plan']['history']], [2, 1])
+        active = {task['id']: task for task in final['tasks']}
+        for key, protected in retained.items():
+            self.assertEqual(active[key], protected)
+        self.assertTrue({task['id'] for task in preview['tasks']} <= active.keys())
+        self.assertFalse(set(preview['replaced_task_ids']) & active.keys())
+
+    def test_clock_change_invalidates_preview_when_replacement_scope_changes(self):
+        initial = self.state()
+        availability = initial['availability']
+        availability['exceptions']['2026-11-19'] = [['20:00', '21:00']]
+        self.request('PUT', '/api/availability', availability)
+        preview = self.request('POST', '/api/plans/preview', {'horizon': 'day'}, 201)
+        self.assertIn('sample-task-1', preview['replaced_task_ids'])
+        self.assertTrue(preview['tasks'])
+        self.assertTrue(all(task['start'] >= '20:00' for task in preview['tasks']))
+        self.now = self.now.replace(hour=19, minute=1)
+        denied = self.request('POST', f"/api/plans/{preview['id']}/publish", {}, 409)
+        self.assertIn('可替换任务的范围', denied['error']['message'])
+        self.assertEqual(self.state()['plan']['version'], initial['plan']['version'])
 
 
 if __name__ == '__main__':

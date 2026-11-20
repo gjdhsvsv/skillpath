@@ -43,7 +43,7 @@
   },
   {
     "id": "G08_plan_sequence",
-    "title": "生成、校验与发布计划",
+    "title": "计划预览与事务发布",
     "width": 1120,
     "height": 655
   },
@@ -73,8 +73,8 @@
   },
   {
     "id": "G13_validation",
-    "title": "计划候选校验活动图",
+    "title": "候选校验、回退与发布门禁",
     "width": 1080,
-    "height": 575
+    "height": 662
   }
 ]

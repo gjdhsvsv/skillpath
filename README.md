@@ -34,6 +34,12 @@ py -3 design/demo_server.py
 
 可用 `py -3 design/demo_server.py --db "$env:TEMP/skillpath-account-trial.sqlite3"` 启动独立测试档案。申请注销后，界面显示北京时间截止点。固定时钟用例可直接验证到期清除。[账户操作图 G11](models/phase2/G11_account_sequence.svg) · [数据操作契约](design/README_演示服务.md#账户与数据保留)
 
+## 核心技术设计
+
+交卷基于冻结题目快照，首次提交把计分结果、证据和关联任务一起提交。计划候选保存预览时的计划版本、资料版本和替换范围，发布前在同一事务中与当前状态核对。规则排程按可用时间、容量、依赖与保护任务给出候选，模型候选依次经过 JSON Schema 和同一业务规则校验。[计划发布 G08](models/phase2/G08_plan_sequence.svg) · [提交计分 G09](models/phase2/G09_quiz_sequence.svg) · [候选校验 G13](models/phase2/G13_validation.svg)
+
+本机服务用 SQLite 单档案事务验证重试与并发冲突。课程试点目标选用单实例 Python 应用、关系表的唯一约束和版本列，另行验证多账户隔离及负载。模型适配器提供可离线复现的响应校验。[API 算例与运行方式](design/README_API与规则说明.md)
+
 ## 设计与提交材料
 
 | 材料 | 文件 |
