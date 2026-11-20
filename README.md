@@ -40,12 +40,18 @@ py -3 design/demo_server.py
 
 本机服务用 SQLite 单档案事务验证重试与并发冲突。课程试点目标选用单实例 Python 应用、关系表的唯一约束和版本列，另行验证多账户隔离及负载。模型适配器提供可离线复现的响应校验。[API 算例与运行方式](design/README_API与规则说明.md)
 
+## 试点预算与 AI 迭代
+
+报告第 2.2 节按主机、备份、域名与计费调用估算课程试点运行支出。5 元日预算对应 50 笔满额预留。按 20 名当日活跃学员各 3 次、每次 0.088 元测算，模型需求为 5.28 元，预算放行后的其余请求使用规则排程。[可复算的成本假设](ai_artifacts/phase2_costs.py)
+
+第 7 节用状态、月报与候选校验的实例复盘 AI 草稿，列出有效产出、逐轮用量及人工复核的记录方式。一阶段的 Token、费用与工时采用归档 SRS 第 11 节的团队汇总。
+
 ## 设计与提交材料
 
 | 材料 | 文件 |
 | --- | --- |
 | 第二阶段报告与九项交付物 | [设计报告](31小组_SkillPath_Assignment2_设计报告.docx) |
-| 原六分钟课堂展示 | [课堂展示](31小组_SkillPath_Assignment2_课堂展示.pptx) |
+| 六分钟课堂展示与讲者备注 | [课堂展示](31小组_SkillPath_Assignment2_课堂展示.pptx) |
 | 设计模型与可编辑源 | [13 张第二阶段模型](models/phase2/)、[diagrams.net 源文件](models/phase2/SkillPath_Phase2.drawio) |
 | 原型及界面截图 | [新版原型](ui/index.html)、[界面截图](ui/phase2/) |
 | 本地服务契约 | [演示 API 与数据说明](design/README_演示服务.md) |
