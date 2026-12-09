@@ -94,7 +94,7 @@ QUESTION_DISTRACTORS = {
 }
 
 
-def seed(now):
+def seed(now, *, phase3_poc=False):
     today = now.date()
     yesterday = (today - timedelta(days=1)).isoformat()
     two_days_ago = (today - timedelta(days=2)).isoformat()
@@ -141,11 +141,21 @@ def seed(now):
         task('sample-task-3', 'K10', today.isoformat(), '19:37', '19:47', 'quiz', '检查今天学习的 range 边界。'),
         task('sample-task-4', 'K03', tomorrow, '19:00', '19:12', 'review', '巩固阶段目标需要的数值运算。'),
     ]
+    end_time = '20:00'
     explanation = '按阶段目标排入 range 边界，并保留 for 循环与数值运算复习。'
+    if phase3_poc:
+        tasks.remove(tasks[1])
+        tasks[1]['start'], tasks[1]['end'] = '19:25', '19:35'
+        tasks[2:2] = [
+            task('poc-k09-study', 'K09', today.isoformat(), '19:35', '20:00', 'study', '追踪 for 循环遍历给定序列。'),
+            task('poc-k09-quiz', 'K09', today.isoformat(), '20:00', '20:10', 'quiz', '完成学习后核对循环变量取值。'),
+        ]
+        end_time = '20:10'
+        explanation = '单人 PoC 先完成 K10 学习和测验，再练习 K09。'
     return {
         'account': {'name': 'SkillPath 学习者', 'ai_consent': False, 'status': 'active', 'deletion_due_at': None},
         'goal': goal, 'profile_version': 1, 'revision': 1,
-        'availability': {'weekly': {str(n): [['19:00', '20:00']] for n in range(1, 8)}, 'exceptions': {}},
+        'availability': {'weekly': {str(n): [['19:00', end_time]] for n in range(1, 8)}, 'exceptions': {}},
         'evidence': evidence, 'quizzes': {}, 'drafts': {}, 'exports': {},
         'tasks': tasks, 'history': [{
             'version': 1, 'base_version': 0, 'published_at': now.isoformat(),

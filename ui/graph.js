@@ -23,7 +23,8 @@ function openNode(id, trigger) {
   const prereqs = node.prerequisites.map(id => action("node",topicName(id),{value:id,css:"sm"})).join(" ");
   const review = reviewInfo(node);
   const next = review.next_review_at ? formatDate(review.next_review_at,{year:"numeric",month:"long",day:"numeric"}) : null;
-  const summary = node.score == null ? "暂无有效测验证据" : `窗口分数 ${node.score}% · ${node.days} 个证据日 · ${node.questions} 题`;
+  const evidence = node.formal_evidence;
+  const summary = node.score == null ? "暂无有效测验证据" : `窗口分数 ${node.score}% · ${node.days} 个证据日 · ${evidence ? `${evidence.correct} / ${evidence.questions} 题` : `${node.questions} 题`}`;
   const sampleNote = node.evidence_timeline?.some(event => event.source === "sample") || standalone && node.evidence?.length ?
     '<p class="quiet">图谱初始投影含演示记录，月报使用实际作答单独计算。</p>' : "";
   const canQuiz = controller.state.quiz_topics.includes(id);
@@ -51,7 +52,8 @@ function nodeTimeline(node) {
     const result = Number.isFinite(event.correct) ? ` · ${event.correct} / ${event.total} 题` : "";
     const score = Number.isFinite(event.score) ? `窗口分数 ${event.score}%` : "";
     const state = event.mastery_state && LABELS[event.mastery_state] ? LABELS[event.mastery_state] : "";
-    return `<li><time datetime="${h(event.at || event.date)}">${h(formatDate(event.date))}</time><div><strong>${h(type + result)}</strong><small>${h([score,state].filter(Boolean).join(" · "))}</small></div></li>`;
+    const form = event.form_id ? [event.form_id,event.formal ? "正式证据" : "练习记录"].join(" · ") : "";
+    return `<li><time datetime="${h(event.at || event.date)}">${h(formatDate(event.date))}</time><div><strong>${h(type + result)}</strong><small>${h([form,score,state].filter(Boolean).join(" · "))}</small></div></li>`;
   }).join("")}</ol>`;
   return (live.length ? list(live) : '<p class="quiet empty-evidence">暂无本人的观察记录。</p>') +
     (examples.length ? `<details class="sample-evidence"><summary>查看演示记录（${examples.length} 条）</summary><p class="quiet">这些记录用于展示初始界面。</p>${list(examples)}</details>` : "");

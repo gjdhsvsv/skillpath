@@ -1,6 +1,19 @@
 "use strict";
 
 const reportPercent = value => Number.isFinite(value) ? `${Number(value.toFixed(1))}%` : "证据不足";
+const QUIZ_ERRORS = {
+  range_stop_included:"把停止值算进结果",
+  range_start_ignored:"忽略显式起点",
+  range_order_reversed:"把倒序写成升序",
+  range_equal_endpoints_one_value:"在起止相同时仍列出该值",
+  for_iterates_indices:"把列表下标当作循环变量的值",
+  for_drops_repeated_value:"漏掉重复的元素",
+  for_repeats_first_value:"把第 3 轮的值写成首元素",
+  for_empty_runs_once:"认为空序列仍会执行一次",
+  no_response:"未作答",
+  unclassified:"错因待核对"
+};
+const quizErrorLabel = error => QUIZ_ERRORS[error] || error;
 
 function performanceSummary(row) {
   if (!row?.batches) return "0 个有效批次";
@@ -43,11 +56,49 @@ function selectedTrend(learning, asOf) {
   const current = series.find(row => row.topic_id === controller.reportTopic) || series[0];
   if (!current) return empty("暂无可绘制的实际测验记录。");
   const controls = `<div class="row"><label for="trendTopic" class="quiet">知识点</label><select id="trendTopic" class="inline-select">${series.map(row => `<option value="${h(row.topic_id)}"${current.topic_id === row.topic_id ? " selected" : ""}>${h(row.topic_id)} · ${h(topicName(row.topic_id))}</option>`).join("")}</select></div>`;
+  const explanation = current.formal_batches ? "每点为当日正式证据更新后的掌握度窗口分数。" : "每点为当日有效证据更新后的掌握度窗口分数，包含练习记录的实际作答。";
   const rows = current.trend.map(day => `<tr><td>${h(day.date)}</td><td>${h(reportPercent(day.score))}</td><td>${h(day.questions ?? "—")}</td><td>${h(LABELS[day.mastery_state] || "—")}</td></tr>`).join("");
   return body(controls + trendChart(current.trend,learning.period_start,asOf) +
-    `<p class="quiet">每点为当日有效证据更新后的掌握度窗口分数，包含练习记录的实际作答。</p>
+    `<p class="quiet">${explanation}</p>
     <details class="report-details"><summary>查看逐日数据</summary><table><thead><tr><th scope="col">日期</th><th scope="col">分数</th><th scope="col">窗口题数</th><th scope="col">掌握度</th></tr></thead><tbody>${rows}</tbody></table></details>
     ${action("node","查看知识点证据轨迹",{value:current.topic_id,css:"sm"})}`);
+}
+function formalBatchDetails(batch,practice) {
+  const metadata = [
+    batch.form_id,
+    batch.seen_before === true ? "已见题" : batch.seen_before === false ? "未见题" : "发题历史待核对",
+    batch.hinted === true ? "有提示" : batch.hinted === false ? "无站内提示" : "提示记录待核对"
+  ].filter(Boolean).join(" · ");
+  const rows = batch.items.map(item => {
+    const error = item.error_tag ? `<span>${h(quizErrorLabel(item.error_tag))}</span>` : "";
+    return `<li><p><strong>${h(item.id)} · ${h(item.version)}</strong> · ${item.correct ? "正确" : "错误"}</p>
+      ${item.text ? `<p>${h(item.text)}</p>` : ""}
+      <p>首答 <code class="quiz-answer">${h(quizAnswer(item.first_response))}</code> · 标准答案 <code>${h(quizAnswer(item.expected))}</code></p>${error}</li>`;
+  }).join("");
+  return `<details class="report-details formal-batch" data-batch-id="${h(batch.id)}">
+    <summary>查看${h(MEASUREMENT_LABELS[batch.measurement])}原作答 · ${h(batch.correct)} / ${h(batch.total)} 题</summary>
+    <p class="quiet">${h(metadata)} · 提交于 ${h(formatTime(batch.submitted_at))}</p>
+    <p class="quiet">批次 <code>${h(batch.id)}</code></p><ul class="plain-list">${rows}</ul>${practice}</details>`;
+}
+function formalTopicReport(row) {
+  const node = topic(row.topic_id);
+  const windowEvidence = node?.formal_evidence;
+  const recommendation = row.recommendation;
+  const practiceError = recommendation?.practice_error;
+  const practice = practiceError ? `<button type="button" class="btn sm" data-action="practice-quiz" data-value="${h(row.topic_id)}" data-practice-error="${h(practiceError)}"${standalone ? " disabled" : ""}>练习${practiceError === "range_stop_included" ? "停止边界" : "这个错因"}</button>` : "";
+  const batches = recommendation?.batch ? [...row.formal_batches,recommendation.batch] : row.formal_batches;
+  const evidence = batches.map(batch => formalBatchDetails(batch,batch.id === recommendation?.basis ? practice : "")).join("");
+  const missing = row.delayed_evidence === "missing" ? '<p class="quiet">尚无正式延迟证据。</p>' : "";
+  const evidenceWindow = windowEvidence?.questions ? `<p>掌握度 ${h(reportPercent(node.score))} · ${h(windowEvidence.correct)} / ${h(windowEvidence.questions)} 题 · ${badge(masteryState(node))}</p>` : "";
+  const next = practiceError ? `<p>下一步练习错因「${h(quizErrorLabel(practiceError))}」。</p>` :
+    recommendation?.kind === "start_review" ? action("due-quiz","开始到期复测",{value:row.topic_id,css:"sm",write:true}) :
+      ["follow_plan","wait_for_review"].includes(recommendation?.kind) ? link("plan","按计划复习","sm") : "";
+  return `<section class="block-row formal-topic"><h3>${h(row.topic_id)} · ${h(topicName(row.topic_id))}</h3>
+    ${evidenceWindow}${missing}${next}${evidence}</section>`;
+}
+function formalEvidencePanel(topics) {
+  const pilotTopics = topics.filter(row => Array.isArray(row.formal_batches));
+  return pilotTopics.length ? panel("正式测验与下一步",pilotTopics.map(formalTopicReport).join("")) : "";
 }
 function bindLearningTrend() {
   const picker = $("#trendTopic");
@@ -119,7 +170,7 @@ function reportView() {
     '<p class="quiet report-scope">本地界面预览使用样例日程。启动服务后可查看实际作答产生的学习成效。</p>';
   const analysis = learning ?
     `<div class="report-grid learning-report-grid"><div class="section-stack">
-      ${panel("知识点分数趋势",`<div id="trendContent">${selectedTrend(learning,report.as_of)}</div>`)}
+      ${formalEvidencePanel(learning.topics)}${panel("知识点分数趋势",`<div id="trendContent">${selectedTrend(learning,report.as_of)}</div>`)}
       ${conceptPanel(learning.topics)}${selfReportPanel(learning.topics)}
       </div><aside>${retentionPanel(learning)}</aside></div>` : "";
   return title + `<div class="section-stack">${measuredOutcomes(learning?.performance)}${scope}${analysis}${reportParticipation(report,logs,learning)}${archivedReportPanel(controller.state.report_history)}</div>`;

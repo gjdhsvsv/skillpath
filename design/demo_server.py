@@ -26,6 +26,7 @@ from demo_workflows import (
     invalid, make_preview, not_found, parse_day, publish, revert_plan,
     state_view, submit_quiz, text_value, topic_list, update_journal, update_task,
 )
+from pilot_questions import public_question
 
 UI = (HERE.parent / 'ui').resolve()
 ALLOWED_ASSETS = {'.css', '.js', '.json', '.html', '.png', '.jpg', '.svg', '.woff2', '.ico'}
@@ -39,10 +40,14 @@ def build_archive(data, now):
     public_quizzes = []
     for quiz in data['quizzes'].values():
         item = {key: value for key, value in quiz.items() if key != 'questions'}
-        item['questions'] = [
-            {key: value for key, value in question.items() if key not in {'answer', 'signals'} or 'result' in quiz}
-            for question in quiz['questions']
-        ]
+        if 'form_id' in quiz:
+            item['questions'] = [public_question(question) for question in quiz['questions']]
+        elif 'result' in quiz:
+            item['questions'] = quiz['questions']
+        else:
+            presentation = {'id', 'text', 'options', 'concept'}
+            item['questions'] = [{key: value for key, value in question.items() if key in presentation}
+                                 for question in quiz['questions']]
         public_quizzes.append(item)
     sections = {
         'account': account_view(data['account']), 'goals': data['goal'], 'availability': data['availability'],
@@ -74,14 +79,14 @@ def build_archive(data, now):
 
 
 class DemoApp:
-    def __init__(self, path, clock=None):
+    def __init__(self, path, clock=None, *, phase3_poc=False):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.clock = clock or (lambda: datetime.now(SHANGHAI))
         with closing(self.connection()) as db, db:
             db.execute('CREATE TABLE IF NOT EXISTS profile (id INTEGER PRIMARY KEY, body TEXT NOT NULL)')
             db.execute('CREATE TABLE IF NOT EXISTS archives (id TEXT PRIMARY KEY, content BLOB NOT NULL)')
-            db.execute('INSERT OR IGNORE INTO profile VALUES (1, ?)', (json_text(seed(self.clock())),))
+            db.execute('INSERT OR IGNORE INTO profile VALUES (1, ?)', (json_text(seed(self.clock(), phase3_poc=phase3_poc)),))
 
     def connection(self):
         db = sqlite3.connect(self.path, timeout=5)
@@ -389,8 +394,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--port', type=int, default=8765)
     parser.add_argument('--db', type=Path, default=Path.home() / '.skillpath-demo' / 'skillpath.sqlite3')
+    parser.add_argument('--phase3-poc', action='store_true', help='seed K10 and K09 study quizzes in a new database')
     args = parser.parse_args()
-    with DemoServer(('127.0.0.1', args.port), DemoApp(args.db)) as server:
+    with DemoServer(('127.0.0.1', args.port), DemoApp(args.db, phase3_poc=args.phase3_poc)) as server:
         print(f'SkillPath: http://127.0.0.1:{server.server_port}/', flush=True)
         try:
             server.serve_forever()

@@ -20,7 +20,7 @@ const MODES = {
 const standalone = location.protocol === "file:";
 const controller = {
   state:null, route:"home", date:null, calendar:"month", pending:false, preview:null, reportTopic:null,
-  journal:null, quizMode:"daily", quizTopic:"", quizTask:null, quizReview:false, attempt:null, result:null, exports:new Map(), selectedNode:null
+  journal:null, quizMode:"daily", quizTopic:"", quizTask:null, quizReview:false, quizPractice:null, attempt:null, result:null, exports:new Map(), selectedNode:null
 };
 
 const dateObject = value => new Date(value + "T12:00:00Z");
@@ -404,11 +404,12 @@ Object.assign(FORMS,{
   "journal-tags":form => write(`/journals/${encodeURIComponent(controller.journal)}/tags`,"PATCH",{topic_ids:form.getAll("topic_ids")},"困难标签已更新。"),
   "delete-range":deleteJournalRange
 });
-function openLinkedQuiz(id,mode,{taskId = null,review = false} = {}) {
+function openLinkedQuiz(id,mode,{taskId = null,review = false,practiceError = null} = {}) {
   controller.quizMode = mode;
   controller.quizTopic = id;
   controller.quizTask = taskId;
   controller.quizReview = review;
+  controller.quizPractice = practiceError;
   controller.attempt = null;
   controller.result = null;
   go("quiz");
@@ -417,33 +418,68 @@ function availableQuizTopics() {
   const {goal,quiz_topics} = controller.state;
   return controller.quizMode === "stage" ? quiz_topics.filter(id => goal?.scope?.includes(id)) : quiz_topics;
 }
+const FORMAL_TOPICS = new Set(["K10","K09"]);
+const QUIZ_REASON_LABELS = {
+  review_interval_too_short:"距最近一次同主题站内接触不足 24 小时。",
+  formal_immediate_required:"先完成本知识点的正式即时测验，再进行跨日复测。",
+  formal_items_seen:"本题组已有发题记录，本次为同题练习。",
+  intervening_exposure:"发题后发生了同主题接触，本次归入练习。",
+  no_prior_observed_exposure:"找不到可核对的同主题接触时间。"
+};
+function quizAnswer(value) {
+  if (Array.isArray(value)) return `[${value.join(", ")}]`;
+  if (value == null) return "—";
+  return typeof value === "string" && !value.trim() ? "未作答" : value;
+}
+function quizQuestion(question,index) {
+  const legend = `<legend class="q-stem">${index + 1}. ${h(question.text)}</legend>`;
+  if (question.options) {
+    const options = question.options.map((option,i) => `<label class="opt"><input required type="radio" name="${h(question.id)}" value="${i}"><span>${h(option)}</span></label>`).join("");
+    return `<fieldset class="fieldset q-item">${legend}<div class="opts">${options}</div></fieldset>`;
+  }
+  const inputId = `quiz-answer-${index}`;
+  const instruction = question.answer_kind === "integer_list" ? "按顺序填写，用逗号分隔。没有元素时填写 []。" : "填写一个整数。";
+  return `<fieldset class="fieldset q-item">${legend}<div class="field quiz-response">
+    <label for="${inputId}">答案</label><input id="${inputId}" name="${h(question.id)}" type="text" autocomplete="off" spellcheck="false" aria-describedby="${inputId}-format">
+    <p id="${inputId}-format" class="quiet">${instruction}</p></div></fieldset>`;
+}
 function quizView() {
-  const {attempt,result,quizMode,quizTask,quizReview} = controller;
+  const {attempt,result,quizMode,quizTask,quizReview,quizPractice} = controller;
   const modes = `<div class="quiz-cards" aria-label="测验类型">${Object.entries(MODES).map(([mode,[name,desc]]) => `<button type="button" class="quiz-card ${mode === quizMode ? "is-selected" : ""}" aria-pressed="${mode === quizMode}" data-action="quiz-mode" data-value="${mode}"><h2 class="panel-title">${h(name)}</h2><p>${h(desc)}</p></button>`).join("")}</div>`;
   const ids = availableQuizTopics();
   const todayTopics = tasksFor(controller.state.today).filter(t => ["quiz","review","stage"].includes(t.type)).map(taskTopic);
   const choice = ids.includes(controller.quizTopic) ? controller.quizTopic : ids.find(id => todayTopics.includes(id)) || ids[0];
   const linked = quizTask ? controller.state.tasks.find(task => task.id === quizTask) : null;
-  const context = linked || quizReview ? `<div><p class="semibold">${h(controller.quizTopic)} · ${h(topicName(controller.quizTopic))}</p><p class="quiet">${linked ? "关联计划任务 · " + h(TYPES[linked.type] || linked.type) : "关联到期复习提醒"}</p><input type="hidden" name="topic" value="${h(controller.quizTopic)}"></div>` : "";
+  const contextLabel = linked ? `关联计划任务 · ${TYPES[linked.type] || linked.type}` : quizReview ? "关联到期复习提醒" : quizPractice ? `错因 · ${quizErrorLabel(quizPractice)}` : "";
+  const context = contextLabel ? `<div><p class="semibold">${h(controller.quizTopic)} · ${h(topicName(controller.quizTopic))}</p><p class="quiet">${h(contextLabel)}</p><input type="hidden" name="topic" value="${h(controller.quizTopic)}"></div>` : "";
   const selector = `<div class="field"><label for="quizTopic">选择本批知识点</label><select id="quizTopic" name="topic" required>${ids.map(id => `<option value="${h(id)}"${choice === id ? " selected" : ""}>${h(id)} ${h(topicName(id))}</option>`).join("")}</select></div>`;
   const controls = context || (ids.length ? selector : "");
   const select = controls ? `<form class="form" data-form="issue-quiz">${controls}
-    <div><button class="btn primary" type="submit"${standalone ? " disabled" : ""}>开始测验</button></div></form>` : empty("当前模式没有已覆盖的知识点。请设置阶段范围，或选择其他模式。");
-  const scope = panel("测验范围",select + body('<p class="quiet">固定题库覆盖 K01–K10，每个知识点 3 题。用计划任务或到期提醒进入测验，系统可核对学习与复习的关联记录。</p>'));
+    <div><button class="btn primary" type="submit"${standalone ? " disabled" : ""}>${quizPractice ? "开始针对性练习" : "开始测验"}</button></div></form>` : empty("当前模式没有已覆盖的知识点。请设置阶段范围，或选择其他模式。");
+  const scope = panel("测验范围",select + body('<p class="quiet">从 K10、K09 的计划任务或到期复习进入，可获得正式即时题或跨日变式。</p>'));
   let active = modes + scope;
   if (attempt && !result) {
-    const questions = attempt.questions.map((q,index) => `<fieldset class="fieldset q-item"><legend class="q-stem">${index + 1}. ${h(q.text)}</legend><div class="opts">${q.options.map((option,i) => `<label class="opt"><input required type="radio" name="${h(q.id)}" value="${i}"><span>${h(option)}</span></label>`).join("")}</div></fieldset>`).join("");
+    const questions = attempt.questions.map(quizQuestion).join("");
+    const issueNote = [attempt.form_id, QUIZ_REASON_LABELS[attempt.eligibility_reason]].filter(Boolean).join(" · ");
+    const instructions = issueNote ? `<p class="quiet">${h(issueNote)}</p>` : "";
     const confidence = `<div class="field confidence-field"><label for="quizConfidence">提交前，你对这次答案有多大把握？（可选）</label><select id="quizConfidence" name="confidence"><option value="">暂不填写</option>${Object.entries(CONFIDENCE_LABELS).map(([id,label]) => `<option value="${id}">${h(label)}</option>`).join("")}</select></div>`;
-    active = panel(topicName(attempt.topic_id) + " · " + MODES[quizMode][0],`<form class="form quiz-body" data-form="submit-quiz">${questions}${confidence}<div><button class="btn primary" type="submit">提交作答</button></div></form>`,attempt.expires_at ? "截止 " + formatTime(attempt.expires_at) : "3 题");
+    const title = quizPractice ? "针对性练习" : MODES[quizMode][0];
+    active = panel(topicName(attempt.topic_id) + " · " + title,`<form class="form quiz-body" data-form="submit-quiz">${instructions}${questions}${confidence}<div><button class="btn primary" type="submit">提交作答</button></div></form>`,attempt.expires_at ? "截止 " + formatTime(attempt.expires_at) : `${attempt.questions.length} 题`);
   } else if (attempt && result) {
     const node = topic(attempt.topic_id);
     const rows = attempt.questions.map((q,i) => {
       const score = result.results.find(row => row.id === q.id);
-      return `<tr><td>${i + 1}. ${h(q.text)}</td><td>${h(q.options[score.selected])}</td><td>${h(q.options[score.correct_option])}</td><td>${score.correct ? "正确" : "错误"}</td></tr>`;
+      const version = q.version ? `<p class="quiet">${h(q.id)} · ${h(q.version)}</p>` : "";
+      const error = score.error_tag ? `<p class="quiet">${h(quizErrorLabel(score.error_tag))}</p>` : "";
+      return `<tr><td>${i + 1}. ${h(q.text)}${version}</td>
+        <td class="quiz-answer">${h(quizAnswer(q.options ? q.options[score.selected] : score.first_response))}</td>
+        <td>${h(quizAnswer(q.options ? q.options[score.correct_option] : score.expected))}</td><td>${score.correct ? "正确" : "错误"}${error}</td></tr>`;
     }).join("");
-    const table = `<div class="table-wrap"><table><thead><tr><th scope="col">题目</th><th scope="col">你的选择</th><th scope="col">正确答案</th><th scope="col">判定</th></tr></thead><tbody>${rows}</tbody></table></div>`;
-    const signal = result.measurement ? `<div class="row"><p class="quiet">月报分类 ${tag(MEASUREMENT_LABELS[result.measurement] || "练习表现",result.measurement === "delayed" ? "pine" : "")}</p>${result.confidence ? `<p class="quiet">作答前信心 · ${h(CONFIDENCE_LABELS[result.confidence])}</p>` : ""}</div>` : "";
-    active = panel("测验结果",body(`<div class="row"><p class="result-score num">${h(result.correct)} / ${h(result.total)}</p>${topicBadges(node)}</div>${signal}${table}<div class="form-actions">${action("node","查看证据轨迹",{value:node.id})}${link("report","查看月报")}</div>`));
+    const table = `<div class="table-wrap"><table><thead><tr><th scope="col">题目</th><th scope="col">首次作答</th><th scope="col">正确答案</th><th scope="col">判定</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    const signal = result.measurement ? `<div class="row"><p class="quiet">本批分类 ${tag(MEASUREMENT_LABELS[result.measurement] || "练习表现",result.measurement === "delayed" ? "pine" : "")}</p>${result.confidence ? `<p class="quiet">作答前信心 · ${h(CONFIDENCE_LABELS[result.confidence])}</p>` : ""}</div>` : "";
+    const formalNote = attempt.form_id ? [attempt.form_id, result.formal ? "纳入正式证据" : "练习记录", attempt.seen_before === true ? "已见题" : attempt.seen_before === false ? "未见题" : null, attempt.hinted ? "有提示" : "无站内提示"].filter(Boolean).join(" · ") : "";
+    const evidence = [formalNote,QUIZ_REASON_LABELS[result.measurement_reason]].filter(Boolean).map(detail => `<p class="quiet">${h(detail)}</p>`).join("");
+    active = panel("测验结果",body(`<div class="row"><p class="result-score num">${h(result.correct)} / ${h(result.total)}</p>${topicBadges(node)}</div>${signal}${evidence}${table}<div class="form-actions">${action("node","查看证据轨迹",{value:node.id})}${link("report","查看月报")}</div>`));
   }
   const exit = attempt ? action("quiz-reset",result ? "返回测验选择" : "退出本次测验") : "";
   return heading("测验中心","提交后可查看答题结果、掌握度和独立的复习提醒。",exit) + `<div class="section-stack">${active}</div>`;
@@ -487,10 +523,11 @@ function settingsView() {
 
 Object.assign(VIEWS,{quiz:quizView,settings:settingsView,report:reportView});
 Object.assign(ACTIONS,{
-  "quiz-mode":(button,mode) => { controller.quizMode = mode; controller.quizTask = null; controller.quizReview = false; render(); },
-  "quiz-reset":() => { controller.attempt = null; controller.result = null; controller.quizTask = null; controller.quizReview = false; render(); },
+  "quiz-mode":(button,mode) => { controller.quizMode = mode; controller.quizTask = null; controller.quizReview = false; controller.quizPractice = null; render(); },
+  "quiz-reset":() => { controller.attempt = null; controller.result = null; controller.quizTask = null; controller.quizReview = false; controller.quizPractice = null; render(); },
   "topic-quiz":(button,id) => openLinkedQuiz(id,"self"),
   "due-quiz":(button,id) => openLinkedQuiz(id,"daily",{review:true}),
+  "practice-quiz":(button,id) => openLinkedQuiz(id,"self",{practiceError:button.dataset.practiceError}),
   "task-quiz":(button,id) => {
     const task = controller.state.tasks.find(row => row.id === id);
     if (task) openLinkedQuiz(taskTopic(task),task.type === "stage" ? "stage" : "daily",{taskId:id});
@@ -508,6 +545,8 @@ Object.assign(FORMS,{
     const data = {topic_id:controller.quizTopic,mode:controller.quizMode};
     if (controller.quizTask) data.task_id = controller.quizTask;
     if (controller.quizReview) data.review = true;
+    if (FORMAL_TOPICS.has(data.topic_id) && (data.task_id || data.review)) data.formal = true;
+    if (controller.quizPractice) data.practice_error = controller.quizPractice;
     controller.attempt = await api("/quizzes","POST",data);
     controller.result = null;
     render();
@@ -515,7 +554,7 @@ Object.assign(FORMS,{
   "submit-quiz":async form => {
     const id = controller.attempt.id;
     const answers = Object.fromEntries(controller.attempt.questions
-      .filter(question => form.has(question.id)).map(question => [question.id,Number(form.get(question.id))]));
+      .filter(question => form.has(question.id)).map(question => [question.id,question.options ? Number(form.get(question.id)) : form.get(question.id)]));
     const confidence = form.get("confidence");
     const data = confidence ? {answers,confidence} : {answers};
     const result = await api(`/quizzes/${encodeURIComponent(id)}/submit`,"POST",data);

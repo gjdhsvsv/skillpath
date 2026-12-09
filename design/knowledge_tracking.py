@@ -8,6 +8,9 @@ from demo_data import QUESTION_BANK_VERSION, QUESTIONS, SHANGHAI, TOPICS
 from reference_rules import MASTERY_WINDOW_DAYS, REVIEW_INTERVAL_DAYS, REVIEW_MIN_CORRECT, mastery, monthly_rate
 
 REPORT_VERSION = 'knowledge-tracking-1'
+FORMAL_COHORTS = ('immediate', 'delayed')
+FORMAL_TRACE_FIELDS = ('form_id', 'form_version', 'issued_at', 'seen_before', 'hinted', 'items')
+MEASUREMENT_TRACE_FIELDS = ('measurement_reason', 'elapsed_hours', 'anchor_id', 'anchor_at')
 MIN_REVIEW_DELAY = timedelta(hours=24)
 PREDICTION_HORIZON = timedelta(days=3)
 DIFFICULTY_OUTCOME_WINDOW = timedelta(days=7)
@@ -33,8 +36,39 @@ def valid_batches(rows, now):
     )
 
 
-def knowledge_projection(rows, now):
-    rows = valid_batches(rows, now)
+def formal_batch(row):
+    return (row.get('formal') is True and row.get('measurement') in FORMAL_COHORTS
+            and not sample_record(row))
+
+
+def in_projection(row, pilot_topics):
+    if row.get('topic_id') in pilot_topics:
+        return formal_batch(row)
+    return row.get('formal') is not False
+
+
+def observed_batches(data, now, *, month=None, before=None):
+    """Use the same observed batches for the live and closed learning reports."""
+    pilot_topics = data.get('phase3_topics', ())
+    return [row for row in valid_batches(data['evidence'], now)
+            if in_projection(row, pilot_topics) and not sample_record(row)
+            and (month is None or row['date'].startswith(month))
+            and (before is None or instant(row['submitted_at']) < before)]
+
+
+def reported_quiz_batches(data, now, *, month=None, before=None):
+    """Keep the raw legacy count for other topics and the formal count for pilot topics."""
+    month = month or now.strftime('%Y-%m')
+    pilot_topics = data.get('phase3_topics', ())
+    return sum(row['date'].startswith(month) and in_projection(row, pilot_topics)
+               and (before is None or instant(row['submitted_at']) < before)
+               and (row['topic_id'] not in pilot_topics
+                    or (row.get('valid', True) and instant(row['submitted_at']) <= now))
+               for row in data['evidence'])
+
+
+def knowledge_projection(rows, now, *, pilot_topics=()):
+    rows = [row for row in valid_batches(rows, now) if in_projection(row, pilot_topics)]
     ever_mastered = False
     latest_per_date = {}
     review_day = None
@@ -61,11 +95,15 @@ def knowledge_projection(rows, now):
     core = projected.get('core_state', 'unassessed')
     next_date = review_day.isoformat() if review_day else None
     review_state = 'unscheduled' if review_day is None else 'due' if review_day <= now.date() else 'scheduled'
-    return {
+    view = {
         **projected, 'core_state': core, 'mastery_state': core, 'next_review_at': next_date,
         'review': {'state': review_state, 'next_review_at': next_date},
         'evidence': [{key: row[key] for key in ('date', 'correct', 'total')} for row in reversed(recent)],
-    }, scores
+    }
+    if recent and recent[0].get('topic_id') in pilot_topics:
+        view['evidence'] = [batch_trace(row) for row in reversed(recent)]
+        view['formal_evidence'] = performance(recent)
+    return view, scores
 
 
 def learning_events(data, topic_id, now):
@@ -99,17 +137,22 @@ def difficulty_events(data, topic_id, now):
 
 def evidence_timeline(data, topic_id, scored_rows, now):
     timeline = learning_events(data, topic_id, now) + difficulty_events(data, topic_id, now)
-    for row, result in scored_rows:
+    projections = {row['id']: result for row, result in scored_rows}
+    topic_rows = valid_batches([row for row in data['evidence'] if row['topic_id'] == topic_id], now)
+    pilot = topic_id in data.get('phase3_topics', ())
+    for row in topic_rows:
+        result = projections.get(row['id'])
         synthetic = sample_record(row)
         timeline.append({
             'id': row['id'], 'kind': 'quiz', 'date': row['date'], 'at': row['submitted_at'],
             'source': 'sample' if synthetic else 'observed', 'correct': row['correct'], 'total': row['total'],
             'measurement': None if synthetic else row.get('measurement', 'practice'),
-            'score': result['score'], 'mastery_state': result['core_state'], **(
+            'score': result['score'] if result else None, 'mastery_state': result['core_state'] if result else None, **(
                 {'task_id': row['task_id']} if row.get('task_id') else {}
             ),
-            **{key: row[key] for key in ('measurement_reason', 'elapsed_hours', 'anchor_id', 'anchor_at', 'bank_version', 'confidence')
+            **{key: row[key] for key in (*MEASUREMENT_TRACE_FIELDS, 'bank_version', 'confidence')
                if not synthetic and row.get(key) is not None},
+            **({'formal': formal_batch(row), **formal_trace(row)} if pilot or 'formal' in row else {}),
         })
     return sorted(timeline, key=lambda row: instant(row['at']))
 
@@ -164,11 +207,40 @@ def performance(rows):
             'rate': monthly_rate(questions, correct), 'basis_ids': [row['id'] for row in rows]}
 
 
+def cohort_performance(rows, cohorts=('immediate', 'practice', 'delayed')):
+    return {name: performance([row for row in rows if row.get('measurement', 'practice') == name])
+            for name in cohorts}
+
+
+def formal_trace(row):
+    return {field: row[field] for field in FORMAL_TRACE_FIELDS if field in row}
+
+
+def batch_trace(row):
+    return {**{field: row[field] for field in ('id', 'date', 'submitted_at', 'measurement', 'correct', 'total')},
+            **{field: row[field] for field in (*MEASUREMENT_TRACE_FIELDS, 'anchor_kind') if field in row},
+            **formal_trace(row)}
+
+
+def formal_recommendation(delayed, review):
+    if not delayed:
+        return {'kind': 'start_review' if review['state'] == 'due' else 'wait_for_review', 'basis': None}
+    latest = delayed[-1]
+    if latest['correct'] >= REVIEW_MIN_CORRECT:
+        return {'kind': 'follow_plan', 'basis': latest['id']}
+    errors = [item for item in latest['items'] if not item['correct']]
+    tags = [item['error_tag'] for item in errors if item.get('error_tag')]
+    target = next((tag for tag in tags if tag not in {'unclassified', 'no_response'}),
+                  tags[0] if tags else 'unclassified')
+    return {'kind': 'practice_error', 'basis': latest['id'], 'form': latest['form_id'],
+            'errors': errors, 'practice_error': target}
+
+
 def concept_errors(data, rows):
     concepts = {}
     for row in rows:
         quiz = data['quizzes'].get(row['id'], {})
-        for item in quiz.get('result', {}).get('results', []):
+        for item in row.get('items', quiz.get('result', {}).get('results', [])):
             if 'concept' not in item:
                 continue
             concept = item['concept']
@@ -256,7 +328,8 @@ def retention_estimate(rows, latest, now):
 
 def knowledge_report(data, now):
     month = now.date().isoformat()[:7]
-    rows = [row for row in valid_batches(data['evidence'], now) if not sample_record(row)]
+    pilot_topics = data.get('phase3_topics', ())
+    rows = observed_batches(data, now)
     month_rows = [row for row in rows if row['date'].startswith(month)]
     all_by_topic = defaultdict(list)
     for row in rows:
@@ -266,32 +339,49 @@ def knowledge_report(data, now):
     for topic_id in TOPICS:
         all_rows = all_by_topic[topic_id]
         observed = [row for row in all_rows if row['date'].startswith(month)]
-        _, projections = knowledge_projection(all_rows, now)
+        projected, projections = knowledge_projection(all_rows, now, pilot_topics=pilot_topics)
         daily = {}
         for row, result in projections:
             if row['date'].startswith(month):
                 daily[row['date']] = {'date': row['date'], 'score': result['score'], 'questions': result['questions'],
                                       'days': result['days'], 'mastery_state': result['core_state'], 'batch_id': row['id']}
-        latest = latest_exposure(data, topic_id, now, include_issued=False) if all_rows else None
-        retention = retention_estimate(all_rows, latest, now)
+        pilot = topic_id in pilot_topics
+        latest = latest_exposure(data, topic_id, now, include_issued=False) if all_rows and not pilot else None
+        retention = retention_estimate([] if pilot else all_rows, latest, now)
+        if pilot:
+            retention['reason'] = '单人概念验证记录正式保持证据，尚未校准保持预测。'
         if topic_id not in QUESTIONS and retention['status'] == 'insufficient':
             retention['reason'] = '演示题库暂未覆盖此知识点。'
         if retention['status'] == 'estimated':
             risk.append({'topic_id': topic_id, 'risk': round(100 - retention['probability'], 1),
                          **{key: retention[key] for key in ('probability', 'predicted_at', 'gap_days', 'half_life_days',
                                                            'basis_ids', 'anchor_id', 'anchor_at', 'anchor_kind')}})
-        topics.append({
+        topic = {
             'topic_id': topic_id, 'bank_covered': topic_id in QUESTIONS, 'trend': list(daily.values()),
             'concept_errors': concept_errors(data, observed),
             'difficulty': difficulty_comparison(data, topic_id, month, observed, now),
             'confidence': confidence_comparison(observed), 'retention': retention,
-        })
-    return {
+        }
+        if pilot:
+            delayed = [row for row in all_rows if row['measurement'] == 'delayed']
+            recommendation = formal_recommendation(delayed, projected['review'])
+            if recommendation['kind'] == 'practice_error' and not delayed[-1]['date'].startswith(month):
+                recommendation['batch'] = batch_trace(delayed[-1])
+            topic.update(formal_performance=cohort_performance(observed, FORMAL_COHORTS),
+                         formal_batches=[batch_trace(row) for row in observed],
+                         delayed_evidence='observed' if delayed else 'missing',
+                         recommendation=recommendation)
+        topics.append(topic)
+    report = {
         'version': REPORT_VERSION, 'period_start': month + '-01', 'cutoff_at': now.isoformat(),
         'prediction_horizon_days': PREDICTION_HORIZON.days,
         'bank_version': QUESTION_BANK_VERSION, 'bank_coverage': len(QUESTIONS),
         'bank_note': '演示题库每个覆盖点只有一组固定题。熟悉题目可能影响表现，预测尚未经过独立题组校准。',
-        'performance': {cohort: performance([row for row in month_rows if row.get('measurement', 'practice') == cohort])
-                        for cohort in ('immediate', 'practice', 'delayed')},
+        'performance': cohort_performance(month_rows),
         'topics': topics, 'risk_ranking': sorted(risk, key=lambda row: (-row['risk'], row['topic_id'])),
     }
+    if pilot_topics:
+        report['bank_note'] = '试点知识点以正式即时与未见题复测取证。其余知识点仍使用演示固定题组。'
+        report['formal_performance'] = cohort_performance(
+            [row for row in month_rows if row['topic_id'] in pilot_topics], FORMAL_COHORTS)
+    return report

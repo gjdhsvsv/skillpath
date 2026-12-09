@@ -10,6 +10,8 @@
 
 ## 运行原型
 
+[第 33 小组第三阶段单人 PoC](validation/phase3/README.md#第-2-期单人-poc)提供 K10、K09 正式题组、运行方式和 HTTP 验收。
+
 在项目根目录下启动本地服务，然后访问 [SkillPath 本地原型](http://127.0.0.1:8765/)。Windows 使用 Python Launcher，其他平台可用 `python3`。
 
 ```powershell

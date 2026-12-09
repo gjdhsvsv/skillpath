@@ -6,7 +6,9 @@ import secrets
 from datetime import date, datetime, time, timedelta
 
 from demo_data import SHANGHAI
-from knowledge_tracking import performance, sample_record
+from knowledge_tracking import (
+    FORMAL_COHORTS, cohort_performance, observed_batches, reported_quiz_batches, sample_record,
+)
 from reference_rules import monthly_rate
 
 CONSENT_SCOPES = ('plan', 'journal')
@@ -57,6 +59,7 @@ def report_history(data):
 
 def seal_reports(data, now):
     history = data.get('report_history', {})
+    pilot_topics = data.get('phase3_topics', ())
     months = {row['date'][:7] for name in ('tasks', 'evidence', 'logs') for row in data[name]}
     for month in sorted(months - history.keys()):
         first = date.fromisoformat(month + '-01')
@@ -66,25 +69,27 @@ def seal_reports(data, now):
             continue
         cutoff = datetime.combine(next_month, time.min, tzinfo=SHANGHAI)
         tasks = [row for row in data['tasks'] if row['date'].startswith(month)]
-        scores = [row for row in data['evidence'] if row['date'].startswith(month)
-                  and datetime.fromisoformat(row['submitted_at']) < cutoff]
-        measured = [row for row in scores if not sample_record(row) and row.get('valid', True)]
+        measured = observed_batches(data, now, month=month, before=cutoff)
         journals = [row for row in data['logs'] if row['date'].startswith(month)]
         completed = sum(
             row.get('completed_on_time', False) and bool(row.get('completed_at'))
             and datetime.fromisoformat(row['completed_at']) < cutoff for row in tasks
         )
-        cohorts = {}
-        for kind in ('immediate', 'practice', 'delayed'):
-            metric = performance([row for row in measured if row.get('measurement', 'practice') == kind])
-            cohorts[kind] = {key: metric[key] for key in ('batches', 'correct', 'questions', 'rate')}
+        cohorts = {
+            kind: {key: value for key, value in metric.items() if key != 'basis_ids'}
+            for kind, metric in cohort_performance(measured).items()
+        }
+        observed = {'journal_count': sum(not sample_record(row) for row in journals), 'performance': cohorts}
+        if pilot_topics:
+            observed['formal_performance'] = cohort_performance(
+                [row for row in measured if row['topic_id'] in pilot_topics], FORMAL_COHORTS)
         history[month] = {
             'month': month, 'version': 1, 'as_of': (next_month - timedelta(days=1)).isoformat(),
             'sealed_at': seal_at.isoformat(), 'recorded_at': now.isoformat(), 'journal_data_changed': False,
             'committed': len(tasks), 'completed_on_time': completed,
             'completion_rate': monthly_rate(len(tasks), completed),
-            'quiz_batches': len(scores), 'journal_count': len(journals),
-            'observed': {'journal_count': sum(not sample_record(row) for row in journals), 'performance': cohorts},
+            'quiz_batches': reported_quiz_batches(data, now, month=month, before=cutoff),
+            'journal_count': len(journals), 'observed': observed,
         }
     if history:
         data['report_history'] = history

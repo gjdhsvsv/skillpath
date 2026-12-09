@@ -7,7 +7,10 @@ from uuid import uuid4
 
 from demo_data import QUESTION_BANK_VERSION, QUESTION_CONCEPTS, QUESTION_DISTRACTORS, QUESTIONS, RESOURCES, TOPICS
 from demo_lifecycle import account_view, public_export, report_history
-from knowledge_tracking import classify_quiz, evidence_timeline, knowledge_projection, knowledge_report, latest_exposure
+from knowledge_tracking import (
+    classify_quiz, evidence_timeline, knowledge_projection, knowledge_report, latest_exposure, reported_quiz_batches,
+)
+from pilot_questions import PILOT_TOPICS, PRACTICE, VERSION, form, grade, practice_form, public_question, valid_response
 from reference_rules import minute, monthly_rate, plan_window, validate_candidate
 
 QUIZ_VALIDITY = timedelta(minutes=30)
@@ -91,7 +94,7 @@ def topic_projection(data, now):
         evidence[row['topic_id']].append(row)
     views = []
     for topic_id, topic in TOPICS.items():
-        projected, scores = knowledge_projection(evidence[topic_id], now)
+        projected, scores = knowledge_projection(evidence[topic_id], now, pilot_topics=data.get('phase3_topics', ()))
         views.append({**topic, **projected, 'evidence_timeline': evidence_timeline(data, topic_id, scores, now)})
     return views
 
@@ -121,7 +124,7 @@ def current_report(data, now, topics=None):
     return {
         'month': month, 'as_of': today, 'committed': len(committed), 'completed_on_time': on_time,
         'completion_rate': monthly_rate(len(committed), on_time),
-        'quiz_batches': sum(row['date'].startswith(month) for row in data['evidence']),
+        'quiz_batches': reported_quiz_batches(data, now),
         'journal_count': sum(row['date'].startswith(month) for row in data['logs']),
         'strong_topics': [row['id'] for row in topics if row['core_state'] == 'mastered'],
         'weak_topics': [row['id'] for row in topics if row['core_state'] == 'weakened'],
@@ -186,6 +189,48 @@ def linked_tasks(data, topic, now):
             and task['type'] in {'quiz', 'stage', 'review'} and task['status'] in {'planned', 'in_progress'}]
 
 
+def fixed_questions(topic_id):
+    questions = []
+    for index, (prompt, options, answer) in enumerate(QUESTIONS[topic_id], 1):
+        concept_id, label = QUESTION_CONCEPTS[topic_id][index - 1]
+        signals = {str(position): {'id': signal_id, 'label': name}
+                   for position, (signal_id, name) in QUESTION_DISTRACTORS.get((topic_id, index), {}).items()}
+        questions.append({'id': f'{topic_id}-{index}', 'text': prompt, 'options': options, 'answer': answer,
+                          'concept': {'id': concept_id, 'label': label}, 'signals': signals})
+    return questions
+
+
+def seen_questions(data, questions):
+    issued = {row['id'] for snapshot in data['quizzes'].values() for row in snapshot['questions']}
+    return any(row['id'] in issued for row in questions)
+
+
+def select_form(data, quiz, link_type, now):
+    topic = quiz['topic_id']
+    planned = classify_quiz(data, quiz, link_type, now)
+    pending = planned['measurement']
+    if link_type in {'quiz', 'stage'} and pending != 'immediate':
+        raise ApiError(409, 'formal_study_required', '请先完成今天的同主题学习，再从计划打开正式测验。')
+    if link_type not in {'quiz', 'stage', 'review'}:
+        raise invalid('请从计划测验或到期复习入口打开正式题组。')
+    cohort = 'D' if link_type == 'review' else 'I'
+    form_id, questions = form(topic, cohort)
+    seen_before = seen_questions(data, questions)
+    if seen_before:
+        return {'form_id': form_id, 'seen_before': True, 'formal': False,
+                'eligibility_reason': 'formal_items_seen', 'questions': questions}
+    if cohort == 'D' and topic not in data.get('phase3_topics', ()):
+        reason = 'formal_immediate_required'
+    elif pending == 'practice':
+        reason = planned['measurement_reason']
+    else:
+        return {'form_id': form_id, 'seen_before': False, 'formal': True,
+                'eligibility_reason': planned['measurement_reason'], 'questions': questions}
+    # An early opening is still an exposure, but does not reveal the reserved form.
+    return {'seen_before': None, 'formal': False, 'eligibility_reason': reason,
+            'questions': fixed_questions(topic)}
+
+
 def create_quiz(data, body, now):
     topic_id = body.get('topic_id')
     mode = body.get('mode', 'self')
@@ -197,52 +242,75 @@ def create_quiz(data, body, now):
         raise invalid('请选择阶段目标范围内的知识点。')
     task_id = body.get('task_id')
     review = body.get('review', False)
-    if type(review) is not bool or (task_id is not None and (not isinstance(task_id, str) or not task_id)):
+    formal = body.get('formal', False)
+    practice_error = body.get('practice_error')
+    if (type(review) is not bool or type(formal) is not bool
+            or (task_id is not None and (not isinstance(task_id, str) or not task_id))):
         raise invalid('测验来源无效。')
     if review and task_id is not None:
         raise invalid('请选择任务入口或到期复习入口之一。')
-    if task_id is not None and not any(task['id'] == task_id for task in linked_tasks(data, topic_id, now)):
+    if formal and topic_id not in PILOT_TOPICS:
+        raise invalid('该知识点暂未接入正式换题测验。')
+    if practice_error is not None and (
+            review or formal or task_id is not None or mode != 'self'
+            or not isinstance(practice_error, str) or practice_error not in PRACTICE.get(topic_id, {})):
+        raise invalid('练习错因或入口无效。')
+
+    tasks = linked_tasks(data, topic_id, now)
+    task = next((row for row in tasks if row['id'] == task_id), None)
+    if task_id is not None and task is None:
         raise conflict('该测验任务当前不可用。')
-    if review:
-        projected, _ = knowledge_projection([row for row in data['evidence'] if row['topic_id'] == topic_id], now)
+    if review or (formal and task and task['type'] == 'review'):
+        projected, _ = knowledge_projection([row for row in data['evidence'] if row['topic_id'] == topic_id],
+                                            now, pilot_topics=data.get('phase3_topics', ()))
         if projected['review']['state'] != 'due':
             raise conflict('这个知识点目前没有到期的复习。')
+
     quiz_id = uuid4().hex
-    questions = []
-    for index, (prompt, options, option) in enumerate(QUESTIONS[topic_id], 1):
-        concept_id, label = QUESTION_CONCEPTS[topic_id][index - 1]
-        signals = {str(position): {'id': signal_id, 'label': name}
-                   for position, (signal_id, name) in QUESTION_DISTRACTORS.get((topic_id, index), {}).items()}
-        questions.append({'id': f'{topic_id}-{index}', 'text': prompt, 'options': options, 'answer': option,
-                          'concept': {'id': concept_id, 'label': label}, 'signals': signals})
-    data['quizzes'][quiz_id] = {
-        'id': quiz_id, 'topic_id': topic_id, 'mode': mode, 'created_at': now.isoformat(), 'questions': questions,
+    quiz = {
+        'id': quiz_id, 'topic_id': topic_id, 'mode': mode, 'created_at': now.isoformat(),
         'task_id': task_id, 'review_requested': review, 'bank_version': QUESTION_BANK_VERSION,
         'evidence_anchor': latest_exposure(data, topic_id, now),
     }
+    if formal:
+        linked = 'review' if review else task['type'] if task else None
+        quiz.update(select_form(data, quiz, linked, now), hinted=False)
+    elif practice_error is not None:
+        form_id, questions = practice_form(topic_id, practice_error)
+        quiz.update(form_id=form_id, questions=questions, formal=False, hinted=False,
+                    seen_before=seen_questions(data, questions), eligibility_reason='targeted_practice')
+    else:
+        quiz['questions'] = fixed_questions(topic_id)
+    if 'form_id' in quiz:
+        quiz.update(form_version=VERSION, bank_version=quiz['form_id'])
+    data['quizzes'][quiz_id] = quiz
     return {
         'id': quiz_id, 'topic_id': topic_id, 'expires_at': (now + QUIZ_VALIDITY).isoformat(),
-        'questions': [{key: row[key] for key in ('id', 'text', 'options')} for row in questions],
+        'questions': [public_question(row) for row in quiz['questions']],
+        **{key: quiz[key] for key in ('form_id', 'form_version', 'formal', 'seen_before', 'hinted', 'eligibility_reason')
+           if key in quiz},
     }
 
 
-def submit_quiz(data, quiz, answers, now, confidence=None):
-    expected = {row['id'] for row in quiz['questions']}
-    if not isinstance(answers, dict) or set(answers) != expected:
-        raise invalid('请作答本批次的全部题目。')
-    for row in quiz['questions']:
-        selected = answers[row['id']]
-        if type(selected) is not int or not 0 <= selected < len(row['options']):
+def validate_answers(quiz, answers):
+    typed = 'form_id' in quiz
+    questions = quiz['questions']
+    expected = {row['id'] for row in questions}
+    if not isinstance(answers, dict) or set(answers) - expected or (not typed and set(answers) != expected):
+        raise invalid('请提交该批次题目的作答。' if typed else '请作答本批次的全部题目。')
+    for row in questions:
+        selected = answers.get(row['id'])
+        if typed:
+            if not valid_response(selected, row['answer_kind']):
+                raise invalid('填空须提交整数、有序整数列表或原始文字。')
+        elif type(selected) is not int or not 0 <= selected < len(row['options']):
             raise invalid('作答选项无效。')
-    if confidence is not None and confidence not in ('low', 'medium', 'high'):
-        raise invalid('信心请选择低、中或高。')
-    if 'result' in quiz:
-        if quiz['answers'] != answers or (confidence is not None and quiz.get('confidence') != confidence):
-            raise conflict('该批次已经提交。若要重新练习，请开始新测验。')
-        return quiz['result']
-    if now > datetime.fromisoformat(quiz['created_at']) + QUIZ_VALIDITY:
-        raise ApiError(409, 'quiz_expired', '该测验已超过 30 分钟。请重新开始。')
+    return {row['id']: answers.get(row['id']) for row in questions} if typed else answers
 
+
+def mark_answers(quiz, answers):
+    if 'form_id' in quiz:
+        return [grade(row, answers[row['id']]) for row in quiz['questions']]
     results = []
     for row in quiz['questions']:
         selected = answers[row['id']]
@@ -254,6 +322,21 @@ def submit_quiz(data, quiz, answers, now, confidence=None):
         if signal and not result['correct']:
             result['signal'] = signal
         results.append(result)
+    return results
+
+
+def submit_quiz(data, quiz, answers, now, confidence=None):
+    answers = validate_answers(quiz, answers)
+    if confidence is not None and confidence not in ('low', 'medium', 'high'):
+        raise invalid('信心请选择低、中或高。')
+    if 'result' in quiz:
+        if quiz['answers'] != answers or (confidence is not None and quiz.get('confidence') != confidence):
+            raise conflict('该批次已经提交。若要重新练习，请开始新测验。')
+        return quiz['result']
+    if now > datetime.fromisoformat(quiz['created_at']) + QUIZ_VALIDITY:
+        raise ApiError(409, 'quiz_expired', '该测验已超过 30 分钟。请重新开始。')
+
+    results = mark_answers(quiz, answers)
     correct = sum(row['correct'] for row in results)
     day = now.date().isoformat()
     topic = quiz['topic_id']
@@ -266,12 +349,29 @@ def submit_quiz(data, quiz, answers, now, confidence=None):
         if scheduled_task is None:
             raise conflict('测验任务已变更，请从计划重新打开。')
         link_type, link_source = scheduled_task['type'], 'explicit_task'
-    elif quiz['mode'] in {'daily', 'stage'}:
+    elif quiz['mode'] in {'daily', 'stage'} and 'formal' not in quiz:
         eligible = linked_tasks(data, topic, now)
         scheduled_task = min(eligible, key=lambda t: (t['status'] != 'in_progress', t['start']), default=None)
         if len(eligible) == 1:
             link_type, link_source = scheduled_task['type'], 'unambiguous_task'
+
     measurement = classify_quiz(data, quiz, link_type, now)
+    pilot = {}
+    if 'formal' in quiz:
+        formal = quiz['formal'] and measurement['measurement'] in {'immediate', 'delayed'}
+        if quiz['formal'] is False:
+            measurement = {**measurement, 'measurement': 'practice', 'measurement_reason': quiz['eligibility_reason']}
+        if formal:
+            topics = data.setdefault('phase3_topics', [])
+            if topic not in topics:
+                topics.append(topic)
+        else:
+            scheduled_task = None
+        pilot = {
+            'formal': formal, 'issued_at': quiz['created_at'],
+            **{key: quiz[key] for key in ('form_id', 'form_version', 'seen_before', 'hinted') if key in quiz},
+        }
+
     if scheduled_task:
         task_completed(scheduled_task, now)
     observation = {'task_id': scheduled_task['id']} if scheduled_task else {}
@@ -283,11 +383,12 @@ def submit_quiz(data, quiz, answers, now, confidence=None):
         'correct': correct, 'total': len(results),
         'planned_review': link_type == 'review',
         'mode': quiz['mode'], 'measurement_link': link_source, 'bank_version': quiz.get('bank_version'),
-        **measurement, **observation,
+        **measurement, **observation, **pilot, **({'items': results} if 'form_id' in quiz else {}),
     })
     quiz['answers'] = answers
     quiz['result'] = {'correct': correct, 'total': len(results), 'results': results, 'measurement': measurement['measurement'],
-                      **({'confidence': confidence} if confidence is not None else {})}
+                      **({'confidence': confidence} if confidence is not None else {}),
+                      **({'measurement_reason': measurement['measurement_reason'], **pilot} if pilot else {})}
     data['revision'] += 1
     return quiz['result']
 

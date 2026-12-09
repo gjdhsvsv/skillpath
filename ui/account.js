@@ -282,17 +282,20 @@ async function cancelAccountDeletion() {
 
 function archivedReportPanel(history) {
   if (!history?.length) return "";
+  const showFormal = history.some(report => report.observed?.formal_performance);
   const rows = history.map(report => {
     const observed = report.observed;
     const quizCount = observed ? Object.values(observed.performance).reduce((sum,item) => sum + item.batches,0) : report.quiz_batches;
     const delayed = observed?.performance.delayed;
     const score = delayed ? reportPercent(delayed.rate) : "—";
     const title = report.sealed_at ? beijingTime(report.sealed_at) : "";
+    const formal = observed?.formal_performance;
+    const formalCell = [formal?.immediate,formal?.delayed].map(row => row ? `${row.correct} / ${row.questions}` : "—").join(" · ");
     return `<tr><td title="${h(title)}">${h(report.month)}</td><td>${h(observed?.journal_count ?? report.journal_count)}</td>
       <td>${h(quizCount)}</td><td>${h(score)}${delayed?.batches ? `<p class="quiet">${h(delayed.correct)} / ${h(delayed.questions)} 题</p>` : ""}</td>
-      <td>${report.journal_data_changed ? tag("日志已变更","amber") : tag("已封存")}</td></tr>`;
+      ${showFormal ? `<td>${h(formalCell)}</td>` : ""}<td>${report.journal_data_changed ? tag("日志已变更","amber") : tag("已封存")}</td></tr>`;
   }).join("");
   const table = `<div class="table-wrap"><table><thead><tr><th scope="col">月份</th><th scope="col">日志（条）</th>
-    <th scope="col">测验（批）</th><th scope="col">有效延迟保持</th><th scope="col">封存状态</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    <th scope="col">测验（批）</th><th scope="col">有效延迟保持</th>${showFormal ? '<th scope="col">正式即时 · 延迟（题）</th>' : ""}<th scope="col">封存状态</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   return panel("历史月报",body('<p class="quiet">封存统计按当时口径保留，后续日志删除会另行标记。</p>' + table));
 }
