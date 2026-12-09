@@ -170,6 +170,10 @@ async function downloadExport(id) {
   if (job?.status !== "ready") return;
   const response = await fetch(`/api/exports/${encodeURIComponent(id)}/download`);
   if (!response.ok) {
+    if (response.status === 401 && controller.session?.required) {
+      restartSession();
+      return;
+    }
     if (response.status === 410) {
       if (!await showDeletedAccount()) throw new Error("账户已注销。刷新后可查看状态。");
       return;

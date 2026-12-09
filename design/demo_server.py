@@ -8,10 +8,13 @@ import mimetypes
 import sqlite3
 import threading
 import traceback
-from contextlib import closing
+from collections import deque
+from contextlib import closing, contextmanager
 from datetime import datetime, timedelta
+from getpass import getpass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from time import perf_counter
 from urllib.parse import parse_qs, unquote, urlsplit
 from uuid import uuid4
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -19,12 +22,17 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from demo_data import HERE, SHANGHAI, seed
 from demo_lifecycle import (
     CONSENT_SCOPES, EXPORT_FAILURE, account_view, consent_preferences, journal_delete_preview,
-    maintain_exports, public_export, report_history, same_preview, seal_reports,
+    maintain_exports, next_maintenance, public_export, remove_journal_records, report_history,
+    same_preview, seal_reports,
 )
 from demo_workflows import (
     ApiError, check_availability, create_quiz, current_report, expire_account,
     invalid, make_preview, not_found, parse_day, publish, revert_plan,
     state_view, submit_quiz, text_value, topic_list, update_journal, update_task,
+)
+from pilot_auth import (
+    check_credentials, init_auth, invite as invite_account, read_cookie, revoke_session, session_cookie,
+    session_owner, start_session,
 )
 from pilot_questions import public_question
 
@@ -79,55 +87,228 @@ def build_archive(data, now):
 
 
 class DemoApp:
-    def __init__(self, path, clock=None, *, phase3_poc=False):
+    def __init__(self, path, clock=None, *, phase3_poc=False, multi_pilot=False, deletion_log=None):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.clock = clock or (lambda: datetime.now(SHANGHAI))
+        self.multi_pilot = multi_pilot
+        self.deletion_log = Path(deletion_log) if deletion_log is not None else None
+        if self.multi_pilot != bool(self.deletion_log):
+            raise ValueError('Multi-account mode requires an independent deletion log')
+        if self.deletion_log and self.deletion_log.resolve() == self.path.resolve():
+            raise ValueError('The SQLite database and deletion log need separate paths')
+        self._metrics = {name: deque(maxlen=10_000) for name in ('read', 'write', 'write_queue')}
+        self._writer = threading.Lock()
+        self._metrics_lock = threading.Lock()
         with closing(self.connection()) as db, db:
+            tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+            existing_pilot = 'pilot_meta' in tables
+            if (existing_pilot and not self.multi_pilot) or ('profile' in tables and self.multi_pilot and not existing_pilot):
+                raise ValueError('Use a separate SQLite path for the single-profile and multi-account entry points')
+            if self.multi_pilot:
+                db.execute('PRAGMA journal_mode = WAL')
+                db.execute('BEGIN IMMEDIATE')
+                init_auth(db)
             db.execute('CREATE TABLE IF NOT EXISTS profile (id INTEGER PRIMARY KEY, body TEXT NOT NULL)')
-            db.execute('CREATE TABLE IF NOT EXISTS archives (id TEXT PRIMARY KEY, content BLOB NOT NULL)')
-            db.execute('INSERT OR IGNORE INTO profile VALUES (1, ?)', (json_text(seed(self.clock(), phase3_poc=phase3_poc)),))
+            if self.multi_pilot:
+                db.execute("""CREATE TABLE IF NOT EXISTS archives (
+                    id TEXT NOT NULL, content BLOB NOT NULL,
+                    account_id INTEGER NOT NULL REFERENCES pilot_accounts(id) ON DELETE CASCADE,
+                    PRIMARY KEY (account_id, id)
+                )""")
+            else:
+                db.execute("""CREATE TABLE IF NOT EXISTS archives (
+                    id TEXT PRIMARY KEY, content BLOB NOT NULL, account_id INTEGER NOT NULL DEFAULT 1
+                )""")
+                if 'account_id' not in {row[1] for row in db.execute('PRAGMA table_info(archives)')}:
+                    db.execute('ALTER TABLE archives ADD COLUMN account_id INTEGER NOT NULL DEFAULT 1')
+            if self.multi_pilot:
+                from pilot_recovery import initialize_ledger, replay_deletions
+                if 'maintenance_at' not in {row[1] for row in db.execute('PRAGMA table_info(profile)')}:
+                    db.execute('ALTER TABLE profile ADD COLUMN maintenance_at TEXT')
+                db.execute('CREATE INDEX IF NOT EXISTS profile_maintenance ON profile(maintenance_at)')
+                db.execute("""CREATE TABLE IF NOT EXISTS pilot_meta (
+                    id INTEGER PRIMARY KEY CHECK(id=1), recovery_id TEXT NOT NULL
+                )""")
+                if not existing_pilot:
+                    recovery_id = uuid4().hex
+                    initialize_ledger(self.deletion_log, recovery_id)
+                    db.execute('INSERT INTO pilot_meta VALUES (1,?)', (recovery_id,))
+                self.recovery_id = db.execute('SELECT recovery_id FROM pilot_meta WHERE id = 1').fetchone()[0]
+                replay_deletions(db, self.deletion_log)
+                now = self.now()
+                for account_id, body in db.execute('SELECT id,body FROM profile').fetchall():
+                    db.execute('UPDATE profile SET maintenance_at = ? WHERE id = ?',
+                               (next_maintenance(json.loads(body), now), account_id))
+            else:
+                db.execute('INSERT OR IGNORE INTO profile VALUES (1, ?)',
+                           (json_text(seed(self.now(), phase3_poc=phase3_poc)),))
+
+    def now(self):
+        return self.clock().astimezone(SHANGHAI)
 
     def connection(self):
         db = sqlite3.connect(self.path, timeout=5)
+        db.execute('PRAGMA foreign_keys = ON')
         db.execute('PRAGMA secure_delete = ON')
         return db
 
-    def run(self, operation):
+    def invite(self, username, password, *, phase3_poc=True):
+        if not self.multi_pilot:
+            raise ValueError('Invitations require multi-account mode')
+        with self.write_turn(), closing(self.connection()) as db, db:
+            account_id = invite_account(db, username, password)
+            now = self.now()
+            data = seed(now, phase3_poc=phase3_poc)
+            data['account']['name'] = username
+            db.execute('INSERT INTO profile(id,body,maintenance_at) VALUES (?,?,?)',
+                       (account_id, json_text(data), next_maintenance(data, now)))
+        return account_id
+
+    def lock_metrics(self, *, reset=False):
+        with self._metrics_lock:
+            metrics = {kind: list(values) for kind, values in self._metrics.items()}
+            if reset:
+                for values in self._metrics.values():
+                    values.clear()
+        return metrics
+
+    @contextmanager
+    def write_turn(self, *, read_only=False, measure=False):
+        if read_only or not self.multi_pilot:
+            yield
+            return
+        started = perf_counter()
+        with self._writer:
+            if measure:
+                waited = (perf_counter() - started) * 1000
+                with self._metrics_lock:
+                    self._metrics['write_queue'].append(waited)
+            yield
+
+    def save_profile(self, db, account_id, data, serialized, now):
+        if self.multi_pilot:
+            db.execute('UPDATE profile SET body = ?, maintenance_at = ? WHERE id = ?',
+                       (serialized, next_maintenance(data, now), account_id))
+        else:
+            db.execute('UPDATE profile SET body = ? WHERE id = ?', (serialized, account_id))
+
+    def begin(self, db, *, read_only=False, measure=False):
+        started = perf_counter()
+        try:
+            db.execute('BEGIN' if read_only else 'BEGIN IMMEDIATE')
+        finally:
+            if measure:
+                elapsed = (perf_counter() - started) * 1000
+                with self._metrics_lock:
+                    self._metrics['read' if read_only else 'write'].append(elapsed)
+
+    def session(self, method, token, body):
+        if not self.multi_pilot:
+            return {'required': False, 'authenticated': True}, None
+        signed_out = {'required': True, 'authenticated': False}
         with closing(self.connection()) as db, db:
-            db.execute('BEGIN IMMEDIATE')
-            now = self.clock()
-            previous = db.execute('SELECT body FROM profile WHERE id = 1').fetchone()[0]
+            now = self.now()
+            if method == 'GET':
+                self.begin(db, read_only=True)
+                owner = session_owner(db, token, now)
+                if owner and not self.expired(db, owner[0], now):
+                    return {'required': True, 'authenticated': True, 'username': owner[1]}, None
+                return signed_out, None
+            if method == 'DELETE':
+                revoke_session(db, token)
+                return signed_out, session_cookie(None)
+            if method == 'POST':
+                username = body.get('username')
+                account_id, digest = check_credentials(db, username, body.get('password'))
+                # Verify the credential row again under the same write lock as session creation.
+                self.begin(db)
+                current = db.execute('SELECT password_hash FROM pilot_accounts WHERE id = ?', (account_id,)).fetchone()
+                if current != (digest,) or self.expired(db, account_id, now):
+                    raise ApiError(401, 'invalid_credentials', '账户名或口令无效。')
+                revoke_session(db, token)
+                new_token = start_session(db, account_id, now)
+                return {'required': True, 'authenticated': True, 'username': username}, session_cookie(new_token)
+        raise not_found('接口不存在。')
+
+    @staticmethod
+    def expired(db, account_id, now):
+        row = db.execute('SELECT body FROM profile WHERE id = ?', (account_id,)).fetchone()
+        if row is None:
+            return True
+        deadline = json.loads(row[0])['account']['deletion_due_at']
+        return bool(deadline and datetime.fromisoformat(deadline) <= now)
+
+    def run(self, operation, *, account_id=None):
+        """Run trusted local maintenance or the original single-profile operation."""
+        if self.multi_pilot and account_id is None:
+            raise ValueError('An account ID is required for local multi-account maintenance')
+        return self._run(lambda data, now, db, owner: operation(data, now, db), account_id=account_id or 1)
+
+    def _run(self, operation, *, account_id=None, token=None, read_only=False):
+        client = account_id is None
+        sign_in_required = ApiError(401, 'sign_in_required', '请重新登录受邀账户。')
+        with self.write_turn(read_only=read_only, measure=client), closing(self.connection()) as db, db:
+            self.begin(db, read_only=read_only, measure=client)
+            now = self.now()
+            if client:
+                owner = session_owner(db, token, now)
+                if owner is None:
+                    raise sign_in_required
+                account_id = owner[0]
+            columns = 'body, maintenance_at' if self.multi_pilot else 'body, NULL'
+            result = db.execute(f'SELECT {columns} FROM profile WHERE id = ?', (account_id,)).fetchone()
+            if result is None:
+                if client:
+                    raise sign_in_required
+                return None
+            previous, scheduled = result
+            maintenance_due = scheduled is not None and scheduled <= now.isoformat()
+            maintained = previous
             data = json.loads(previous)
             account = data['account']
             deadline = account['deletion_due_at']
             if deadline and datetime.fromisoformat(deadline) <= now:
+                if self.multi_pilot:
+                    if not read_only:
+                        from pilot_recovery import erase_account, record_deletion
+                        record_deletion(self.deletion_log, account_id=account_id, kind='account', now=now,
+                                        recovery_id=self.recovery_id)
+                        erase_account(db, account_id)
+                        db.commit()
+                    if client:
+                        raise sign_in_required
+                    return None
                 expire_account(data)
-                db.execute('DELETE FROM archives')
-            elif account['status'] != 'deleted':
-                maintain_exports(data['exports'], now, db)
+                db.execute('DELETE FROM archives WHERE account_id = ?', (account_id,))
+                maintained = json_text(data)
+            elif account['status'] != 'deleted' and (
+                    not self.multi_pilot or data['exports'] or maintenance_due):
+                maintain_exports(data['exports'], now, db, account_id=account_id, read_only=read_only)
                 seal_reports(data, now)
-            maintained = json_text(data)
+                if not read_only:
+                    maintained = json_text(data)
+            if read_only:
+                return operation(data, now, db, account_id)
             if maintained != previous:
-                db.execute('UPDATE profile SET body = ? WHERE id = 1', (maintained,))
+                self.save_profile(db, account_id, data, maintained, now)
                 db.execute('SAVEPOINT request')
             try:
-                result = operation(data, now, db)
+                response = operation(data, now, db, account_id)
             except ApiError:
                 if maintained != previous:
-                    # Expiry and sealing still take effect for requests that
-                    # find the expired resource unavailable at the boundary.
+                    # Expiry and sealing still apply when the request itself is rejected.
                     db.execute('ROLLBACK TO request')
                     db.execute('RELEASE request')
                     db.commit()
                 raise
             updated = json_text(data)
-            if updated != maintained:
-                db.execute('UPDATE profile SET body = ? WHERE id = 1', (updated,))
-            return result
+            if updated != maintained or (self.multi_pilot and maintenance_due and maintained == previous):
+                self.save_profile(db, account_id, data, updated, now)
+            return response
 
     def tick(self):
-        def export_worker(data, now, db):
+        def export_worker(data, now, db, account_id):
             for export_id, job in data['exports'].items():
                 if job['status'] != 'pending':
                     continue
@@ -137,12 +318,30 @@ class DemoApp:
                     traceback.print_exc()
                     job.update(status='failed', error=EXPORT_FAILURE)
                 else:
-                    db.execute('INSERT OR REPLACE INTO archives VALUES (?, ?)', (export_id, content))
+                    db.execute('INSERT OR REPLACE INTO archives(id,content,account_id) VALUES (?,?,?)',
+                               (export_id, content, account_id))
                     job.update(status='ready', ready_at=now.isoformat(), journal_ids=[row['id'] for row in data['logs']])
-        self.run(export_worker)
+        if not self.multi_pilot:
+            self._run(export_worker, account_id=1)
+            return
+        cutoff = self.now().isoformat()
+        with closing(self.connection()) as db:
+            accounts = [row[0] for row in db.execute('SELECT id FROM profile WHERE maintenance_at <= ?', (cutoff,))]
+            if db.execute('SELECT 1 FROM pilot_sessions WHERE expires_at <= ? LIMIT 1', (cutoff,)).fetchone():
+                with self.write_turn(), db:
+                    db.execute('DELETE FROM pilot_sessions WHERE expires_at <= ?', (cutoff,))
+        for account_id in accounts:
+            self._run(export_worker, account_id=account_id)
 
-    def route(self, method, parts, params, body):
-        def handle(data, now, db):
+    def route(self, method, parts, params, body, *, session_token=None):
+        def with_state(data, now, extra=None, *, nested=False):
+            def render():
+                view = state_view(data, now)
+                return {**extra, 'state': view} if nested else {**view, **(extra or {})}
+            # The per-request snapshot is private to this transaction. Render it after commit.
+            return render if self.multi_pilot else render()
+
+        def handle(data, now, db, account_id=1):
             if (method, parts) == ('GET', ('state',)):
                 return state_view(data, now)
             if data['account']['status'] == 'deleted':
@@ -166,17 +365,17 @@ class DemoApp:
                     raise ApiError(409, 'delete_preview_stale', '删除范围或影响已变化，请重新预览。')
                 ids = set(impact['journal_ids'])
                 if ids:
-                    data['logs'] = [row for row in data['logs'] if row['id'] not in ids]
-                    for month in impact['sealed_months']:
-                        data['report_history'][month]['journal_data_changed'] = True
-                    for export_id in packages:
-                        db.execute('DELETE FROM archives WHERE id = ?', (export_id,))
-                        del data['exports'][export_id]
-                    data['revision'] += 1
-                return {
-                    **state_view(data, now), 'deleted_count': len(ids), 'invalidated_exports': len(packages),
+                    if self.multi_pilot:
+                        from pilot_recovery import record_deletion
+                        record_deletion(self.deletion_log, account_id=account_id, kind='journals', now=now,
+                                        journal_ids=ids, export_ids=packages, recovery_id=self.recovery_id)
+                    remove_journal_records(data, ids, packages)
+                    db.executemany('DELETE FROM archives WHERE account_id = ? AND id = ?',
+                                   [(account_id, export_id) for export_id in packages])
+                return with_state(data, now, {
+                    'deleted_count': len(ids), 'invalidated_exports': len(packages),
                     'affected_topic_ids': impact['affected_topic_ids'], 'sealed_months': impact['sealed_months'],
-                }
+                })
 
             match (method, parts):
                 case ('PUT', ('availability',)):
@@ -255,7 +454,7 @@ class DemoApp:
                     job = data['exports'].get(export_id)
                     if job is None or job['status'] != 'ready':
                         raise not_found('导出文件暂不可用。')
-                    row = db.execute('SELECT content FROM archives WHERE id = ?', (export_id,)).fetchone()
+                    row = db.execute('SELECT content FROM archives WHERE account_id = ? AND id = ?', (account_id, export_id)).fetchone()
                     if row is None:
                         raise not_found('导出文件暂不可用。')
                     return row[0], 200
@@ -266,7 +465,7 @@ class DemoApp:
                     if quiz is None:
                         raise not_found('测验不存在。')
                     result = submit_quiz(data, quiz, body.get('answers'), now, body.get('confidence'))
-                    return {**result, 'state': state_view(data, now)}
+                    return with_state(data, now, result, nested=True)
                 case ('PATCH', ('tasks', task_id)):
                     task = next((row for row in data['tasks'] if row['id'] == task_id), None)
                     if task is None:
@@ -285,7 +484,10 @@ class DemoApp:
                     publish(data, draft, now)
                 case _:
                     raise not_found('接口不存在。')
-            return state_view(data, now)
+            return with_state(data, now)
+        if self.multi_pilot:
+            response = self._run(handle, token=session_token, read_only=method in {'GET', 'HEAD'})
+            return response() if callable(response) else response
         return self.run(handle)
 
 
@@ -302,8 +504,8 @@ class DemoHandler(BaseHTTPRequestHandler):
         if self.command != 'HEAD':
             self.wfile.write(payload)
 
-    def send_json(self, status, data):
-        self.reply(status, json_text(data).encode(), 'application/json; charset=utf-8')
+    def send_json(self, status, data, headers=None):
+        self.reply(status, json_text(data).encode(), 'application/json; charset=utf-8', headers)
 
     def body(self):
         try:
@@ -348,7 +550,13 @@ class DemoHandler(BaseHTTPRequestHandler):
             path = unquote(route.path)
             if path.startswith('/api/'):
                 body = self.body() if self.command in {'POST', 'PUT', 'PATCH', 'DELETE'} else {}
-                result = self.server.app.route(self.command, tuple(path[5:].split('/')), parse_qs(route.query), body)
+                token = read_cookie(self.headers.get('Cookie'))
+                if path == '/api/session':
+                    data, cookie = self.server.app.session(self.command, token, body)
+                    self.send_json(200, data, {'Set-Cookie': cookie} if cookie else None)
+                    return
+                result = self.server.app.route(self.command, tuple(path[5:].split('/')), parse_qs(route.query),
+                                               body, session_token=token)
                 data, status = result if isinstance(result, tuple) else (result, 200)
                 if isinstance(data, bytes):
                     self.reply(status, data, 'application/zip', {'Content-Disposition': 'attachment; filename="skillpath-data.zip"'})
@@ -362,6 +570,15 @@ class DemoHandler(BaseHTTPRequestHandler):
             self.send_json(error.status, {'error': {'code': error.code, 'message': str(error)}})
         except (BrokenPipeError, ConnectionResetError):
             pass
+        except sqlite3.OperationalError as error:
+            code = getattr(error, 'sqlite_errorcode', 0) & 0xff
+            busy = getattr(sqlite3, 'SQLITE_BUSY', 5)
+            locked = getattr(sqlite3, 'SQLITE_LOCKED', 6)
+            if code in {busy, locked} or str(error) in {'database is locked', 'database table is locked'}:
+                self.send_json(503, {'error': {'code': 'storage_busy', 'message': '存储暂时繁忙，请稍后重试。'}})
+            else:
+                traceback.print_exc()
+                self.send_json(500, {'error': {'code': 'server_error', 'message': '演示服务处理失败。'}})
         except Exception:
             traceback.print_exc()
             self.send_json(500, {'error': {'code': 'server_error', 'message': '演示服务处理失败。'}})
@@ -370,6 +587,8 @@ class DemoHandler(BaseHTTPRequestHandler):
 
 
 class DemoServer(ThreadingHTTPServer):
+    request_queue_size = 64
+
     def __init__(self, address, app):
         self.app = app
         super().__init__(address, DemoHandler)
@@ -395,8 +614,25 @@ def main():
     parser.add_argument('--port', type=int, default=8765)
     parser.add_argument('--db', type=Path, default=Path.home() / '.skillpath-demo' / 'skillpath.sqlite3')
     parser.add_argument('--phase3-poc', action='store_true', help='seed K10 and K09 study quizzes in a new database')
+    parser.add_argument('--multi-pilot', action='store_true', help='require invited sessions and separate profile rows')
+    parser.add_argument('--deletion-log', type=Path, help='independent deletion ledger for multi-account mode')
+    parser.add_argument('--invite', metavar='USERNAME', help='provision an invited account locally and exit')
     args = parser.parse_args()
-    with DemoServer(('127.0.0.1', args.port), DemoApp(args.db, phase3_poc=args.phase3_poc)) as server:
+    if args.multi_pilot != bool(args.deletion_log) or (args.invite and not args.multi_pilot):
+        parser.error('multi-account mode requires --multi-pilot and --deletion-log; --invite is local to that mode')
+    try:
+        app = DemoApp(args.db, phase3_poc=args.phase3_poc, multi_pilot=args.multi_pilot,
+                      deletion_log=args.deletion_log)
+        if args.invite:
+            password = getpass('Invitation password: ')
+            if getpass('Confirm password: ') != password:
+                parser.error('the passwords differ')
+            app.invite(args.invite, password, phase3_poc=args.phase3_poc)
+            print(f'Invited local account {args.invite}.')
+            return
+    except (ApiError, ValueError, OSError) as error:
+        parser.exit(2, f'{error}\n')
+    with DemoServer(('127.0.0.1', args.port), app) as server:
         print(f'SkillPath: http://127.0.0.1:{server.server_port}/', flush=True)
         try:
             server.serve_forever()

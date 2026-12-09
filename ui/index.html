@@ -9,7 +9,26 @@
 <link rel="stylesheet" href="phase2.css">
 </head>
 <body>
-<div class="shell" id="shell">
+<main class="session-gate" id="sessionGate" aria-label="SkillPath">
+  <p id="sessionLoading" role="status">正在加载 SkillPath…</p>
+  <section class="panel sign-in-panel" id="signIn" aria-labelledby="signInTitle" hidden>
+    <header class="panel-head"><h1 class="panel-title" id="signInTitle">登录 SkillPath</h1></header>
+    <form class="form" data-form="sign-in">
+      <p>使用课程试点发放的账户登录。</p>
+      <div class="field">
+        <label for="signInUsername">用户名</label>
+        <input type="text" id="signInUsername" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+      </div>
+      <div class="field">
+        <label for="signInPassword">密码</label>
+        <input type="password" id="signInPassword" name="password" autocomplete="current-password" required>
+      </div>
+      <p class="feedback" id="signInMessage" role="alert"></p>
+      <div><button class="btn primary" type="submit">登录</button></div>
+    </form>
+  </section>
+</main>
+<div class="shell" id="shell" hidden>
   <!-- ===== 侧边导航 ===== -->
   <aside class="sidebar" id="sidebar" aria-label="主导航">
     <div class="rail-brand">
@@ -63,12 +82,14 @@
       </button>
       <div class="top-crumb" aria-label="当前位置">SkillPath / <b id="crumb">首页 · 今日</b></div>
       <div class="top-hint">第 31 组 · 设计原型</div>
+      <div class="top-session" id="topSession" hidden>
+        <span id="sessionUsername"></span>
+        <button class="btn sm" type="button" data-action="sign-out">退出登录</button>
+      </div>
     </div>
 
 
-    <div id="view" class="content" tabindex="-1">
-      <div class="panel empty" role="status">正在加载 SkillPath…</div>
-    </div>
+    <div id="view" class="content" tabindex="-1"></div>
   </main>
 </div>
 

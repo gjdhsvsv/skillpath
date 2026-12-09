@@ -19,9 +19,11 @@ const MODES = {
 };
 const standalone = location.protocol === "file:";
 const controller = {
-  state:null, route:"home", date:null, calendar:"month", pending:false, preview:null, reportTopic:null,
+  state:null, session:null, route:"home", date:null, calendar:"month", pending:false, preview:null, reportTopic:null,
   journal:null, quizMode:"daily", quizTopic:"", quizTask:null, quizReview:false, quizPractice:null, attempt:null, result:null, exports:new Map(), selectedNode:null
 };
+let sessionChanges;
+let reloadingSession = false;
 
 const dateObject = value => new Date(value + "T12:00:00Z");
 const iso = date => date.toISOString().slice(0,10);
@@ -70,10 +72,12 @@ const body = html => `<div class="panel-body">${html}</div>`;
 const heading = (title, desc, actions = "", eyebrow = "") => `<header class="page-head page-head-row"><div>${eyebrow ? `<p class="page-eyebrow">${h(eyebrow)}</p>` : ""}<h1 class="page-title">${h(title)}</h1><p class="page-desc">${h(desc)}</p></div>${actions ? `<div class="acts">${actions}</div>` : ""}</header><p class="feedback page-feedback" id="message" role="status"></p>`;
 
 function setMessage(message, error = false) {
-  const surface = $("#message");
+  const signingIn = !$("#signIn").hidden;
+  const surface = $(signingIn ? "#signInMessage" : "#message");
   if (!surface) return;
   surface.textContent = message;
   surface.classList.toggle("error", error);
+  if (signingIn) return;
   const toast = $("#toast");
   toast.textContent = message;
   toast.classList.add("on");
@@ -85,12 +89,70 @@ async function api(path, method = "GET", data) {
     method,
     ...(data === undefined ? {} : {headers:{"Content-Type":"application/json"},body:JSON.stringify(data)})
   });
-  const value = await response.json();
-  if (!response.ok) throw Object.assign(new Error(value.error?.message || `请求失败（${response.status}）`),{status:response.status,code:value.error?.code});
+  const value = response.status === 204 ? null : await response.json();
+  if (!response.ok) {
+    const code = value?.error?.code;
+    if (code === "sign_in_required" && controller.state) restartSession();
+    throw Object.assign(new Error(value?.error?.message || `请求失败（${response.status}）`),{status:response.status,code});
+  }
   return value;
 }
+function restartSession(announce = false) {
+  if (reloadingSession) return;
+  reloadingSession = true;
+  if (announce) sessionChanges?.postMessage("session-changed");
+  const dialog = $("#dialog");
+  if (dialog.open) dialog.close("cancel");
+  closeNode();
+  openRail(false);
+  $("#toast").classList.remove("on");
+  $("#shell").hidden = true;
+  $("#signIn").hidden = true;
+  $("#sessionLoading").hidden = false;
+  $("#sessionGate").hidden = false;
+  location.reload();
+}
+function showSignIn() {
+  $("#sessionLoading").hidden = true;
+  $("#signIn").hidden = false;
+  $("#signInUsername").focus();
+}
+function openApp(state) {
+  controller.state = state;
+  controller.date = state.today;
+  const session = controller.session;
+  $("#topSession").hidden = !session?.required;
+  $("#sessionUsername").textContent = session?.username || "";
+  $("#sessionGate").hidden = true;
+  $("#shell").hidden = false;
+  syncExports(state.exports || []);
+  navigate();
+}
+async function loadSession() {
+  try {
+    const session = await api("/session");
+    controller.session = session;
+    if (session.required) {
+      if ("BroadcastChannel" in window) {
+        sessionChanges = new BroadcastChannel("skillpath-session");
+        sessionChanges.onmessage = () => restartSession();
+      }
+      if (!session.authenticated) {
+        showSignIn();
+        return;
+      }
+    }
+    openApp(await api("/state"));
+  } catch (error) {
+    if (error.code === "sign_in_required") {
+      showSignIn();
+      return;
+    }
+    $("#sessionLoading").textContent = "暂时无法连接 SkillPath。请检查服务后刷新页面。";
+  }
+}
 async function perform(trigger, operation) {
-  if (standalone || controller.pending) return;
+  if (standalone || controller.pending || reloadingSession) return;
   controller.pending = true;
   const focused = document.activeElement === trigger;
   trigger.disabled = true;
@@ -245,6 +307,9 @@ function main() {
     } else if (event.key === "Escape" && !$("#dialog").open) closeNode(true);
   });
   window.addEventListener("hashchange",navigate);
+  window.addEventListener("pageshow",event => {
+    if (event.persisted && controller.session?.required) restartSession();
+  });
   document.addEventListener("click",event => {
     const button = event.target.closest("[data-action]");
     if (!button || button.disabled) return;
@@ -259,22 +324,28 @@ function main() {
     perform(button, () => FORMS[form.dataset.form](new FormData(form),form));
   });
   if (standalone) {
-    controller.state = previewState;
-    controller.date = previewState.today;
-    navigate();
+    openApp(previewState);
     return;
   }
-  api("/state").then(state => {
-    controller.state = state;
-    controller.date = state.today;
-    syncExports(state.exports || []);
-    navigate();
-  }).catch(error => {
-    $("#view").innerHTML = panel("暂时无法连接",body(`<p>${h(error.message)}</p><p>请启动本地服务后刷新页面。</p>`));
-  });
+  void loadSession();
 }
-const ACTIONS = {node:(button,id) => openNode(id,button)};
-const FORMS = {};
+const ACTIONS = {
+  node:(button,id) => openNode(id,button),
+  "sign-out":button => perform(button,async () => {
+    await api("/session","DELETE");
+    restartSession(true);
+  })
+};
+const FORMS = {
+  "sign-in":async (data,form) => {
+    try {
+      await api("/session","POST",{username:data.get("username"),password:data.get("password")});
+    } finally {
+      form.elements.password.value = "";
+    }
+    restartSession(true);
+  }
+};
 window.addEventListener("DOMContentLoaded",main);
 function planView() {
   const {today,plan} = controller.state;

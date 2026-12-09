@@ -75,3 +75,56 @@ HTTP 验收使用全新临时 SQLite、真实本地 HTTP 服务和测试时钟�
 - 正式填空由网页原样发送文本。自动评分接受整数、用中英文逗号、顿号或空格分隔的有序整数序列，以及 `[]`、`空列表` 等明确的空序列写法。空白或漏填标 `no_response`；无法自动判读的原文保留待人工核对。确定性评分键冻结在快照，未交卷发题和账号导出均用题面字段白名单。
 - 首次跨日题要从最近站内同主题任务完成、发题或作答反馈起满 24 小时。提前打开时使用旧固定题做练习，保留唯一一份未见变式。变式一经发出即记已见。未交卷或到期后另开同一组，只能作为已见练习。在发题和交卷之间出现站内介入时，该批归练习。站外提示和接触时间继续在纸单核对。
 - 原方案的新版 HTTP 验收已进入本地单档案范围。每个试点知识点目前只有一套正式跨日变式，重复独立测量需要审定其他题组。保持预测暂缓，真人审题与预约待完成。
+
+
+## 第 3 期本地多账户技术候选
+
+多账户入口复用现有 Python HTTP 服务、SQLite 和第 2 期测验/报告规则。在仓库根目录向一份新数据库邀请两个合成账户。每次邀请通过本地终端输入并确认口令，然后用不带邀请参数的命令启动服务。
+
+```powershell
+$pilotDir = Join-Path $env:TEMP ("skillpath-pilot-" + [guid]::NewGuid())
+$pilotDb = Join-Path $pilotDir "pilot.sqlite3"
+$deletions = Join-Path $pilotDir "independent/deletions.jsonl"
+py -3 -B design/demo_server.py --multi-pilot --phase3-poc --db $pilotDb --deletion-log $deletions --invite pilot-a
+py -3 -B design/demo_server.py --multi-pilot --phase3-poc --db $pilotDb --deletion-log $deletions --invite pilot-b
+py -3 -B design/demo_server.py --multi-pilot --db $pilotDb --deletion-log $deletions
+```
+
+从[本地试点入口](http://127.0.0.1:8765/)登录。单档案入口仍按第 2 期命令运行，两种模式分别使用自己的数据库。浏览器同源会话绑定读写档案和导出，关闭登录会话后需重新验证口令。口令经带独立盐的 PBKDF2 存储，会话以短期随机 Cookie 识别，数据库保存会话令牌摘要。Cookie 在本机 HTTP 使用 HttpOnly 和 SameSite，外部 HTTPS 部署需单独验证。
+
+- 邀请账户、会话、每人档案与导出分表。测验快照、任务、计划、日志、报告均存入所属档案，既有稳定题号在不同账户下有独立发题历史。导出 ZIP 的键包含账户 ID。同一用户的计分、任务完成和证据由同一次 SQLite 写事务提交。
+- 多账户使用 WAL。业务 GET 以只读快照查询，写入以 `BEGIN IMMEDIATE` 取得写事务。同一请求提交后的报表根据该请求在内存里的档案快照计算，缩短持写锁时间。后台按 SQLite 中已索引的维护时点查找待处理账户，再逐账号导出、封账或注销。测试输出的读 `BEGIN` 耗时只表示延迟事务语句耗时；写 `BEGIN IMMEDIATE` 耗时含调用开销，可近似观察获取写锁的时间。进程内写队列的等待单列。
+- 日志删除与到期注销先将授权删除记录写入带数据集标识的独立账本并同步，再提交 SQLite。恢复会重放日志、相关导出与账户级删除。恢复库清空快照里的会话，并沿账本账户 ID 推进分配高水位；保留账户可用原凭证重新登录。独立账本应与所恢复的 SQLite 快照分开保存，并在恢复时使用最新副本。
+
+### 备份、恢复和复跑
+
+从活动源库建立一致的旧备份。恢复前停掉源实例并使用最新独立账本。恢复发布到另一个空路径，复核后以新路径启动服务。
+
+```powershell
+$backup = Join-Path $pilotDir "older.sqlite3"
+$restored = Join-Path $pilotDir "restored.sqlite3"
+py -3 -B design/pilot_recovery.py backup $pilotDb $backup
+py -3 -B design/pilot_recovery.py restore $backup $restored --deletion-log $deletions
+py -3 -B design/demo_server.py --multi-pilot --db $restored --deletion-log $deletions
+```
+
+```powershell
+py -3 -B validation/check_phase3_multi.py
+py -3 -B validation/check_pilot_recovery.py
+```
+
+隔离、恢复、五会话操作和独立 20 并发压测均使用本机合成账户和临时库。五会话覆盖同时交卷、查报告、预览并发布计划。压力档每个档案覆盖 24 个知识点、31 天的计划、500 条作答记录及快照，分别测 100 次非 AI 读、100 次非 AI 写。真实课堂试用、可访问的 HTTPS 部署及恢复 SLA 待验证。v1 每个知识点只有三道正式即时题和三道跨日变式，整组发出即计已见。组员审题通过后据可用未见库存安排真人回访。
+
+
+### 第 3 期实测结果
+
+本机为 Windows 11，Intel Core i7-14700HX（20 核、28 逻辑处理器），物理内存约 15.8 GiB。压测使用 CPython 3.14.3、SQLite 3.50.4，延迟从本机 HTTP 请求到响应解码结束，以最近秩法取 P95。每轮使用屏障同时发出 20 个同类请求。五会话混合路径共用服务但分别登录，完成五份正式作答、五份报告查询和五次计划发布，耗时 298.1 ms。
+
+| 20 并发 | 请求数及状态 | P95 | 业务冲突 | 错误 |
+| --- | --- | ---: | ---: | ---: |
+| 读取含月报的档案 | 100 × 200 | 924.34 ms | 0 | 0 |
+| 写入日志、发题、交卷、预览与发布计划 | 60 × 200，40 × 201 | 1490.18 ms | 0 | 0 |
+
+读 `BEGIN` P95 为 0.82 ms。写 `BEGIN IMMEDIATE` P95 为 15.59 ms，进程内写队列 P95 为 1357.24 ms。初跑写入 P95 为 2796.99 ms；只将响应计算移到事务外后的复跑仍超时，出现一条 `storage_busy`。随后提高连接排队深度，串行接纳业务写事务，通过索引调度到期维护，并减少计划和报告的重复投影。表中为最终实现以同一负载复跑的结果。另一次只跑压力档的读写 P95 分别为 837.66 ms 与 1621.95 ms，200 次请求全成功。两次实测的状态和分项数据已归档。[多账户性能记录](multi-performance.json)单独的归属验收包含计划过期和改答的预期 409。
+
+恢复验收复现并修正了两个边界。恢复旧备份曾使已退出的 Cookie 再次有效，也曾导致恢复后的新受邀账户重用旧 ID，随后被删除账本在重启时擦除。修复后旧 Cookie 返回 401，保留账户用原凭证重新登录；被删日志与导出仍不可读，已注销账户保持移除，新邀账户和新日志跨重启保留。一次 Python 3.10.11 本机复跑中，数据库恢复用时 18.22 ms，到 HTTP 核对完毕用时 704.60 ms。Python 3.10.11／SQLite 3.40.1 也实测同名邀请返回 409，原凭证继续可登录。

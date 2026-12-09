@@ -135,10 +135,10 @@ def difficulty_events(data, topic_id, now):
     return events
 
 
-def evidence_timeline(data, topic_id, scored_rows, now):
+def evidence_timeline(data, topic_id, rows, scored_rows, now):
     timeline = learning_events(data, topic_id, now) + difficulty_events(data, topic_id, now)
     projections = {row['id']: result for row, result in scored_rows}
-    topic_rows = valid_batches([row for row in data['evidence'] if row['topic_id'] == topic_id], now)
+    topic_rows = valid_batches(rows, now)
     pilot = topic_id in data.get('phase3_topics', ())
     for row in topic_rows:
         result = projections.get(row['id'])
@@ -326,7 +326,7 @@ def retention_estimate(rows, latest, now):
             'gap_days': round(gap_days, 2), 'anchor_id': latest['id'], 'anchor_at': latest['at'], 'anchor_kind': latest['kind']}
 
 
-def knowledge_report(data, now):
+def knowledge_report(data, now, *, shared_projections=None):
     month = now.date().isoformat()[:7]
     pilot_topics = data.get('phase3_topics', ())
     rows = observed_batches(data, now)
@@ -339,7 +339,10 @@ def knowledge_report(data, now):
     for topic_id in TOPICS:
         all_rows = all_by_topic[topic_id]
         observed = [row for row in all_rows if row['date'].startswith(month)]
-        projected, projections = knowledge_projection(all_rows, now, pilot_topics=pilot_topics)
+        projection = (shared_projections or {}).get(topic_id)
+        if projection is None:
+            projection = knowledge_projection(all_rows, now, pilot_topics=pilot_topics)
+        projected, projections = projection
         daily = {}
         for row, result in projections:
             if row['date'].startswith(month):

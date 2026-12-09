@@ -39,17 +39,36 @@ def public_export(job):
     return result
 
 
-def maintain_exports(exports, now, db):
+def maintain_exports(exports, now, db, *, account_id=1, read_only=False):
     for export_id, job in list(exports.items()):
         if export_deadline(job) <= now:
-            db.execute('DELETE FROM archives WHERE id = ?', (export_id,))
+            if not read_only:
+                db.execute('DELETE FROM archives WHERE account_id = ? AND id = ?', (account_id, export_id))
             del exports[export_id]
     ready = [key for key, job in exports.items() if job['status'] == 'ready']
     if ready:
-        stored = {row[0] for row in db.execute('SELECT id FROM archives')}
+        stored = {row[0] for row in db.execute('SELECT id FROM archives WHERE account_id = ?', (account_id,))}
         for key in ready:
             if key not in stored:
                 exports[key].update(status='failed', error=EXPORT_FAILURE)
+
+
+def next_month_start(month):
+    first = date.fromisoformat(month + '-01')
+    return (first + timedelta(days=32)).replace(day=1)
+
+
+def next_maintenance(data, now):
+    deadlines = [export_deadline(job) if job['status'] != 'pending' else now
+                 for job in data['exports'].values()]
+    if data['account']['deletion_due_at']:
+        deadlines.append(datetime.fromisoformat(data['account']['deletion_due_at']))
+    history = data.get('report_history', {})
+    first_open_month = min((row['date'][:7] for name in ('tasks', 'evidence', 'logs') for row in data[name]
+                            if row['date'][:7] not in history), default=None)
+    if first_open_month:
+        deadlines.append(datetime.combine(next_month_start(first_open_month), SEAL_TIME))
+    return min(deadlines).isoformat() if deadlines else None
 
 
 def report_history(data):
@@ -62,8 +81,7 @@ def seal_reports(data, now):
     pilot_topics = data.get('phase3_topics', ())
     months = {row['date'][:7] for name in ('tasks', 'evidence', 'logs') for row in data[name]}
     for month in sorted(months - history.keys()):
-        first = date.fromisoformat(month + '-01')
-        next_month = (first + timedelta(days=32)).replace(day=1)
+        next_month = next_month_start(month)
         seal_at = datetime.combine(next_month, SEAL_TIME)
         if now < seal_at:
             continue
@@ -95,13 +113,33 @@ def seal_reports(data, now):
         data['report_history'] = history
 
 
-def journal_delete_preview(data, rows, scope, now):
-    ids = {row['id'] for row in rows}
-    packages = [
+def affected_journal_exports(data, ids):
+    return [
         key for key, job in data['exports'].items()
         if ids and job['status'] == 'ready'
         and ('journal_ids' not in job or ids.intersection(job['journal_ids']))
     ]
+
+
+def remove_journal_records(data, journal_ids, export_ids):
+    """Apply the profile changes shared by live deletion and recovery."""
+    ids = set(journal_ids)
+    removed = [row for row in data['logs'] if row['id'] in ids]
+    data['logs'] = [row for row in data['logs'] if row['id'] not in ids]
+    history = data.get('report_history', {})
+    for row in removed:
+        month = row['date'][:7]
+        if month in history:
+            history[month]['journal_data_changed'] = True
+    removed_exports = [data['exports'].pop(key, None) for key in export_ids]
+    if removed or any(item is not None for item in removed_exports):
+        data['revision'] += 1
+    return len(removed)
+
+
+def journal_delete_preview(data, rows, scope, now):
+    ids = {row['id'] for row in rows}
+    packages = affected_journal_exports(data, ids)
     current_month = now.date().isoformat()[:7]
     sealed_months = sorted({row['date'][:7] for row in rows}.intersection(data.get('report_history', {})))
     impact = {

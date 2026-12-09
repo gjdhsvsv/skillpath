@@ -8,7 +8,8 @@ from uuid import uuid4
 from demo_data import QUESTION_BANK_VERSION, QUESTION_CONCEPTS, QUESTION_DISTRACTORS, QUESTIONS, RESOURCES, TOPICS
 from demo_lifecycle import account_view, public_export, report_history
 from knowledge_tracking import (
-    classify_quiz, evidence_timeline, knowledge_projection, knowledge_report, latest_exposure, reported_quiz_batches,
+    classify_quiz, evidence_timeline, in_projection, knowledge_projection, knowledge_report, latest_exposure,
+    reported_quiz_batches, sample_record,
 )
 from pilot_questions import PILOT_TOPICS, PRACTICE, VERSION, form, grade, practice_form, public_question, valid_response
 from reference_rules import minute, monthly_rate, plan_window, validate_candidate
@@ -88,14 +89,22 @@ def check_availability(body):
     }
 
 
-def topic_projection(data, now):
+def topic_projection(data, now, *, timeline=True, shared_projections=None):
     evidence = {topic_id: [] for topic_id in TOPICS}
     for row in data['evidence']:
         evidence[row['topic_id']].append(row)
+    pilot_topics = data.get('phase3_topics', ())
     views = []
     for topic_id, topic in TOPICS.items():
-        projected, scores = knowledge_projection(evidence[topic_id], now, pilot_topics=data.get('phase3_topics', ()))
-        views.append({**topic, **projected, 'evidence_timeline': evidence_timeline(data, topic_id, scores, now)})
+        rows = evidence[topic_id]
+        projected, scores = knowledge_projection(rows, now, pilot_topics=pilot_topics)
+        if shared_projections is not None and not any(sample_record(row) and in_projection(row, pilot_topics)
+                                                      for row in rows):
+            shared_projections[topic_id] = projected, scores
+        view = {**topic, **projected}
+        if timeline:
+            view['evidence_timeline'] = evidence_timeline(data, topic_id, rows, scores, now)
+        views.append(view)
     return views
 
 
@@ -113,10 +122,12 @@ def task_completed(task, now):
     task.update(status='completed', completed_at=now.isoformat(), completed_on_time=now <= task_clock(task, 'end', now))
 
 
-def current_report(data, now, topics=None):
+def current_report(data, now, topics=None, *, shared_projections=None):
     today = now.date().isoformat()
     month = today[:7]
-    topics = topic_projection(data, now) if topics is None else topics
+    if topics is None:
+        shared_projections = {}
+        topics = topic_projection(data, now, timeline=False, shared_projections=shared_projections)
     # History preserves tasks seen in plans, including completed/skipped work.
     # Future work replaced before its scheduled day does not count twice.
     committed = [task for task in data['tasks'] if task['date'].startswith(month) and task['date'] <= today]
@@ -128,18 +139,19 @@ def current_report(data, now, topics=None):
         'journal_count': sum(row['date'].startswith(month) for row in data['logs']),
         'strong_topics': [row['id'] for row in topics if row['core_state'] == 'mastered'],
         'weak_topics': [row['id'] for row in topics if row['core_state'] == 'weakened'],
-        'learning': knowledge_report(data, now),
+        'learning': knowledge_report(data, now, shared_projections=shared_projections),
     }
 
 
 def state_view(data, now):
-    topics = topic_projection(data, now)
+    shared_projections = {}
+    topics = topic_projection(data, now, shared_projections=shared_projections)
     active_plan = data['history'][-1] if data['history'] else {'version': 0, 'backlog': [], 'explanation': ''}
     return {
         'today': now.date().isoformat(), 'topics': topics,
         'tasks': [task_view(row, now) for row in data['tasks']],
         'logs': list(reversed(data['logs'])), 'account': account_view(data['account']), 'goal': data['goal'],
-        'availability': data['availability'], 'report': current_report(data, now, topics),
+        'availability': data['availability'], 'report': current_report(data, now, topics, shared_projections=shared_projections),
         'report_history': report_history(data),
         'plan': {
             **{key: active_plan[key] for key in ('version', 'explanation', 'backlog')},
@@ -409,7 +421,7 @@ def update_task(data, task, action, now):
         if status not in {'planned', 'in_progress'} or task['date'] > now.date().isoformat():
             raise conflict('该任务现在不可执行。')
         required = TOPICS[task['topic_id']]['prerequisites']
-        mastered = {row['id'] for row in topic_projection(data, now) if row['core_state'] == 'mastered'}
+        mastered = {row['id'] for row in topic_projection(data, now, timeline=False) if row['core_state'] == 'mastered'}
         if task['type'] == 'study' and set(required) - mastered:
             raise conflict('学习任务的前置知识点尚未满足掌握条件。')
         if action == 'complete':
@@ -449,7 +461,7 @@ def plan_context(data, start, end, now):
         if row['status'] != 'planned' or row['locked'] or now >= task_clock(row, 'start', now)
         or not start <= row['date'] <= end
     ]
-    projections = {row['id']: row for row in topic_projection(data, now)}
+    projections = {row['id']: row for row in topic_projection(data, now, timeline=False)}
     protected_intervals = [row for row in protected if now < task_clock(row, 'end', now)]
     context = {
         'start': start, 'end': end, 'availability': slots, 'knowledge': TOPICS, 'resources': RESOURCES,
@@ -542,13 +554,13 @@ def make_preview(data, body, now):
         'replaced_task_ids': replaceable_task_ids(data['tasks'], protected),
         'backlog': backlog, 'explanation': explanation,
     }
-    validate_preview(draft, data, now)
+    validate_preview(draft, data, now, (context, protected, projections))
     data['drafts'] = {draft['id']: draft}
     return draft
 
 
-def validate_preview(draft, data, now):
-    context, protected, _ = plan_context(data, draft['start'], draft['end'], now)
+def validate_preview(draft, data, now, prepared=None):
+    context, protected, _ = prepared or plan_context(data, draft['start'], draft['end'], now)
     if draft.get('base_plan_version') != context['base_plan_version']:
         raise conflict('已发布计划的版本已更新，请重新预览。')
     if draft.get('profile_version') != context['profile_version']:

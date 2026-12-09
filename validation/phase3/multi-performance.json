@@ -1,0 +1,296 @@
+{
+  "measured_on": "2026-12-09",
+  "implementation": "phase 3 final local writer gate, WAL and indexed maintenance",
+  "host": {
+    "os": "Windows 11 build 26300",
+    "cpu": "Intel Core i7-14700HX",
+    "cores": 20,
+    "logical_processors": 28,
+    "memory_gib": 15.8
+  },
+  "command": "py -3 -B validation/check_phase3_multi.py",
+  "full_suite": {
+    "source": "synthetic",
+    "transport": "local loopback HTTP",
+    "isolation": {
+      "passed": true,
+      "accounts": 2,
+      "formal_delayed_batches": {
+        "a": 0,
+        "b": 1
+      },
+      "checked": [
+        "session",
+        "quiz submission",
+        "seen history",
+        "same-account retry",
+        "journals",
+        "plan preview/publish",
+        "stale plan version conflict",
+        "live and sealed reports",
+        "export status/download"
+      ]
+    },
+    "mixed_five": {
+      "passed": true,
+      "sessions": 5,
+      "formal_submissions": 5,
+      "report_reads": 5,
+      "plan_versions": [
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "elapsed_ms": 298.1
+    },
+    "load_twenty": {
+      "passed": true,
+      "workload": {
+        "sessions": 20,
+        "topics_per_session": 24,
+        "plan_days_per_session": 31,
+        "quiz_history_per_session": 500
+      },
+      "p95_limit_ms": 2000,
+      "elapsed_ms": 11477.23,
+      "writes_per_client": [
+        "journal",
+        "quiz issue",
+        "quiz submit",
+        "plan preview",
+        "plan publish"
+      ],
+      "reads_per_client": "five GET /api/state requests including current learning report",
+      "client_latency": "HTTP request through full response decode on loopback",
+      "start_pattern": "barrier before every round; 20 concurrent clients submit the same operation",
+      "percentile": "nearest rank",
+      "sqlite_metrics": {
+        "read": "Elapsed for deferred BEGIN; does not measure read-lock wait",
+        "write": "Elapsed for BEGIN IMMEDIATE; approximates write-lock acquisition plus call overhead",
+        "write_queue": "Elapsed waiting for the local process writer gate before BEGIN IMMEDIATE"
+      },
+      "runtime": {
+        "os": "Windows",
+        "python": "3.14.3",
+        "sqlite": "3.50.4"
+      },
+      "metrics": {
+        "read": {
+          "count": 100,
+          "p50_ms": 763.64,
+          "p95_ms": 924.34,
+          "max_ms": 944.93,
+          "successes": 100,
+          "status": {
+            "200": 100
+          },
+          "errors_by_code": {},
+          "conflicts": 0,
+          "plan_publish_conflicts": 0,
+          "error_rate": 0.0,
+          "sqlite_transaction_entry": {
+            "statement": "BEGIN",
+            "count": 100,
+            "p50_ms": 0.0,
+            "p95_ms": 0.82,
+            "max_ms": 4.39
+          },
+          "by_operation": {
+            "state_report": {
+              "count": 100,
+              "p50_ms": 763.64,
+              "p95_ms": 924.34,
+              "max_ms": 944.93
+            }
+          }
+        },
+        "write": {
+          "count": 100,
+          "p50_ms": 768.67,
+          "p95_ms": 1490.18,
+          "max_ms": 1624.62,
+          "successes": 100,
+          "status": {
+            "200": 60,
+            "201": 40
+          },
+          "errors_by_code": {},
+          "conflicts": 0,
+          "plan_publish_conflicts": 0,
+          "error_rate": 0.0,
+          "sqlite_transaction_entry": {
+            "statement": "BEGIN IMMEDIATE",
+            "count": 100,
+            "p50_ms": 2.91,
+            "p95_ms": 15.59,
+            "max_ms": 47.37
+          },
+          "by_operation": {
+            "journal_post": {
+              "count": 20,
+              "p50_ms": 823.25,
+              "p95_ms": 1490.18,
+              "max_ms": 1558.45
+            },
+            "plan_preview": {
+              "count": 20,
+              "p50_ms": 646.61,
+              "p95_ms": 1249.84,
+              "max_ms": 1307.57
+            },
+            "plan_publish": {
+              "count": 20,
+              "p50_ms": 840.44,
+              "p95_ms": 1548.25,
+              "max_ms": 1624.62
+            },
+            "quiz_issue": {
+              "count": 20,
+              "p50_ms": 621.12,
+              "p95_ms": 1125.27,
+              "max_ms": 1177.37
+            },
+            "quiz_submit": {
+              "count": 20,
+              "p50_ms": 814.64,
+              "p95_ms": 1531.08,
+              "max_ms": 1603.48
+            }
+          },
+          "process_writer_queue": {
+            "count": 100,
+            "p50_ms": 669.11,
+            "p95_ms": 1357.24,
+            "max_ms": 1490.85
+          }
+        }
+      }
+    }
+  },
+  "load_only_command": "py -3 -B validation/check_phase3_multi.py --suite load",
+  "load_only_confirmation": {
+    "passed": true,
+    "workload": {
+      "sessions": 20,
+      "topics_per_session": 24,
+      "plan_days_per_session": 31,
+      "quiz_history_per_session": 500
+    },
+    "p95_limit_ms": 2000,
+    "elapsed_ms": 11931.0,
+    "writes_per_client": [
+      "journal",
+      "quiz issue",
+      "quiz submit",
+      "plan preview",
+      "plan publish"
+    ],
+    "reads_per_client": "five GET /api/state requests including current learning report",
+    "client_latency": "HTTP request through full response decode on loopback",
+    "start_pattern": "barrier before every round; 20 concurrent clients submit the same operation",
+    "percentile": "nearest rank",
+    "sqlite_metrics": {
+      "read": "Elapsed for deferred BEGIN; does not measure read-lock wait",
+      "write": "Elapsed for BEGIN IMMEDIATE; approximates write-lock acquisition plus call overhead",
+      "write_queue": "Elapsed waiting for the local process writer gate before BEGIN IMMEDIATE"
+    },
+    "runtime": {
+      "os": "Windows",
+      "python": "3.14.3",
+      "sqlite": "3.50.4"
+    },
+    "metrics": {
+      "read": {
+        "count": 100,
+        "p50_ms": 781.1,
+        "p95_ms": 837.66,
+        "max_ms": 846.95,
+        "successes": 100,
+        "status": {
+          "200": 100
+        },
+        "errors_by_code": {},
+        "conflicts": 0,
+        "plan_publish_conflicts": 0,
+        "error_rate": 0.0,
+        "sqlite_transaction_entry": {
+          "statement": "BEGIN",
+          "count": 100,
+          "p50_ms": 0.01,
+          "p95_ms": 17.56,
+          "max_ms": 204.44
+        },
+        "by_operation": {
+          "state_report": {
+            "count": 100,
+            "p50_ms": 781.1,
+            "p95_ms": 837.66,
+            "max_ms": 846.95
+          }
+        }
+      },
+      "write": {
+        "count": 100,
+        "p50_ms": 826.22,
+        "p95_ms": 1621.95,
+        "max_ms": 1938.99,
+        "successes": 100,
+        "status": {
+          "200": 60,
+          "201": 40
+        },
+        "errors_by_code": {},
+        "conflicts": 0,
+        "plan_publish_conflicts": 0,
+        "error_rate": 0.0,
+        "sqlite_transaction_entry": {
+          "statement": "BEGIN IMMEDIATE",
+          "count": 100,
+          "p50_ms": 2.98,
+          "p95_ms": 16.09,
+          "max_ms": 22.0
+        },
+        "by_operation": {
+          "journal_post": {
+            "count": 20,
+            "p50_ms": 854.27,
+            "p95_ms": 1542.64,
+            "max_ms": 1621.95
+          },
+          "plan_preview": {
+            "count": 20,
+            "p50_ms": 763.88,
+            "p95_ms": 1375.58,
+            "max_ms": 1431.98
+          },
+          "plan_publish": {
+            "count": 20,
+            "p50_ms": 1029.08,
+            "p95_ms": 1844.6,
+            "max_ms": 1938.99
+          },
+          "quiz_issue": {
+            "count": 20,
+            "p50_ms": 591.86,
+            "p95_ms": 1110.86,
+            "max_ms": 1165.2
+          },
+          "quiz_submit": {
+            "count": 20,
+            "p50_ms": 834.17,
+            "p95_ms": 1572.21,
+            "max_ms": 1677.01
+          }
+        },
+        "process_writer_queue": {
+          "count": 100,
+          "p50_ms": 731.26,
+          "p95_ms": 1483.04,
+          "max_ms": 1783.11
+        }
+      }
+    }
+  }
+}
