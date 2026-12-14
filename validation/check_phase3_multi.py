@@ -170,6 +170,9 @@ def isolation():
         require(i_a["form_id"] == i_b["form_id"] == "K10-I@v1" and i_a["id"] != i_b["id"],
                 "Two accounts did not receive independent immediate snapshots")
         b.expect("POST", answer_path(i_a), answer_body(i_a, K10_IMMEDIATE), 404)
+        b.expect("GET", f"/api/quizzes/{i_a['id']}", status=404)
+        require(a.expect("GET", f"/api/quizzes/{i_a['id']}") == i_a,
+                "Resume did not return the owner's public snapshot")
         for client, quiz in ((a, i_a), (b, i_b)):
             result = client.expect("POST", answer_path(quiz), answer_body(quiz, K10_IMMEDIATE))
             require(result["formal"] and result["correct"] == 3, "Immediate result was not formal 3/3")
@@ -180,10 +183,14 @@ def isolation():
         require(abandoned["formal"], "First delayed form should be reserved")
         clock[0] += timedelta(hours=24)
         a, b = [login(base, name) for name in names]
-        seen = quiz_request(a, review=True)
+        a.expect("GET", f"/api/quizzes/{abandoned['id']}", status=410)
+        seen = a.expect("POST", "/api/quizzes", {"topic_id": "K10", "mode": "daily", "formal": True,
+                                                "review": True}, 409)
         d_b = quiz_request(b, review=True)
-        require(seen["seen_before"] and not seen["formal"], "Abandoned issue did not become seen for account A")
-        require(d_b["form_id"] == seen["form_id"] == "K10-D@v1" and not d_b["seen_before"] and d_b["formal"],
+        require(seen["error"]["code"] == "formal_items_seen" and
+                a.expect("GET", "/api/state?view=home")["quiz_eligibility"]["K10"]["action"] == "exhausted",
+                "Abandoned issue did not become seen for account A")
+        require(d_b["form_id"] == abandoned["form_id"] == "K10-D@v1" and not d_b["seen_before"] and d_b["formal"],
                 "Account A's exposure affected account B's first delayed eligibility")
         a.expect("POST", answer_path(d_b), answer_body(d_b, K10_DELAYED), 404)
         body = answer_body(d_b, K10_DELAYED)
@@ -193,6 +200,14 @@ def isolation():
         b.expect("POST", answer_path(d_b), answer_body(d_b, [[], [9, 6, 3], []]), 409)
         require(formal_basis(a.expect("GET", "/api/state"), "delayed") == [], "Account B delayed evidence appeared for A")
         require(formal_basis(b.expect("GET", "/api/state"), "delayed") == [d_b["id"]], "Account B's report counted a retry")
+        history = "/api/topics/K10/history?limit=1"
+        page = b.expect("GET", history)
+        require(page["items"][0]["id"] == d_b["id"], "Latest delayed evidence missing in history")
+        next_page = history + "&offset=1&snapshot=" + page["snapshot"]
+        require(b.expect("GET", next_page)["items"][0]["id"] == i_b["id"], "History page repeated or skipped")
+        a.expect("GET", next_page, status=409)
+        unsigned.expect("GET", history, status=401)
+        b.expect("GET", "/api/topics/K10/history?limit=1000", status=400)
 
         j_a = own_journal(a, "isolation-A-journal")
         j_b = own_journal(b, "isolation-B-journal")
@@ -245,7 +260,7 @@ def isolation():
         b.expect("GET", "/api/state")
 
         return {"passed": True, "accounts": 2, "formal_delayed_batches": {"a": 0, "b": 1},
-                "checked": ["session", "quiz submission", "seen history", "same-account retry",
+                "checked": ["session", "resume", "quiz submission", "seen history", "same-account retry", "history snapshot",
                             "journals", "plan preview/publish", "stale plan version conflict", "live and sealed reports", "export status/download"]}
 
 
@@ -352,6 +367,7 @@ def summarize(samples, lock_times):
             "plan_publish_conflicts": sum(operation == "plan_publish" and reply.status == 409
                                           for operation, reply in selected),
             "error_rate": round(sum(errors.values()) / len(replies), 5) if replies else None,
+            "profile_admission_wait": duration_metrics(lock_times[metric + "_wait"]),
             "sqlite_transaction_entry": {
                 "statement": "BEGIN" if metric == "read" else "BEGIN IMMEDIATE",
                 **duration_metrics(lock_times[metric]),
@@ -373,7 +389,7 @@ def load_twenty():
             require(
                 len(state["topics"]) == WORKLOAD["topics_per_session"]
                 and len({task["date"] for task in state["tasks"]}) == WORKLOAD["plan_days_per_session"]
-                and state["report"]["learning"]["performance"]["practice"]["batches"] == WORKLOAD["quiz_history_per_session"],
+                and state["report"]["learning"]["practice_activity"]["batches"] == WORKLOAD["quiz_history_per_session"],
                 "Load fixture did not reach the required 24 skills, 31 plan days, and 500 history rows",
             )
         app.lock_metrics(reset=True)

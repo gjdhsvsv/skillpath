@@ -1,7 +1,8 @@
 """Curriculum and reproducible sample records for the local design demonstration."""
 
+import copy
 import json
-from datetime import timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -94,17 +95,57 @@ QUESTION_DISTRACTORS = {
 }
 
 
-def seed(now, *, phase3_poc=False):
-    today = now.date()
-    yesterday = (today - timedelta(days=1)).isoformat()
-    two_days_ago = (today - timedelta(days=2)).isoformat()
-    tomorrow = (today + timedelta(days=1)).isoformat()
-    goal = {
-        'stage': '掌握循环与边界条件',
-        'final': '用 Python 完成独立的小型数据处理任务',
-        'due': (today + timedelta(days=21)).isoformat(),
-        'scope': ['K09', 'K10'],
+def formal_profile(data):
+    """Old PoC plans share K10 IDs with the ordinary demo. Only the K09 marker distinguishes them."""
+    if 'formal_plan' in data:
+        return data['formal_plan']
+    initial = data.get('history') or [{}]
+    return any(task['id'] == 'poc-k09-quiz'
+               for tasks in (data.get('tasks', []), initial[0].get('tasks', [])) for task in tasks)
+
+
+def tracked_topics(data):
+    # The evidence policy starts at enrollment, not at the first passing attempt.
+    # Read legacy PoC markers in place without rewriting any previously sealed month.
+    return ('K09', 'K10') if formal_profile(data) else data.get('phase3_topics', ())
+
+
+def formal_task(data, task):
+    return bool(task and task['topic_id'] in {'K09', 'K10'} and (
+        task.get('formal_required') or
+        (task['type'] in {'study', 'quiz', 'stage'} and formal_profile(data))
+    ))
+
+
+def _admission(now, source):
+    return {
+        'source': source, 'topics': ['K09', 'K10'], 'prerequisites': ['K03', 'K06', 'K09'],
+        'confirmed_at': now.isoformat(), 'expires_at': (now + timedelta(days=21)).isoformat(),
     }
+
+
+def admission_view(data, now):
+    """A dated permission to study, never a grade. Legacy PoC clocks start on first publication."""
+    admission = data.get('admission')
+    learner = data.get('profile_mode') == 'learner'
+    if 'admission' not in data and not learner and formal_profile(data) and data.get('history'):
+        admission = _admission(datetime.fromisoformat(data['history'][0]['published_at']), 'demo')
+    if not admission:
+        return None
+    active = (admission['source'] == ('operator_confirmed' if learner else 'demo')
+              and datetime.fromisoformat(admission['confirmed_at']) <= now < datetime.fromisoformat(admission['expires_at']))
+    return {**admission, 'active': active}
+
+
+def pair_tasks(study, quiz, *, formal):
+    for task in (study, quiz):
+        task['pair_id'] = study['id']
+        if formal:
+            task['formal_required'] = True
+    quiz['depends_on_task_ids'] = [study['id']]
+
+
+def _sample_evidence(today, yesterday, two_days_ago):
     evidence = []
     for topic in ('K01', 'K02', 'K03', 'K05', 'K06', 'K07', 'K09'):
         for day in (two_days_ago, yesterday):
@@ -127,6 +168,23 @@ def seed(now, *, phase3_poc=False):
             'planned_review': False, 'mode': 'sample',
         })
 
+    return evidence
+
+
+def seed(now, phase3_poc=False, *, learner=False, admitted=False):
+    today = now.date()
+    yesterday = (today - timedelta(days=1)).isoformat()
+    two_days_ago = (today - timedelta(days=2)).isoformat()
+    tomorrow = (today + timedelta(days=1)).isoformat()
+    goal = {
+        'stage': '掌握循环与边界条件',
+        'final': '用 Python 完成独立的小型数据处理任务',
+        'due': (today + timedelta(days=21)).isoformat(),
+        'scope': ['K09', 'K10'],
+    }
+    admission = None
+    backlog = []
+
     def task(key, topic, day, start, end, kind, reason):
         return {
             'id': key, 'topic_id': topic, 'type': kind, 'date': day, 'start': start, 'end': end,
@@ -143,25 +201,43 @@ def seed(now, *, phase3_poc=False):
     ]
     end_time = '20:00'
     explanation = '按阶段目标排入 range 边界，并保留 for 循环与数值运算复习。'
-    if phase3_poc:
+    if learner and not admitted:
+        tasks = [
+            task('intro-study', 'K01', today.isoformat(), '19:00', '19:25', 'study', '从输入输出开始补学循环的先修知识。'),
+            task('intro-quiz', 'K01', today.isoformat(), '19:25', '19:35', 'quiz', '完成学习后检查输入输出。'),
+        ]
+        pair_tasks(*tasks, formal=False)
+        backlog = [{'knowledge_id': topic, 'reason': '请先补学 ' + '、'.join(TOPICS[topic]['prerequisites']) + '。'}
+                   for topic in goal['scope']]
+        explanation = '从 K01 开始，跨日复习后按掌握情况重新排程，依次补学 K02、K03 和 K06，再学习 K09、K10。'
+    elif phase3_poc or learner:
+        admission = _admission(now, 'operator_confirmed' if learner else 'demo')
         tasks.remove(tasks[1])
         tasks[1]['start'], tasks[1]['end'] = '19:25', '19:35'
         tasks[2:2] = [
             task('poc-k09-study', 'K09', today.isoformat(), '19:35', '20:00', 'study', '追踪 for 循环遍历给定序列。'),
             task('poc-k09-quiz', 'K09', today.isoformat(), '20:00', '20:10', 'quiz', '完成学习后核对循环变量取值。'),
         ]
-        end_time = '20:10'
-        explanation = '单人 PoC 先完成 K10 学习和测验，再练习 K09。'
+        if learner:
+            tasks.pop()  # A new learner has no prior K03 results to review.
+        pair_tasks(tasks[0], tasks[1], formal=True)
+        pair_tasks(tasks[2], tasks[3], formal=True)
+        end_time = '20:30'
+        explanation = 'K09 与 K10 顺序自选。每项学完后当天完成对应的正式即时测验。准入不计为掌握。'
     return {
+        'profile_mode': 'learner' if learner else 'demo', 'formal_plan': phase3_poc or learner,
+        'admission': admission,
+        **({'phase3_topics': ['K09', 'K10']} if learner or phase3_poc else {}),
         'account': {'name': 'SkillPath 学习者', 'ai_consent': False, 'status': 'active', 'deletion_due_at': None},
         'goal': goal, 'profile_version': 1, 'revision': 1,
         'availability': {'weekly': {str(n): [['19:00', end_time]] for n in range(1, 8)}, 'exceptions': {}},
-        'evidence': evidence, 'quizzes': {}, 'drafts': {}, 'exports': {},
+        'evidence': [] if learner else _sample_evidence(today, yesterday, two_days_ago),
+        'quizzes': {}, 'drafts': {}, 'exports': {},
         'tasks': tasks, 'history': [{
             'version': 1, 'base_version': 0, 'published_at': now.isoformat(),
-            'explanation': explanation, 'tasks': tasks, 'backlog': [],
+            'explanation': explanation, 'tasks': copy.deepcopy(tasks), 'backlog': backlog,
         }],
-        'logs': [
+        'logs': [] if learner else [
             {'id': 'sample-log-1', 'date': yesterday, 'text': '复习 for 循环时，经常写错 range 的结束值。',
              'minutes': 25, 'topic_ids': ['K10'], 'confirmed_topic_ids': ['K10']},
             {'id': 'sample-log-2', 'date': two_days_ago, 'text': '梳理了整除与取余，并手动验证了几个表达式。',

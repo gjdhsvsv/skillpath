@@ -88,9 +88,6 @@ PRACTICE = {
     },
 }
 PRACTICE['K09']['for_drops_repeated_value'] = PRACTICE['K09']['for_iterates_indices']
-for practices in PRACTICE.values():
-    first = next(iter(practices.values()))
-    practices.update(no_response=first, unclassified=first)
 
 INTEGER = r'[+-]?[0-9]{1,12}'
 LIST = re.compile(rf'{INTEGER}(?:(?:\s*[,，、]\s*|\s+){INTEGER})*')

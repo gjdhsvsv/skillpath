@@ -1,10 +1,12 @@
 """Derive knowledge views and report only traceable observations of learning."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
+from itertools import islice
 from math import log, log1p
 
-from demo_data import QUESTION_BANK_VERSION, QUESTIONS, SHANGHAI, TOPICS
+from demo_data import QUESTION_BANK_VERSION, QUESTIONS, SHANGHAI, TOPICS, tracked_topics
+from pilot_questions import PRACTICE, practice_form
 from reference_rules import MASTERY_WINDOW_DAYS, REVIEW_INTERVAL_DAYS, REVIEW_MIN_CORRECT, mastery, monthly_rate
 
 REPORT_VERSION = 'knowledge-tracking-1'
@@ -47,19 +49,24 @@ def in_projection(row, pilot_topics):
     return row.get('formal') is not False
 
 
+def observed_activity(data, now):
+    """Separate visible activity from evidence used for mastery and monthly closure."""
+    pilot_topics = tracked_topics(data)
+    activity = [row for row in valid_batches(data['evidence'], now) if not sample_record(row)]
+    return activity, [row for row in activity if in_projection(row, pilot_topics)]
+
+
 def observed_batches(data, now, *, month=None, before=None):
     """Use the same observed batches for the live and closed learning reports."""
-    pilot_topics = data.get('phase3_topics', ())
-    return [row for row in valid_batches(data['evidence'], now)
-            if in_projection(row, pilot_topics) and not sample_record(row)
-            and (month is None or row['date'].startswith(month))
+    _, rows = observed_activity(data, now)
+    return [row for row in rows if (month is None or row['date'].startswith(month))
             and (before is None or instant(row['submitted_at']) < before)]
 
 
 def reported_quiz_batches(data, now, *, month=None, before=None):
     """Keep the raw legacy count for other topics and the formal count for pilot topics."""
     month = month or now.strftime('%Y-%m')
-    pilot_topics = data.get('phase3_topics', ())
+    pilot_topics = tracked_topics(data)
     return sum(row['date'].startswith(month) and in_projection(row, pilot_topics)
                and (before is None or instant(row['submitted_at']) < before)
                and (row['topic_id'] not in pilot_topics
@@ -118,6 +125,12 @@ def learning_events(data, topic_id, now):
             source = 'sample' if task.get('source') == 'sample' else 'observed'
             events.append({'id': task['id'], 'kind': 'learning', 'activity': task['type'], 'source': source,
                            'date': performed.date().isoformat(), 'at': performed.isoformat(), 'task_id': task['id']})
+            for event in task.get('restudy_events', []):
+                at = instant(event['at'])
+                if performed <= at <= now:
+                    events.append({'id': event['id'], 'kind': 'learning', 'activity': 'study', 'source': source,
+                                   'date': at.date().isoformat(), 'at': at.isoformat(), 'task_id': task['id'],
+                                   'restudy': True})
     return events
 
 
@@ -139,7 +152,7 @@ def evidence_timeline(data, topic_id, rows, scored_rows, now):
     timeline = learning_events(data, topic_id, now) + difficulty_events(data, topic_id, now)
     projections = {row['id']: result for row, result in scored_rows}
     topic_rows = valid_batches(rows, now)
-    pilot = topic_id in data.get('phase3_topics', ())
+    pilot = topic_id in tracked_topics(data)
     for row in topic_rows:
         result = projections.get(row['id'])
         synthetic = sample_record(row)
@@ -160,12 +173,25 @@ def evidence_timeline(data, topic_id, rows, scored_rows, now):
 def latest_exposure(data, topic_id, now, *, exclude_id=None, include_issued=True):
     """Include observable quiz presentation, feedback and completed activity."""
     events = [row for row in learning_events(data, topic_id, now) if row['source'] == 'observed']
-    scored = [row for row in data['evidence'] if row['topic_id'] == topic_id and row['id'] != exclude_id
+    evidence, quizzes = data['evidence'], data.get('quizzes', {}).values()
+    study = max((row for row in reversed(events) if row['activity'] == 'study'),
+                key=lambda row: instant(row['at']), default=None)
+    if study:
+        # Issuance and submission are append-only and may share a timestamp.
+        # A paper issued before study can still deliver feedback afterwards.
+        # Older profiles without a position retain their timestamp-based ordering.
+        task = next(task for task in data['tasks'] if task['id'] == study['task_id'])
+        marker = task.get('study_position', {})
+        if study.get('restudy'):
+            marker = next(event for event in task['restudy_events'] if event['id'] == study['id'])
+        evidence = evidence[marker.get('evidence_count', 0):]
+        quizzes = islice(quizzes, marker.get('quiz_count', 0), None)
+    scored = [row for row in evidence if row['topic_id'] == topic_id and row['id'] != exclude_id
               and not sample_record(row) and row.get('valid', True) and instant(row['submitted_at']) <= now]
     events.extend({'id': row['id'], 'kind': 'quiz_feedback', 'at': row['submitted_at']} for row in scored)
     if include_issued:
         events.extend({'id': row['id'], 'kind': 'quiz_issued', 'at': row['created_at']}
-                      for row in data['quizzes'].values() if row['topic_id'] == topic_id and row['id'] != exclude_id
+                      for row in quizzes if row['topic_id'] == topic_id and row['id'] != exclude_id
                       and instant(row['created_at']) <= now)
     # A successful grade can coincide with issue time in fixtures. Prefer the
     # more informative observation without using a random ID as chronology.
@@ -194,8 +220,10 @@ def classify_quiz(data, quiz, link_type, now):
             return {**result, 'measurement': 'delayed', 'measurement_reason': 'review_after_minimum_delay',
                     'elapsed_hours': gap.total_seconds() / 3600}
         return {**result, 'measurement_reason': 'review_interval_too_short', 'elapsed_hours': gap.total_seconds() / 3600}
+    # Eligibility is anchored to issue, even if a still-valid attempt crosses
+    # midnight. Submission enforces expiry and assigns the reporting date.
     if (link_type in {'quiz', 'stage'} and previous.get('activity') == 'study'
-            and anchor.date() == issued.date() == now.date()):
+            and anchor.date() == issued.date()):
         return {**result, 'measurement': 'immediate', 'measurement_reason': 'linked_quiz_after_same_day_study'}
     return result
 
@@ -222,18 +250,48 @@ def batch_trace(row):
             **formal_trace(row)}
 
 
-def formal_recommendation(delayed, review):
+def formal_recommendation(delayed):
     if not delayed:
-        return {'kind': 'start_review' if review['state'] == 'due' else 'wait_for_review', 'basis': None}
+        # The live view supplies the same eligibility decision used for issuing a quiz.
+        return {'kind': 'wait_for_review', 'basis': None}
     latest = delayed[-1]
-    if latest['correct'] >= REVIEW_MIN_CORRECT:
-        return {'kind': 'follow_plan', 'basis': latest['id']}
     errors = [item for item in latest['items'] if not item['correct']]
-    tags = [item['error_tag'] for item in errors if item.get('error_tag')]
-    target = next((tag for tag in tags if tag not in {'unclassified', 'no_response'}),
-                  tags[0] if tags else 'unclassified')
-    return {'kind': 'practice_error', 'basis': latest['id'], 'form': latest['form_id'],
-            'errors': errors, 'practice_error': target}
+    if not errors:
+        return {'kind': 'follow_plan', 'basis': latest['id']}
+    practices = PRACTICE.get(latest['topic_id'], {})
+    counts = Counter(item['error_tag'] for item in errors if item.get('error_tag') in practices)
+    detail = {'basis': latest['id'], 'form': latest['form_id'], 'errors': errors, 'error_counts': dict(counts)}
+    if not counts:
+        return {'kind': 'review_answers', **detail}
+    # On a tie, use the first explicitly matched response in question order.
+    target, count = counts.most_common(1)[0]
+    return {'kind': 'practice_error', **detail, 'practice_error': target, 'error_count': count}
+
+
+def apply_quiz_eligibility(learning, eligibility):
+    """Resolve pending review actions only on the live view, never on stored evidence."""
+    actions = {'review': 'start_review', 'resume': 'resume', 'exhausted': 'exhausted',
+               'study': 'study', 'immediate': 'immediate', 'blocked': 'blocked'}
+    for topic in learning['topics']:
+        if topic.get('delayed_evidence') == 'missing':
+            action = eligibility.get(topic['topic_id'], {}).get('action')
+            topic['recommendation']['kind'] = actions.get(action, 'wait_for_review')
+
+
+def targeted_practice(activity, topic_id, recommendation):
+    """Show progress on the suggested exercise without rewriting its formal basis."""
+    if recommendation['kind'] != 'practice_error':
+        return performance([])
+    form_id, _ = practice_form(topic_id, recommendation['practice_error'])
+    matched = []
+    # Stable submission order distinguishes two events with the same timestamp.
+    for row in reversed(activity):
+        if row['id'] == recommendation['basis']:
+            break
+        if (row['topic_id'] == topic_id and row.get('measurement') == 'practice'
+                and row.get('measurement_reason') == 'targeted_practice' and row.get('form_id') == form_id):
+            matched.append(row)
+    return performance(matched[::-1])
 
 
 def concept_errors(data, rows):
@@ -328,9 +386,11 @@ def retention_estimate(rows, latest, now):
 
 def knowledge_report(data, now, *, shared_projections=None):
     month = now.date().isoformat()[:7]
-    pilot_topics = data.get('phase3_topics', ())
-    rows = observed_batches(data, now)
+    pilot_topics = tracked_topics(data)
+    activity, rows = observed_activity(data, now)
     month_rows = [row for row in rows if row['date'].startswith(month)]
+    practice = [row for row in activity if row['date'].startswith(month)
+                and row.get('measurement', 'practice') == 'practice' and row.get('formal') is not True]
     all_by_topic = defaultdict(list)
     for row in rows:
         all_by_topic[row['topic_id']].append(row)
@@ -367,12 +427,14 @@ def knowledge_report(data, now, *, shared_projections=None):
         }
         if pilot:
             delayed = [row for row in all_rows if row['measurement'] == 'delayed']
-            recommendation = formal_recommendation(delayed, projected['review'])
-            if recommendation['kind'] == 'practice_error' and not delayed[-1]['date'].startswith(month):
+            recommendation = formal_recommendation(delayed)
+            if delayed and not delayed[-1]['date'].startswith(month):
                 recommendation['batch'] = batch_trace(delayed[-1])
             topic.update(formal_performance=cohort_performance(observed, FORMAL_COHORTS),
                          formal_batches=[batch_trace(row) for row in observed],
+                         window_batches=projected['evidence'],
                          delayed_evidence='observed' if delayed else 'missing',
+                         targeted_practice=targeted_practice(activity, topic_id, recommendation),
                          recommendation=recommendation)
         topics.append(topic)
     report = {
@@ -381,6 +443,7 @@ def knowledge_report(data, now, *, shared_projections=None):
         'bank_version': QUESTION_BANK_VERSION, 'bank_coverage': len(QUESTIONS),
         'bank_note': '演示题库每个覆盖点只有一组固定题。熟悉题目可能影响表现，预测尚未经过独立题组校准。',
         'performance': cohort_performance(month_rows),
+        'practice_activity': performance(practice),
         'topics': topics, 'risk_ranking': sorted(risk, key=lambda row: (-row['risk'], row['topic_id'])),
     }
     if pilot_topics:

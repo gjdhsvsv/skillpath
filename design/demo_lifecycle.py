@@ -5,7 +5,7 @@ import json
 import secrets
 from datetime import date, datetime, time, timedelta
 
-from demo_data import SHANGHAI
+from demo_data import SHANGHAI, tracked_topics
 from knowledge_tracking import (
     FORMAL_COHORTS, cohort_performance, observed_batches, reported_quiz_batches, sample_record,
 )
@@ -78,7 +78,7 @@ def report_history(data):
 
 def seal_reports(data, now):
     history = data.get('report_history', {})
-    pilot_topics = data.get('phase3_topics', ())
+    pilot_topics = tracked_topics(data)
     months = {row['date'][:7] for name in ('tasks', 'evidence', 'logs') for row in data[name]}
     for month in sorted(months - history.keys()):
         next_month = next_month_start(month)

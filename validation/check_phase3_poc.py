@@ -12,8 +12,10 @@ from zipfile import ZipFile
 
 if __package__:
     from . import check_demo_api as demo_api
+    from . import check_phase3_multi as multi
 else:
     import check_demo_api as demo_api
+    import check_phase3_multi as multi
 
 from demo_data import SHANGHAI
 from demo_server import DemoApp, DemoServer
@@ -65,6 +67,18 @@ class PhaseThreePocTest(unittest.TestCase):
 
     def state(self):
         return self.request("GET", "/api/state")
+
+    def gate(self, topic="K10"):
+        return self.state()["quiz_eligibility"][topic]
+
+    def issued(self):
+        return self.server.app.run(lambda data, _now, _db: list(data["quizzes"]))
+
+    def denied(self, code, topic="K10", **entry):
+        error = self.request("POST", "/api/quizzes", {"topic_id": topic, **entry}, 409)
+        self.assertEqual(error["error"]["code"], code)
+        self.assertNotIn("questions", error)
+        return error["error"]["message"]
 
     def issue(self, topic="K10", **entry):
         return self.request("POST", "/api/quizzes", {"topic_id": topic, **entry}, 201)
@@ -214,31 +228,157 @@ class PhaseThreePocTest(unittest.TestCase):
         self.assertEqual((wrong["first_response"], wrong["expected"]), ([5, 5, 2], [5, 2, 5]))
         self.assertIs(wrong["correct"], False)
 
+    def test_fixed_papers_cannot_take_the_formal_task_and_restudy_recovers_it(self):
+        study, task = TASKS["K10"]
+        self.assertEqual((self.gate()["action"], self.gate()["task_id"]), ("study", study))
+        self.denied("formal_immediate_required", formal=True, review=True)
+        self.denied("formal_study_required", formal=True, task_id=task)
+        self.assertEqual(self.issued(), [])
+        self.request("PATCH", f"/api/tasks/{study}", {"action": "complete"})
+        self.assertEqual((self.gate()["action"], self.gate()["task_id"]), ("immediate", task))
+        for mode in ("daily", "stage", "self"):
+            self.denied("formal_task_required", task_id=task, mode=mode)
+        self.assertEqual(self.issued(), [])
+        for mode in ("daily", "stage", "self"):
+            self.now += timedelta(seconds=1)
+            fixed = self.issue(mode=mode)
+            result = self.answer(fixed, [1, 0, 2])
+            self.assertEqual((result["correct"], result["measurement"]), (3, "practice"))
+            scheduled = next(t for t in result["state"]["tasks"] if t["id"] == task)
+            self.assertEqual(scheduled["status"], "planned")
+            self.assertNotIn("completed_at", scheduled)
+        self.assertEqual((self.gate()["action"], self.gate()["task_id"]), ("study", study))
+        self.denied("formal_study_required", task_id=task, formal=True, restudy=True)
+        self.now += timedelta(minutes=2)
+        state = self.request("PATCH", f"/api/tasks/{study}", {"action": "restudy"})
+        new_event = next(t for t in state["tasks"] if t["id"] == study)["restudy_events"][-1]
+        self.assertEqual(state["quiz_eligibility"]["K10"]["action"], "immediate")
+        quiz = self.issue(mode="daily", formal=True, task_id=task)
+        result = self.answer(quiz, K10["immediate"])
+        self.assert_grade(result, "immediate", 3)
+        node = self.topic(result["state"], "K10")
+        self.assertEqual(node["formal_evidence"]["basis_ids"], [quiz["id"]])
+        event = next(e for e in node["evidence_timeline"] if e["id"] == quiz["id"])
+        self.assertEqual((event["anchor_id"], event["task_id"]), (new_event["id"], task))
+
+    def test_old_poc_marker_protects_existing_fixed_snapshot_when_submitted(self):
+        study, task = TASKS["K10"]
+        self.request("PATCH", f"/api/tasks/{study}", {"action": "complete"})
+        old = self.issue(mode="daily")
+
+        def old_profile(data, _now, _db):
+            data.pop("formal_plan", None)
+            for row in data["tasks"] + data["history"][0]["tasks"]:
+                row.pop("formal_required", None)
+                row.pop("pair_id", None)
+            data["quizzes"][old["id"]]["task_id"] = task
+
+        self.server.app.run(old_profile)
+        self.server.app = self.app(self.db)
+        result = self.answer(old, [1, 0, 2])
+        self.assertEqual(result["measurement"], "practice")
+        self.assertEqual(next(t for t in result["state"]["tasks"] if t["id"] == task)["status"], "planned")
+        self.assertEqual(self.gate()["action"], "study")
+
+    def test_intro_quiz_needs_its_own_study_for_explicit_and_automatic_links(self):
+        for entry in ({"task_id": "intro-quiz"}, {}):
+            with self.subTest(entry=entry):
+                db = self.directory / ("explicit.db" if entry else "automatic.db")
+                self.server.app = DemoApp(db, lambda: self.now, learner=True)
+                self.denied("study_required", topic="K01", mode="daily", **entry)
+                self.assertEqual(self.issued(), [])
+                practice = self.issue("K01", mode="self")
+                result = self.answer(practice, [1, 0, 2])
+                self.assertEqual(result["measurement"], "practice")
+                task = next(t for t in result["state"]["tasks"] if t["id"] == "intro-quiz")
+                self.assertEqual((task["depends_on_task_ids"], task["status"]), (["intro-study"], "planned"))
+                self.now += timedelta(minutes=1)
+                self.request("PATCH", "/api/tasks/intro-study", {"action": "complete"})
+                quiz = self.issue("K01", mode="daily", **entry)
+                result = self.answer(quiz, [1, 0, 2])
+                self.assertEqual((result["measurement"], result["correct"]), ("immediate", 3))
+                task = next(t for t in result["state"]["tasks"] if t["id"] == "intro-quiz")
+                self.assertEqual(task["status"], "completed")
+
+    def test_intro_legacy_papers_issued_before_study_cannot_complete_it_retroactively(self):
+        self.server.app = DemoApp(self.directory / "early.db", lambda: self.now, learner=True)
+        explicit, automatic = self.issue("K01"), self.issue("K01")
+
+        def old_issue(data, _now, _db):
+            # Recreate the old, unguarded issue shape. Only submit via HTTP.
+            data["quizzes"][explicit["id"]].update(mode="daily", task_id="intro-quiz")
+            data["quizzes"][automatic["id"]].update(mode="daily")
+
+        self.server.app.run(old_issue)
+        self.now += timedelta(minutes=1)
+        self.request("PATCH", "/api/tasks/intro-study", {"action": "complete"})
+        denied = self.answer(explicit, [1, 0, 2], 409)
+        self.assertEqual(denied["error"]["code"], "study_required")
+        result = self.answer(automatic, [1, 0, 2])
+        self.assertEqual(result["measurement"], "practice")
+        task = next(t for t in result["state"]["tasks"] if t["id"] == "intro-quiz")
+        self.assertEqual(task["status"], "planned")
+
+    def test_intervention_while_immediate_is_open_does_not_complete_task(self):
+        quiz = self.start_immediate("K10")
+        self.issue(mode="self")
+        self.assertIn("练习", self.gate()["reason"])
+        result = self.answer(quiz, K10["immediate"])
+        self.assert_grade(result, "practice", 3, formal=False)
+        self.assertEqual(result["measurement_reason"], "intervening_exposure")
+        task = next(t for t in result["state"]["tasks"] if t["id"] == quiz["task_id"])
+        self.assertEqual(task["status"], "planned")
+        self.assertEqual(self.gate()["action"], "exhausted")
+        self.denied("formal_items_seen", task_id=task["id"], formal=True)
+
+    def test_intervening_self_practice_moves_review_to_24h_after_feedback(self):
+        self.answer(self.start_immediate("K10"), K10["immediate"])
+        self.now += timedelta(hours=23, minutes=59)
+        practice = self.issue(mode="self")
+        self.assertEqual(self.gate()["earliest_at"], (self.now + timedelta(hours=24)).isoformat())
+        self.now += timedelta(minutes=2)
+        self.answer(practice, [1, 0, 2])
+        earliest = self.now + timedelta(hours=24)
+        self.assertEqual(self.gate()["earliest_at"], earliest.isoformat())
+        self.now = earliest - timedelta(seconds=1)
+        self.denied("review_interval_too_short", formal=True, review=True)
+        self.now = earliest
+        self.assertEqual(self.gate()["action"], "review")
+        self.assert_grade(self.answer(self.start_review(), K10["delayed"]), "delayed", 3)
+
     def test_boundary_uses_same_stored_history_at_23h59_and_24h(self):
         immediate = self.start_immediate("K10")
         self.assert_grade(self.answer(immediate, K10["immediate"]), "immediate", 3)
         exact = self.fork_profile("boundary-exact")
 
         self.now += timedelta(hours=23, minutes=59)
-        early = self.start_review()
-        self.assertIs(early["formal"], False)
-        self.assertEqual(early["eligibility_reason"], "review_interval_too_short")
-        result = self.answer(early, [1, 0, 2])
-        self.assert_grade(result, "practice", 3, formal=False)
-        early_report = self.topic_report(result["state"], "K10")
+        early = self.state()
+        gate = early["quiz_eligibility"]["K10"]
+        earliest = (self.now + timedelta(minutes=1)).isoformat()
+        self.assertEqual((gate["action"], gate["remaining"], gate["earliest_at"]), ("wait", 1, earliest))
+        self.assertNotIn("K10-D01", json.dumps(early))
+        self.assertIn(earliest, self.denied("review_interval_too_short", review=True, formal=True))
+        self.assertEqual(self.state(), early)
+        self.assertEqual(self.issued(), [immediate["id"]])
+        early_report = self.topic_report(early, "K10")
         self.assertEqual(early_report["formal_performance"]["delayed"]["questions"], 0)
         self.assertEqual(early_report["delayed_evidence"], "missing")
+        self.assertEqual(early_report["recommendation"]["kind"], "wait_for_review")
 
-        self.server.app = exact
         self.now += timedelta(minutes=1)
+        ready = self.state()
+        self.assertEqual(ready["quiz_eligibility"]["K10"]["action"], "review")
+        self.assertEqual(self.topic_report(ready, "K10")["recommendation"]["kind"], "start_review")
+        self.server.app = exact
+        self.assertEqual(self.state(), ready)  # The rejected branch caused no exposure.
         eligible = self.start_review()
         self.assert_form(eligible, "K10-D@v1", ["K10-D01", "K10-D02", "K10-D03"], ["integer_list"] * 3)
         result = self.answer(eligible, K10["delayed"])
         self.assert_grade(result, "delayed", 3)
         self.assert_formal_counts(self.topic_report(result["state"], "K10")["formal_performance"], 3, 3)
         print(
-            f"Delay boundary from {immediate['id']}: 23h59 {early['id']} practice "
-            f"({early['eligibility_reason']}), 24h {eligible['id']} {eligible['form_id']} delayed 3/3 "
+            f"Delay boundary from {immediate['id']}: 23h59 wait, 409 without issue, "
+            f"24h {eligible['id']} {eligible['form_id']} delayed 3/3 "
             f"({result['measurement_reason']})",
             flush=True,
         )
@@ -262,14 +402,15 @@ class PhaseThreePocTest(unittest.TestCase):
         self.now += timedelta(hours=24)
         expired = self.answer(abandoned, K10["delayed"], 409)
         self.assertEqual(expired["error"]["code"], "quiz_expired")
-        repeat = self.start_review()
-        self.assertNotEqual(repeat["id"], abandoned["id"])
-        self.assertEqual(repeat["form_id"], abandoned["form_id"])
-        self.assertIs(repeat["seen_before"], True)
-        self.assertIs(repeat["formal"], False)
-        self.assertEqual(repeat["eligibility_reason"], "formal_items_seen")
-        result = self.answer(repeat, K10["delayed"])
-        self.assert_grade(result, "practice", 3, formal=False)
+        gone = self.request("GET", f"/api/quizzes/{abandoned['id']}", expected=410)
+        self.assertEqual(gone["error"]["code"], "quiz_expired")
+        self.assertNotIn("questions", gone)
+        self.denied("formal_items_seen", review=True, formal=True)
+        self.assertEqual(self.issued(), [immediate["id"], abandoned["id"]])
+        gate = self.gate()
+        self.assertEqual((gate["action"], gate["remaining"], gate["quiz_id"]), ("exhausted", 0, None))
+        result = self.answer(self.issue(mode="self"), [1, 0, 2])
+        self.assertEqual((result["measurement"], result["correct"]), ("practice", 3))
         self.assertEqual(self.topic_report(result["state"], "K10")["formal_performance"]["delayed"]["questions"], 0)
 
     def test_second_same_topic_issue_disqualifies_pending_delayed_batch(self):
@@ -286,7 +427,8 @@ class PhaseThreePocTest(unittest.TestCase):
         self.assertEqual(result["measurement_reason"], "intervening_exposure")
         report = self.topic_report(result["state"], "K10")
         self.assertEqual(report["formal_performance"]["delayed"]["questions"], 0)
-        self.assertEqual(report["recommendation"]["kind"], "start_review")
+        self.assertEqual(report["recommendation"]["kind"], "exhausted")
+        self.assertEqual(self.gate()["action"], "exhausted")
 
     def test_five_parallel_same_snapshot_submissions_store_one_grade_and_conflict_on_change(self):
         quiz = self.start_immediate("K10")
@@ -311,6 +453,106 @@ class PhaseThreePocTest(unittest.TestCase):
         self.assertEqual(task["status"], "completed")
         self.assertIsNotNone(task.get("completed_at"))
 
+    def test_formal_issue_invalidates_preview_and_retry_retains_original_expiry(self):
+        study, task = TASKS["K10"]
+        self.request("PATCH", f"/api/tasks/{study}", {"action": "complete"})
+        preview = self.request("POST", "/api/plans/preview", {"horizon": "week"}, 201)
+        before = self.state()["revision"]
+        entry = {"formal": True, "mode": "daily", "task_id": task, "request_id": "immediate-a"}
+        quiz = self.issue(**entry)
+        self.assertEqual((quiz["task_id"], quiz["mode"]), (task, "daily"))
+        self.assertEqual(quiz["expires_at"], (self.now + timedelta(minutes=30)).isoformat())
+        self.request("POST", f"/api/plans/{preview['id']}/publish", {}, 409)
+        self.now += timedelta(minutes=29)
+        self.server.app = self.app(self.db)
+        self.assertEqual(self.issue(**entry), quiz)
+        self.assertEqual(self.issue(**{**entry, "request_id": "immediate-b"}), quiz)
+        self.assertEqual(self.request("GET", f"/api/quizzes/{quiz['id']}"), quiz)
+        self.assertEqual(self.state()["revision"], before + 1)
+        self.assertEqual(self.issued(), [quiz["id"]])
+        self.now += timedelta(minutes=1)
+        self.assertEqual(self.gate()["action"], "resume")
+        self.assert_grade(self.answer(quiz, K10["immediate"]), "immediate", 3)
+
+    def test_scheduled_review_and_report_share_one_protected_paper(self):
+        self.answer(self.start_immediate("K10"), K10["immediate"])
+        self.now += timedelta(hours=24)
+        draft = self.request("POST", "/api/plans/preview", {"horizon": "day", "topic_ids": ["K10"]}, 201)
+        state = self.request("POST", f"/api/plans/{draft['id']}/publish", {})
+        task = next(t for t in state["tasks"] if t["topic_id"] == "K10" and t["date"] == state["today"]
+                    and t["type"] == "review")
+        self.assertEqual(self.gate()["task_id"], task["id"])
+        self.denied("formal_task_required", task_id=task["id"])
+        self.request("PATCH", f"/api/tasks/{task['id']}", {"action": "complete"}, 409)
+        paper = self.start_review()
+        self.assertEqual(paper["task_id"], task["id"])
+        self.assertEqual(self.issue(mode="daily", formal=True, task_id=task["id"]), paper)
+        self.request("PATCH", f"/api/tasks/{task['id']}", {"action": "complete"}, 409)
+        self.assertEqual(self.gate()["quiz_id"], paper["id"])
+        result = self.answer(paper, K10["delayed"])
+        self.assert_grade(result, "delayed", 3)
+        completed = next(t for t in result["state"]["tasks"] if t["id"] == task["id"])
+        self.assertEqual(completed["status"], "completed")
+
+    def test_five_parallel_issues_resume_one_paper_and_lookup_committed_grade(self):
+        immediate = self.start_immediate("K10")
+        self.answer(immediate, K10["immediate"])
+        self.now += timedelta(hours=24)
+        before = self.state()["revision"]
+        body = {"topic_id": "K10", "formal": True, "review": True, "mode": "daily"}
+        requests = [{**body, "request_id": key} for key in ("same", "same", "other", "third")] + [body]
+        responses = self.concurrent_posts("/api/quizzes", requests)
+        self.assertEqual([status for status, _ in responses], [201] * 5)
+        quiz = responses[0][1]
+        self.assert_form(quiz, "K10-D@v1", ["K10-D01", "K10-D02", "K10-D03"], ["integer_list"] * 3)
+        self.assertTrue(all(q == quiz for _, q in responses))
+        self.now += timedelta(seconds=1)
+        self.assertEqual(self.start_review(), quiz)
+        self.denied("request_id_conflict", request_id="other", mode="self")
+        self.assertEqual(self.state()["revision"], before + 1)
+        self.assertEqual(self.issued(), [immediate["id"], quiz["id"]])
+        gate = self.gate()
+        self.assertEqual((gate["action"], gate["quiz_id"], gate["expires_at"], gate["remaining"]),
+                         ("resume", quiz["id"], quiz["expires_at"], 0))
+        path = f"/api/quizzes/{quiz['id']}"
+        self.assertEqual(self.request("GET", path), quiz)
+        results = self.concurrent_posts(self.submit_path(quiz), [self.answer_body(quiz, K10["stop_errors"])] * 5)
+        self.assertEqual([code for code, _ in results], [200] * 5)
+        result = results[0][1]
+        self.assertTrue(all(r == result for _, r in results))
+        self.assert_grade(result, "delayed", 1)
+        self.assertEqual(self.topic(result["state"], "K10")["formal_evidence"]["basis_ids"],
+                         [immediate["id"], quiz["id"]])
+        self.now += timedelta(hours=1)
+        recovered = self.request("GET", path)
+        self.assertEqual(recovered, {**quiz, "result": {k: v for k, v in result.items() if k != "state"}})
+        for entry in requests[:-1]:
+            self.assertEqual(self.request("POST", "/api/quizzes", entry, 201), recovered)
+        self.assert_grade(self.answer(quiz, K10["stop_errors"]), "delayed", 1)
+        self.answer(quiz, K10["delayed"], 409)
+        self.assertEqual(self.state()["revision"], before + 2)
+        self.assertEqual(self.issued(), [immediate["id"], quiz["id"]])
+        print(f"A3: 5 requests -> {quiz['id']} expires {quiz['expires_at']}, 5 submits -> 1 grade, 4/6",
+              flush=True)
+
+    def test_same_request_key_and_quiz_lookup_are_scoped_to_signed_in_owner(self):
+        with multi.local_pilot(2, "quiz-key") as (_, clock, base, names):
+            a, b = [multi.login(base, name) for name in names]
+            for client in (a, b):
+                client.expect("PATCH", "/api/tasks/sample-task-1", {"action": "complete"})
+            clock[0] += timedelta(minutes=1)
+            body = {"topic_id": "K10", "mode": "daily", "formal": True,
+                    "task_id": "sample-task-3", "request_id": "same-key-two-owners"}
+            qa, qb = [client.expect("POST", "/api/quizzes", body, 201) for client in (a, b)]
+            self.assertNotEqual(qa["id"], qb["id"])
+            path = f"/api/quizzes/{qa['id']}"
+            multi.Client(base).expect("GET", path, status=401)
+            b.expect("GET", path, status=404)
+            a.expect("POST", path + "/submit", self.answer_body(qa, K10["immediate"]))
+            self.assert_grade(a.expect("GET", path)["result"], "immediate", 3)
+            b.expect("GET", path, status=404)
+            self.assertEqual(b.expect("POST", "/api/quizzes", body, 201), qb)
+
     def test_legacy_quiz_keeps_multiple_choice_payload_and_old_grading(self):
         quiz = self.issue()
         self.assertEqual([row["id"] for row in quiz["questions"]], ["K10-1", "K10-2", "K10-3"])
@@ -320,11 +562,13 @@ class PhaseThreePocTest(unittest.TestCase):
         self.assertEqual((result["correct"], result["total"], result["measurement"]), (3, 3, "practice"))
         self.assertEqual([row["correct_option"] for row in result["results"]], [1, 0, 2])
         self.assertEqual(self.answer(quiz, [1, 0, 2]), result)
-        self.assertEqual(result["state"]["report"]["learning"]["performance"]["practice"]["questions"], 3)
+        learning = result["state"]["report"]["learning"]
+        self.assertEqual(learning["practice_activity"]["questions"], 3)
+        self.assertEqual(learning["performance"]["practice"]["questions"], 0)
+        self.assertEqual(self.topic(result["state"], "K10")["core_state"], "unassessed")
         self.assertNotIn("formal_evidence", self.topic(result["state"], "K10"))
 
-        # Reopen the same SQLite profile and activate the formal projection using
-        # the ordinary study and quiz endpoints. The old stored row lacks phase-3 fields.
+        # Reopen the same SQLite profile. The earlier fixed batch remains practice.
         self.server.app = self.app(self.db)
         self.now += timedelta(minutes=1)
         immediate = self.start_immediate("K10")

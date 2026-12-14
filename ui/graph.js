@@ -15,6 +15,9 @@ function pathView() {
 function openNode(id, trigger) {
   const node = topic(id);
   if (!node) return;
+  const paged = !standalone && (controller.state.view === "home" || node.evidence_timeline?.length > 20);
+  const history = {id,events:[],offset:0,snapshot:null};
+  controller.nodeHistory = history;
   controller.selectedNode = id;
   controller.nodeTrigger = trigger;
   $$(".node").forEach(button => button.classList.toggle("selected",button.dataset.value===id));
@@ -25,22 +28,62 @@ function openNode(id, trigger) {
   const next = review.next_review_at ? formatDate(review.next_review_at,{year:"numeric",month:"long",day:"numeric"}) : null;
   const evidence = node.formal_evidence;
   const summary = node.score == null ? "暂无有效测验证据" : `窗口分数 ${node.score}% · ${node.days} 个证据日 · ${evidence ? `${evidence.correct} / ${evidence.questions} 题` : `${node.questions} 题`}`;
-  const sampleNote = node.evidence_timeline?.some(event => event.source === "sample") || standalone && node.evidence?.length ?
-    '<p class="quiet">图谱初始投影含演示记录，月报使用实际作答单独计算。</p>' : "";
   const canQuiz = controller.state.quiz_topics.includes(id);
-  const quizAction = review.state === "due" ?
-    action("due-quiz","进行到期复习测验",{value:id,css:"primary",write:true}) :
-    action("topic-quiz","自测本知识点",{value:id,css:"primary",write:true});
+  const gate = eligibilityFor(id);
+  const selfQuiz = action("topic-quiz","自测本知识点",{value:id,css:gate ? "sm" : "primary",write:true});
+  const quizAction = gate ? `<p class="quiet">${h(quizGateNote(gate))}</p><div class="form-actions">
+    ${nextQuizAction(id,"primary") || (gate.action === "study" ? link("home","查看今日学习") : link("plan","查看计划"))}
+    ${selfQuiz}</div>` : review.state === "due" ?
+    action("due-quiz","进行到期复习测验",{value:id,css:"primary",write:true}) : selfQuiz;
   $("#drawerBody").innerHTML = `<div class="d-sec"><p class="d-label">${h(node.group)}</p><p class="d-text">${h(node.description)}</p></div>
     <dl class="node-status-pair"><div><dt>掌握度</dt><dd>${badge(masteryState(node))}</dd></div><div><dt>复习安排</dt><dd>${reviewBadge(review.state)}${next ? `<small>${h(next)}</small>` : ""}</dd></div></dl>
     <div class="d-sec"><h2 class="d-label">前置知识</h2>${prereqs || "无"}</div>
-    <div class="d-sec"><h2 class="d-label">证据轨迹</h2><p class="d-text">${h(summary)}</p>${sampleNote}${nodeTimeline(node)}</div>
+    <div class="d-sec"><h2 class="d-label">证据轨迹</h2><p class="d-text">${h(summary)}</p>
+      <div id="nodeHistory" aria-live="polite">${paged ? '<p class="quiet">正在读取证据…</p>' : nodeTimeline(node)}</div></div>
     <div class="d-sec"><h2 class="d-label">预审资源</h2>${resourceLinks([id])}</div>
     ${canQuiz ? quizAction : ""}`;
   const drawer = $("#drawer");
   drawer.hidden = false;
   drawer.classList.add("open");
   $("#drawerClose").focus();
+  if (paged) void loadNodeHistory(history);
+}
+async function loadNodeHistory(history) {
+  const surface = $("#nodeHistory");
+  const current = () => controller.nodeHistory === history && surface?.isConnected && !$("#drawer").hidden && !reloadingSession;
+  if (!current() || history.loading || history.offset == null) return;
+  history.loading = true;
+  const previous = $("button",surface);
+  if (previous) previous.disabled = true;
+  const path = `/topics/${encodeURIComponent(history.id)}/history?limit=20`;
+  let refreshed = false;
+  try {
+    let page;
+    try {
+      const token = history.snapshot ? `&offset=${history.offset}&snapshot=${encodeURIComponent(history.snapshot)}` : "";
+      page = await api(path + token);
+    } catch (error) {
+      if (!current() || error.status !== 409 || !history.snapshot) throw error;
+      history.events = [];
+      history.offset = 0;
+      history.snapshot = null;
+      refreshed = true;
+      page = await api(path);
+    }
+    if (!current() || page.topic_id !== history.id) return;
+    history.events.push(...page.items);
+    history.snapshot = page.snapshot;
+    history.offset = page.next_offset;
+    const notice = refreshed ? '<p class="quiet">记录已更新，已重新读取第一页。</p>' : "";
+    const pageButton = history.offset == null ? "" : action("history-more",`查看更多（${history.events.length} / ${page.total}）`,{css:"sm"});
+    const expanded = $(".sample-evidence",surface)?.open;
+    surface.innerHTML = notice + nodeTimeline({evidence_timeline:[...history.events].reverse()}) + pageButton;
+    if (expanded && $(".sample-evidence",surface)) $(".sample-evidence",surface).open = true;
+  } catch {
+    if (!current()) return;
+    surface.innerHTML = (history.events.length ? nodeTimeline({evidence_timeline:[...history.events].reverse()}) : "") +
+      '<p class="quiet">读取证据失败。</p>' + action("history-more","重试",{css:"sm"});
+  } finally { history.loading = false; }
 }
 function nodeTimeline(node) {
   const timeline = node.evidence_timeline || (node.evidence || []).map(item => ({...item,kind:"quiz",source:"sample"}));
@@ -48,14 +91,16 @@ function nodeTimeline(node) {
   const examples = timeline.filter(event => event.source === "sample");
   const list = events => `<ol class="node-timeline">${[...events].reverse().map(event => {
     const type = event.kind === "quiz" ? (MEASUREMENT_LABELS[event.measurement] || "测验") :
-      event.kind === "learning" ? (event.activity === "review" ? "完成复习任务" : "完成学习任务") : event.status === "revoked" ? "撤销困难标签" : "确认困难";
+      event.kind === "learning" ? (event.restudy ? "重新学习并确认" : event.activity === "review" ? "完成复习任务" : "完成学习任务") :
+        event.status === "revoked" ? "撤销困难标签" : "确认困难";
     const result = Number.isFinite(event.correct) ? ` · ${event.correct} / ${event.total} 题` : "";
     const score = Number.isFinite(event.score) ? `窗口分数 ${event.score}%` : "";
     const state = event.mastery_state && LABELS[event.mastery_state] ? LABELS[event.mastery_state] : "";
     const form = event.form_id ? [event.form_id,event.formal ? "正式证据" : "练习记录"].join(" · ") : "";
     return `<li><time datetime="${h(event.at || event.date)}">${h(formatDate(event.date))}</time><div><strong>${h(type + result)}</strong><small>${h([form,score,state].filter(Boolean).join(" · "))}</small></div></li>`;
   }).join("")}</ol>`;
-  return (live.length ? list(live) : '<p class="quiet empty-evidence">暂无本人的观察记录。</p>') +
+  const sampleNote = examples.length ? '<p class="quiet">演示记录只供参考，月度学习表现按实际作答计算。</p>' : "";
+  return sampleNote + (live.length ? list(live) : '<p class="quiet empty-evidence">暂无本人的观察记录。</p>') +
     (examples.length ? `<details class="sample-evidence"><summary>查看演示记录（${examples.length} 条）</summary><p class="quiet">这些记录用于展示初始界面。</p>${list(examples)}</details>` : "");
 }
 function mountGraph() {
@@ -145,12 +190,21 @@ function mountGraph() {
   };
   $("#graphSearch").oninput = event => {
     const search = event.target.value.trim().toLowerCase();
+    let first = null;
     $$(".node,.gl-item").forEach(element => {
       const searchable = element.textContent + " " + REVIEW_LABELS[element.dataset.reviewState];
       const found = searchable.toLowerCase().includes(search);
       element.classList.toggle("dim",!found);
+      if (found && !first && element.classList.contains("node")) first = element;
       if (element.classList.contains("gl-item")) element.hidden = !found;
     });
+    if (!search) fit();
+    else if (first && canvas.clientWidth) {
+      scale = Math.max(1,scale);
+      x = canvas.clientWidth/2 - (first.offsetLeft + first.offsetWidth/2)*scale;
+      y = canvas.clientHeight/2 - (first.offsetTop + first.offsetHeight/2)*scale;
+      paint();
+    }
   };
 }
 let graphObserver;

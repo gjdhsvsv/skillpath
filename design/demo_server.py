@@ -9,7 +9,7 @@ import sqlite3
 import threading
 import traceback
 from collections import deque
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, nullcontext
 from datetime import datetime, timedelta
 from getpass import getpass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -19,7 +19,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from uuid import uuid4
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from demo_data import HERE, SHANGHAI, seed
+from demo_data import HERE, SHANGHAI, TOPICS, admission_view, formal_profile, seed
 from demo_lifecycle import (
     CONSENT_SCOPES, EXPORT_FAILURE, account_view, consent_preferences, journal_delete_preview,
     maintain_exports, next_maintenance, public_export, remove_journal_records, report_history,
@@ -27,14 +27,15 @@ from demo_lifecycle import (
 )
 from demo_workflows import (
     ApiError, check_availability, create_quiz, current_report, expire_account,
-    invalid, make_preview, not_found, parse_day, publish, revert_plan,
-    state_view, submit_quiz, text_value, topic_list, update_journal, update_task,
+    history_page, invalid, make_preview, not_found, parse_day, publish, revert_plan,
+    quiz_view, state_view, submit_quiz, text_value, topic_list, update_journal, update_task,
 )
 from pilot_auth import (
     check_credentials, init_auth, invite as invite_account, read_cookie, revoke_session, session_cookie,
     session_owner, start_session,
 )
 from pilot_questions import public_question
+from quiz_storage import GradedPapers
 
 UI = (HERE.parent / 'ui').resolve()
 ALLOWED_ASSETS = {'.css', '.js', '.json', '.html', '.png', '.jpg', '.svg', '.woff2', '.ico'}
@@ -58,14 +59,15 @@ def build_archive(data, now):
                                  for question in quiz['questions']]
         public_quizzes.append(item)
     sections = {
+        'profile_context': {'profile_mode': data.get('profile_mode', 'demo'), 'admission': admission_view(data, now)},
         'account': account_view(data['account']), 'goals': data['goal'], 'availability': data['availability'],
         'journals': data['logs'], 'quiz_evidence': data['evidence'], 'quizzes': public_quizzes,
         'plan_versions': data['history'], 'current_tasks': data['tasks'],
         'reports': [current_report(data, now), *report_history(data)],
     }
     content = io.BytesIO()
-    with ZipFile(content, 'w', ZIP_DEFLATED) as archive:
-        archive.writestr('skillpath.json', json.dumps(sections, ensure_ascii=False, indent=2))
+    with ZipFile(content, 'w', ZIP_DEFLATED, compresslevel=3) as archive:
+        archive.writestr('skillpath.json', json_text(sections))
         for name, rows in sections.items():
             if isinstance(rows, dict):
                 rows = [rows]
@@ -87,7 +89,10 @@ def build_archive(data, now):
 
 
 class DemoApp:
-    def __init__(self, path, clock=None, *, phase3_poc=False, multi_pilot=False, deletion_log=None):
+    def __init__(self, path, clock=None, *, phase3_poc=False, multi_pilot=False, deletion_log=None,
+                 learner=False, admitted=False):
+        if (learner and (phase3_poc or multi_pilot)) or (admitted and not learner):
+            raise ValueError('Pilot admission is only for a new learner profile. Pick one seed mode.')
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.clock = clock or (lambda: datetime.now(SHANGHAI))
@@ -97,7 +102,12 @@ class DemoApp:
             raise ValueError('Multi-account mode requires an independent deletion log')
         if self.deletion_log and self.deletion_log.resolve() == self.path.resolve():
             raise ValueError('The SQLite database and deletion log need separate paths')
-        self._metrics = {name: deque(maxlen=10_000) for name in ('read', 'write', 'write_queue')}
+        self._metrics = {name: deque(maxlen=10_000) for name in ('read', 'write', 'write_queue', 'read_wait', 'write_wait')}
+        # Keep JSON projections and SQLite transactions from competing across
+        # all HTTP threads. Client latency and admission wait include this queue.
+        self._profile_slot = threading.Lock()
+        self._profile_db = None
+        self._graded = GradedPapers()
         self._writer = threading.Lock()
         self._metrics_lock = threading.Lock()
         with closing(self.connection()) as db, db:
@@ -109,6 +119,7 @@ class DemoApp:
                 db.execute('PRAGMA journal_mode = WAL')
                 db.execute('BEGIN IMMEDIATE')
                 init_auth(db)
+                self._graded.create(db)
             db.execute('CREATE TABLE IF NOT EXISTS profile (id INTEGER PRIMARY KEY, body TEXT NOT NULL)')
             if self.multi_pilot:
                 db.execute("""CREATE TABLE IF NOT EXISTS archives (
@@ -141,25 +152,52 @@ class DemoApp:
                     db.execute('UPDATE profile SET maintenance_at = ? WHERE id = ?',
                                (next_maintenance(json.loads(body), now), account_id))
             else:
-                db.execute('INSERT OR IGNORE INTO profile VALUES (1, ?)',
-                           (json_text(seed(self.now(), phase3_poc=phase3_poc)),))
+                saved = db.execute('SELECT body FROM profile WHERE id=1').fetchone()
+                if not saved:
+                    initial = seed(self.now(), phase3_poc=phase3_poc, learner=learner, admitted=admitted)
+                    db.execute('INSERT INTO profile VALUES (1, ?)', (json_text(initial),))
+                elif learner or phase3_poc:
+                    current = json.loads(saved[0])
+                    if learner != (current.get('profile_mode') == 'learner') or (
+                            phase3_poc and not formal_profile(current)):
+                        raise ValueError('This file has a different profile mode. Choose a new --db path.')
+                    if admitted and not (admission_view(current, self.now()) or {}).get('active'):
+                        raise ValueError('Cannot grant or renew access on an existing file. Choose a new --db path.')
 
     def now(self):
         return self.clock().astimezone(SHANGHAI)
 
-    def connection(self):
-        db = sqlite3.connect(self.path, timeout=5)
+    def connection(self, *, shared=False):
+        db = sqlite3.connect(self.path, timeout=5, check_same_thread=not shared)
         db.execute('PRAGMA foreign_keys = ON')
         db.execute('PRAGMA secure_delete = ON')
         return db
 
-    def invite(self, username, password, *, phase3_poc=True):
+    def attach_profile_connection(self):
+        # Only the serialized multi-account route may borrow this connection.
+        # Keep WAL open between HTTP requests instead of checkpointing on every close.
+        if self.multi_pilot:
+            with self._profile_slot:
+                if self._profile_db is not None:
+                    raise RuntimeError('This application already has a running server')
+                self._profile_db = self.connection(shared=True)
+
+    def close_profile_connection(self):
+        with self._profile_slot:
+            if self._profile_db is not None:
+                self._profile_db.close()
+                self._profile_db = None
+                self._graded.forget()
+
+    def invite(self, username, password, *, phase3_poc=False, admitted=False):
         if not self.multi_pilot:
             raise ValueError('Invitations require multi-account mode')
+        if phase3_poc and admitted:
+            raise ValueError('An invitation cannot combine demo data with learner admission')
         with self.write_turn(), closing(self.connection()) as db, db:
             account_id = invite_account(db, username, password)
             now = self.now()
-            data = seed(now, phase3_poc=phase3_poc)
+            data = seed(now, phase3_poc=phase3_poc, learner=not phase3_poc, admitted=admitted)
             data['account']['name'] = username
             db.execute('INSERT INTO profile(id,body,maintenance_at) VALUES (?,?,?)',
                        (account_id, json_text(data), next_maintenance(data, now)))
@@ -248,7 +286,11 @@ class DemoApp:
     def _run(self, operation, *, account_id=None, token=None, read_only=False):
         client = account_id is None
         sign_in_required = ApiError(401, 'sign_in_required', '请重新登录受邀账户。')
-        with self.write_turn(read_only=read_only, measure=client), closing(self.connection()) as db, db:
+        # Maintenance and sign-in use independent connections. The inner context
+        # commits or rolls back before any connection is returned for reuse.
+        handle = (nullcontext(self._profile_db) if client and self._profile_db is not None
+                  else closing(self.connection()))
+        with handle as db, self.write_turn(read_only=read_only, measure=client), db:
             self.begin(db, read_only=read_only, measure=client)
             now = self.now()
             if client:
@@ -276,6 +318,7 @@ class DemoApp:
                                         recovery_id=self.recovery_id)
                         erase_account(db, account_id)
                         db.commit()
+                        self._graded.forget(account_id)
                     if client:
                         raise sign_in_required
                     return None
@@ -284,10 +327,17 @@ class DemoApp:
                 maintained = json_text(data)
             elif account['status'] != 'deleted' and (
                     not self.multi_pilot or data['exports'] or maintenance_due):
+                old_jobs = json_text(data['exports'])
                 maintain_exports(data['exports'], now, db, account_id=account_id, read_only=read_only)
-                seal_reports(data, now)
-                if not read_only:
+                old_months = len(data.get('report_history', {}))
+                if not self.multi_pilot or maintenance_due:
+                    seal_reports(data, now)
+                if not read_only and (len(data.get('report_history', {})) != old_months
+                                      or old_jobs != json_text(data['exports'])):
                     maintained = json_text(data)
+            # Seals, expiry and recovery use evidence rows and leave the paper
+            # references untouched. Expand only for actual application operations.
+            links = self._graded.expand(db, account_id, data, cache=client) if self.multi_pilot else {}
             if read_only:
                 return operation(data, now, db, account_id)
             if maintained != previous:
@@ -302,7 +352,8 @@ class DemoApp:
                     db.execute('RELEASE request')
                     db.commit()
                 raise
-            updated = json_text(data)
+            updated = (self._graded.compact(db, account_id, data, links, json_text)
+                       if self.multi_pilot else json_text(data))
             if updated != maintained or (self.multi_pilot and maintenance_due and maintained == previous):
                 self.save_profile(db, account_id, data, updated, now)
             return response
@@ -331,7 +382,36 @@ class DemoApp:
                 with self.write_turn(), db:
                     db.execute('DELETE FROM pilot_sessions WHERE expires_at <= ?', (cutoff,))
         for account_id in accounts:
-            self._run(export_worker, account_id=account_id)
+            # The local archive includes CSV, ZIP compression and report projection. Do that
+            # from a private read snapshot without blocking the SQLite writer queue.
+            snapshot = self._run(lambda data, now, *_: (data, now), account_id=account_id, read_only=True)
+            pending, content = set(), None
+            if snapshot:
+                source, captured = snapshot
+                pending = {key for key, job in source['exports'].items() if job['status'] == 'pending'}
+                if pending:
+                    try:
+                        content = build_archive(source, captured)
+                    except Exception:
+                        traceback.print_exc()
+
+            def publish_archives(data, now, db, owner):
+                # A deletion or edit during compression invalidates this snapshot. Leave
+                # pending jobs for a fresh read. Never materialize a removed owner's data.
+                if not pending or data['logs'] != source['logs']:
+                    return
+                for key in pending:
+                    job = data['exports'].get(key)
+                    if not job or job['status'] != 'pending':
+                        continue
+                    if content is None:
+                        job.update(status='failed', error=EXPORT_FAILURE)
+                        continue
+                    db.execute('INSERT INTO archives(id,content,account_id) VALUES (?,?,?)', (key, content, owner))
+                    job.update(status='ready', ready_at=now.isoformat(), captured_at=captured.isoformat(),
+                               journal_ids=[row['id'] for row in source['logs']])
+
+            self._run(publish_archives, account_id=account_id)
 
     def route(self, method, parts, params, body, *, session_token=None):
         def with_state(data, now, extra=None, *, nested=False):
@@ -343,9 +423,11 @@ class DemoApp:
 
         def handle(data, now, db, account_id=1):
             if (method, parts) == ('GET', ('state',)):
-                return state_view(data, now)
+                return state_view(data, now, home=params.get('view') == ['home'])
             if data['account']['status'] == 'deleted':
                 raise ApiError(410, 'account_deleted', '此演示账户已注销。')
+            if method == 'GET' and len(parts) == 3 and parts[0] == 'topics' and parts[2] == 'history':
+                return history_page(data, parts[1], now, params, account_id)
 
             def find_journal(key):
                 matches = [row for row in data['logs'] if row['id'] == key]
@@ -460,6 +542,8 @@ class DemoApp:
                     return row[0], 200
                 case ('POST', ('quizzes',)):
                     return create_quiz(data, body, now), 201
+                case ('GET', ('quizzes', quiz_id)):
+                    return quiz_view(data['quizzes'].get(quiz_id), now)
                 case ('POST', ('quizzes', quiz_id, 'submit')):
                     quiz = data['quizzes'].get(quiz_id)
                     if quiz is None:
@@ -486,8 +570,14 @@ class DemoApp:
                     raise not_found('接口不存在。')
             return with_state(data, now)
         if self.multi_pilot:
-            response = self._run(handle, token=session_token, read_only=method in {'GET', 'HEAD'})
-            return response() if callable(response) else response
+            read_only = method in {'GET', 'HEAD'}
+            started = perf_counter()
+            with self._profile_slot:
+                elapsed = (perf_counter() - started) * 1000
+                with self._metrics_lock:
+                    self._metrics['read_wait' if read_only else 'write_wait'].append(elapsed)
+                response = self._run(handle, token=session_token, read_only=read_only)
+                return response() if callable(response) else response
         return self.run(handle)
 
 
@@ -591,7 +681,10 @@ class DemoServer(ThreadingHTTPServer):
 
     def __init__(self, address, app):
         self.app = app
+        self._connection_owner = None
         super().__init__(address, DemoHandler)
+        app.attach_profile_connection()
+        self._connection_owner = app
         self.worker_stop = threading.Event()
         self.worker = threading.Thread(target=self.run_worker, daemon=True)
         self.worker.start()
@@ -604,36 +697,56 @@ class DemoServer(ThreadingHTTPServer):
                 traceback.print_exc()
 
     def server_close(self):
-        self.worker_stop.set()
-        self.worker.join(timeout=2)
+        if self._connection_owner is not None:
+            self.worker_stop.set()
+            self.worker.join(timeout=2)
+            self._connection_owner.close_profile_connection()
+            self._connection_owner = None
         super().server_close()
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--port', type=int, default=8765)
+    parser.add_argument('--open-browser', action='store_true', help='open the local UI after the server binds')
     parser.add_argument('--db', type=Path, default=Path.home() / '.skillpath-demo' / 'skillpath.sqlite3')
-    parser.add_argument('--phase3-poc', action='store_true', help='seed K10 and K09 study quizzes in a new database')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--phase3-poc', action='store_true', help='synthetic K10/K09 demo, including sample history')
+    mode.add_argument('--learner', action='store_true', help='empty single learner profile, no sample evidence')
+    parser.add_argument('--admit-pilot', action='store_true',
+                        help='operator confirms prerequisites for K09/K10 access on a new learner or invitation')
     parser.add_argument('--multi-pilot', action='store_true', help='require invited sessions and separate profile rows')
     parser.add_argument('--deletion-log', type=Path, help='independent deletion ledger for multi-account mode')
     parser.add_argument('--invite', metavar='USERNAME', help='provision an invited account locally and exit')
     args = parser.parse_args()
     if args.multi_pilot != bool(args.deletion_log) or (args.invite and not args.multi_pilot):
         parser.error('multi-account mode requires --multi-pilot and --deletion-log; --invite is local to that mode')
+    if args.learner and args.multi_pilot:
+        parser.error('Use --learner only in single mode. Invitations already start without sample data.')
+    if args.admit_pilot and (args.phase3_poc or not (args.invite or args.learner)):
+        parser.error('--admit-pilot requires a learner profile or a non-demo invitation')
     try:
         app = DemoApp(args.db, phase3_poc=args.phase3_poc, multi_pilot=args.multi_pilot,
-                      deletion_log=args.deletion_log)
+                      deletion_log=args.deletion_log, learner=args.learner, admitted=args.learner and args.admit_pilot)
         if args.invite:
             password = getpass('Invitation password: ')
             if getpass('Confirm password: ') != password:
                 parser.error('the passwords differ')
-            app.invite(args.invite, password, phase3_poc=args.phase3_poc)
+            app.invite(args.invite, password, phase3_poc=args.phase3_poc, admitted=args.admit_pilot)
             print(f'Invited local account {args.invite}.')
             return
     except (ApiError, ValueError, OSError) as error:
         parser.exit(2, f'{error}\n')
-    with DemoServer(('127.0.0.1', args.port), app) as server:
-        print(f'SkillPath: http://127.0.0.1:{server.server_port}/', flush=True)
+    try:
+        bound_server = DemoServer(('127.0.0.1', args.port), app)
+    except OSError as error:
+        parser.exit(2, f'Cannot start the local service on port {args.port}. Try --port 8766. {error}\n')
+    with bound_server as server:
+        url = f'http://127.0.0.1:{server.server_port}/'
+        print(f'SkillPath: {url}', flush=True)
+        if args.open_browser:
+            import webbrowser
+            webbrowser.open(url)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

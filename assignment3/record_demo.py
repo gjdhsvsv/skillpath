@@ -141,7 +141,7 @@ def walk(page, base, clock, evidence_screenshot):
     expect(delayed.get_by_text("K10-D01 · v1", exact=False)).to_be_visible()
     expect(delayed.get_by_text("4, 5, 6, 7, 8", exact=True)).to_be_visible()
     expect(delayed.get_by_text("把停止值算进结果", exact=True)).to_have_count(2)
-    practice = delayed.get_by_role("button", name="练习停止边界")
+    practice = topic.get_by_role("button", name="练习停止边界")
     delayed.evaluate("element => element.scrollIntoView({block: 'center'})")
     if evidence_screenshot:
         evidence_screenshot.parent.mkdir(parents=True, exist_ok=True)
