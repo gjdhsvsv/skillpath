@@ -1,6 +1,8 @@
 # SkillPath | Assignment 3
 
-**Group 33 · System Analysis and Design · Part III · 9 December 2026**
+**Group 33 · System Analysis and Design · Part III · 14 December 2026**
+
+The [14 December implementation review](../validation/phase3/learning-flow.md) covers the current branch. The classroom slides retain the 9 December measurements. The fallback recording uses the revised browser flow.
 
 Editable submission draft. Technical results come from local synthetic runs. Member confirmation, class feedback, and Canvas submission are pending.
 
@@ -30,7 +32,7 @@ We froze three views of the same synthetic histories. The immediate-only view se
 
 The revised application reuses snapshot-based grading and a single write transaction for the grade, evidence, and task state. Matching retries return the original result. A changed answer on an already submitted snapshot returns a conflict. The invited local mode binds sessions, quizzes, reports, journals, and exports to separate accounts. Restoring an older SQLite backup replays an independent deletion ledger before publication, invalidates backed-up sessions, and reserves account identifiers referenced by that ledger. Those protections address two reproduced failures involving a revoked session and a reused account identifier.
 
-The frozen replay passed 17 scenarios at 21 checkpoints. Local HTTP tests exercised the single-learner workflow, two-account isolation, and five simultaneous sessions. In a separate 20-session load case, the recorded full-suite read and write P95 latencies were 924.34 ms and 1490.18 ms across 100 requests of each type, with zero errors. The initial write P95 exceeded two seconds. SQLite remained the store for the single-instance candidate after a writer gate, indexed maintenance, and reduced report computation met the local target. These results describe the specified Windows loopback workload and serve as a baseline for hosted verification.
+The frozen replay passed 17 scenarios at 21 checkpoints. Our follow-up review found that a shortcut could complete a planned quiz using practice questions, opening a review too early changed its eligibility, and retries could consume a second attempt. The home page, learning path and report now consult one eligibility decision. An open paper keeps its first deadline. Rescheduling protects both study and assessment. A clean profile starts with zero recorded grades. We repeated the local HTTP, Chrome, account separation and recovery tests, then added a mixed workload with exports. We retained over-limit runs to show how queueing can affect the 20-session target.
 
 The prototype is ready for a local technical demonstration. Human review of question comparability, recruitment and 48–72 hour follow-ups, report comprehension, and hosted HTTPS access remain pending. The next release gate combines two member reviews with paired learner sessions, tracking participants who fail to return and any intervening help. A shared five-person trial follows deployment checks. A decision to expand needs observed onboarding results, complete isolation and recovery checks in the intended environment, and a repeat of the performance workload there.
 
@@ -44,8 +46,12 @@ The prototype is ready for a local technical demonstration. Human review of ques
 flowchart LR
     S[Invited learner] --> P[Goals and daily plan]
     P --> L[Study task]
-    L --> I[Immediate assessment]
-    I --> D[Due review with unseen items]
+    L --> G{Server checks eligibility}
+    G -->|Study completed| I[Immediate assessment]
+    G -->|Open paper| RES[Resume before original deadline]
+    RES -->|Eligible first submission| E
+    I --> W[Wait for the due date and 24 hours since last contact]
+    W --> D[Due review with unseen items]
     I --> E[Formal evidence]
     D --> E
     E --> R[Mastery, monthly trend and sealed counts]
@@ -55,7 +61,7 @@ flowchart LR
     L --> C
     I --> C
     D --> C
-    C --> D
+    C --> W
     O[Offline research sheet] --> H[Independent follow-up evaluation]
 ```
 
@@ -94,14 +100,15 @@ flowchart LR
     FLOW --> BANK["Frozen snapshots and deterministic grading"]
     FLOW --> PROJ["Evidence and report projection"]
     FLOW --> LIFE["Export, sealing and erasure lifecycle"]
-    FLOW --> WR["Single writer gate"]
+    FLOW --> WR["One profile request at a time per local service"]
     WR --> DB[("SQLite account profiles and scoped export blobs")]
+    DB --> PAGES["Owner-scoped immutable pages of 64 graded papers"]
     PROJ --> DB
     LIFE --> DB
     LIFE --> LEDGER["Synced deletion intents"]
 ```
 
-Profile JSON groups an account's tasks, quiz snapshots, evidence, logs and plans. Relational account and session tables, indexed maintenance, and archive keys scoped by account support the invited mode. Reads use snapshots. The server can project the response after committing the mutation. The core demonstration uses deterministic grading and planning. The retained model adapter supports offline candidate validation. [Workflows](../design/demo_workflows.py) · [Projection](../design/knowledge_tracking.py) · [Adapter contract](../design/README_API与规则说明.md)
+The invited service reuses a serialized SQLite connection for profile requests. Each JSON profile holds ordered quiz references, open papers, recent grades, evidence, tasks, logs and plans. [Immutable pages](../design/quiz_storage.py) store groups of 64 completed snapshots in the same transaction. Deleting the account removes its pages. A backup must include the whole database. Relational account and session tables, indexed maintenance, and archive keys scoped by account support the invited mode. Reads use snapshots. The server can project the response after committing the mutation. The core demonstration uses deterministic grading and planning. The retained model adapter supports offline candidate validation. [Workflows](../design/demo_workflows.py) · [Projection](../design/knowledge_tracking.py) · [Adapter contract](../design/README_API与规则说明.md)
 
 ### Critical submission sequence
 
@@ -111,10 +118,18 @@ sequenceDiagram
     participant API as Account-scoped API
     participant Rules as Quiz and evidence rules
     participant Store as SQLite
-    Student->>API: Request quiz from plan or review
-    API->>Rules: Check task, exposure and seen IDs
-    Rules->>Store: Save frozen issue snapshot
-    API-->>Student: Return prompts and snapshot ID
+    Student->>API: Read eligibility without issuing questions
+    Student->>API: Confirm issue with request ID
+    API->>Rules: Check ownership, task, exposure and item IDs
+    alt Same request or eligible open paper
+        Store-->>API: Owned snapshot
+        API-->>Student: Original public prompts and deadline
+    else Eligible first issue
+        Rules->>Store: Freeze issue and advance plan revision
+        API-->>Student: Public prompts and snapshot ID
+    else Too early or no new form
+        API-->>Student: 409 with reason, no additional exposure
+    end
     Student->>API: Submit first responses with snapshot ID
     API->>Store: Begin write and load owned snapshot
     alt First submission
@@ -151,6 +166,7 @@ Ineligible reviewed submissions use the practice classification. A foreign snaps
 | `2e3bd8b` | Connected formal issue, scoring, evidence, reporting and practice to the normal UI and API. | [PoC tests](../validation/check_phase3_poc.py) |
 | `be0e0ca` | Added invited local profiles, scoped session and archive handling, load tuning and recovery. | [Pilot runbook](../validation/phase3/README.md#第-3-期本地多账户技术候选) |
 | Assignment 3 packaging | Assembled the technical report and classroom materials. | [Presentation and feedback](#presentation-and-feedback) |
+| `ef2643b` after `8c55fef` | Separated access from grades, paired the study and quiz, protected live attempts during rescheduling, and separated practice totals from formal trends. The original page structure and styles are unchanged. | [Acceptance record](../validation/phase3/learning-flow.md) |
 
 | Refinement during Part III | Resulting scope and evidence |
 | --- | --- |
@@ -167,14 +183,14 @@ The configured origin is [SkillPath SRS on GitHub](https://github.com/gjdhsvsv/s
 
 ### Start the single-learner prototype
 
-From the repository root in PowerShell, start the app with a new temporary database. Open [local SkillPath](http://127.0.0.1:8765/).
+On Windows, double-click [start-skillpath.cmd](../start-skillpath.cmd) to resume a persistent demonstration. In CMD or PowerShell run `.\start-skillpath.cmd fresh` for a separate demonstration. The following alternative is specific to PowerShell. Run each line separately and open [local SkillPath](http://127.0.0.1:8765/).
 
 ```powershell
 $pocDb = Join-Path $env:TEMP ("skillpath-poc-" + [guid]::NewGuid() + ".sqlite3")
 py -3 -B design/demo_server.py --phase3-poc --db $pocDb
 ```
 
-In **今日任务**, complete the K10 study task and open the planned formal quiz. Open **复习提醒** for the delayed set when eligible, then **月度报告 → 正式测验与下一步** to inspect the first responses and launch **练习停止边界**. A regular browser uses the real clock. The test-clock HTTP suite can reproduce across-day and across-month behaviour in seconds. K09 uses the same workflow with given-sequence questions. [K10 and K09 answer keys](../validation/phase3/questions.md)
+In **今日任务**, complete the K10 study task and open the planned formal quiz. Open **待复习与复测** for the delayed set when eligible, then **月度报告 → 正式测验与下一步** to inspect the first responses and launch **练习停止边界**. A regular browser uses the real clock. The test-clock HTTP suite can reproduce across-day and across-month behaviour in seconds. K09 uses the same workflow with given-sequence questions. [K10 and K09 answer keys](../validation/phase3/questions.md)
 
 ### Start the invited local pilot
 
@@ -188,23 +204,23 @@ py -3 -B design/demo_server.py --multi-pilot --phase3-poc --db $pilotDb --deleti
 py -3 -B design/demo_server.py --multi-pilot --db $pilotDb --deletion-log $ledger
 ```
 
-The implementation covers deterministic planning, snapshots and scoring, evidence and practice, account isolation, and local backup recovery. Each pilot topic has one formal delayed set. Human learning and usability results, hosted access, production operations, and live model behaviour remain open. [Production gates](#5-progress-toward-the-production-system)
+The example explicitly creates a synthetic account. Omit `--phase3-poc` on invitations for a clean learner starting at K01. An operator who has checked prerequisites may add `--admit-pilot` to a clean invitation. The permission expires in 21 days and grants no marks. For single-profile use, choose `--learner` and a new database. Each pilot topic has one formal delayed set. Human learning and usability results, hosted access, production operations, and live model behaviour remain open. [Production gates](#5-progress-toward-the-production-system)
 
 ### Re-run the evidence
 
 ```powershell
 py -3 -B validation/phase3/replay.py
-py -3 -B validation/check_phase3_poc.py
-py -3 -B validation/check_demo_api.py
+py -3 -B validation/check_learning_flow.py
 py -3 -B validation/check_reference_rules.py
 node validation/check_prototype_script.cjs
 py -3 -B validation/check_phase3_multi.py
 py -3 -B validation/check_pilot_recovery.py
+py -3 -B validation/check_mixed_workload.py
 ```
 
 The archive replay needs the Git object for `7adeccd`. The HTTP suites use synthetic profiles, temporary databases, and local loopback, with no requirement for classroom credentials or a paid model API. [Recorded checks](../validation/phase3/README.md)
 
-The 46.08-second, 1600 × 900 fallback MP4 is captioned and silent. It shows a real local Chrome run with a temporary synthetic profile and a test clock to advance two days. To generate a fresh copy, follow the recording script's Chrome, Playwright and FFmpeg prerequisites, then run `py -3 -B assignment3/record_demo.py --output $demoCopy` with `$demoCopy` set to a fresh MP4 path. [Recording procedure and source](record_demo.py) · [Playback](SkillPath_Assignment3_Demo.mp4)
+The 45.56-second, 1600 × 900 fallback MP4 is captioned and silent. It shows a local Chrome run with a temporary synthetic profile and a test clock advancing two days. Follow the recording script's Chrome, Playwright and FFmpeg prerequisites, then run `py -3 -B assignment3/record_demo.py --output review-copy.mp4` with a new output path. [Recording procedure and source](record_demo.py) · [Playback](SkillPath_Assignment3_Demo.mp4)
 
 ## 4. PoC Evaluation
 
@@ -220,13 +236,17 @@ Synthetic K10 P0 uses an immediate `3/3`, an unseen delayed `1/3` two days later
 | Are accounts isolated? | Two synthetic accounts used the same item IDs with separate histories. The suite checked sessions, submissions, journals, plans, reports, seals and downloads. A five-session mixed run completed five submissions, five report reads, and five plan publications in 298.1 ms. | Invite-only isolation works on loopback. Verify network and hosted operations before shared use. |
 | Can an old backup resurrect deleted data? | Independent review flagged cookie resurrection and account ID reuse. The recovery implementer reproduced both using HTTP and an older backup. The retained post-fix checks reject the old cookie, permit a fresh login for the retained user, keep deleted data absent, and preserve a new account and its journal across restart. | Use the latest independent ledger and restore to a new path before starting the service. |
 
-The implementation evidence includes 17 frozen scenarios and 21 checkpoints, 7 PoC HTTP checks, 25 compatible API tests, 43 reference-rule examples, and 13 prototype-script checks. Local Chromium also verified K10, K09, targeted practice, and the period seal. There are no observations yet for report reading or independent learning outcomes. [PoC verification record](../validation/phase3/README.md#快速验收)
+The implementation evidence includes 17 frozen scenarios at 21 checkpoints and 72 local regression tests covering quiz issuance (17), planning and admission (12), reporting (12), profile boundaries (6) and compatibility (25). The 13 legacy script checks target phase1.html. The [Chrome regression](../validation/check_learning_ui.py) exercises the served index.html, including K10, K09, draft recovery, keyboard controls, the 24-hour boundary, practice and account switching. Period seals are tested through HTTP. Report comprehension and independent learning outcomes await human trials.
 
 The recovery implementer reported the original HTTP observations in the work chat. The revoked cookie returned 200, and a fresh account reusing an erased ID returned 401 after restart. The repository retains the passing post-fix exercise. [Recovery checker](../validation/check_pilot_recovery.py)
 
 ### Local concurrency and recovery
 
-The 20-session test used a barrier each round and profiles with 24 topics, 31 planned days and 500 quiz records. The retained full-suite run used Windows 11, Intel Core i7-14700HX, about 15.8 GiB of memory, CPython 3.14.3 and SQLite 3.50.4. P95 uses nearest rank and includes decoding the complete HTTP response on loopback.
+The table below is the **9 December baseline** used by the slides. See [14 December results](../validation/phase3/learning-flow.md) for repeated tests of the revised service. They include separate profile admission waits, writer waits, errors and a mixed workload containing formal assessments, report reads and archive creation.
+
+For implementation `ef2643b`, the same-operation test measured 1,220.97 ms for reads and 1,520.24 ms for writes at P95. Three mixed rounds each ran 100 reads and 100 writes with no errors or conflicts. The highest mixed write P95 was 1,995.49 ms, just 4.51 ms below the limit. Hosted trials require a fresh capacity check. [Latest raw results](../validation/phase3/learning-flow-results.json)
+
+The 9 December 20-session test used a barrier each round and profiles with 24 topics, 31 planned days and 500 quiz records. The retained full-suite run used Windows 11, Intel Core i7-14700HX, about 15.8 GiB of memory, CPython 3.14.3 and SQLite 3.50.4. P95 uses nearest rank and includes decoding the complete HTTP response on loopback.
 
 | Full-suite workload | Operations | P95 | Unexpected errors and business conflicts |
 | --- | --- | ---: | --- |
@@ -260,6 +280,8 @@ A coordinating chat set the design question and acceptance conditions for each w
 | Workflow and export | Agentic coding connected frozen grading, focused practice advice and endpoint-based retry checks. | An early generated export change failed to cover the added `mistakes` field after a line-ending-sensitive edit. A public-field allowlist and a real export regression replaced the field-by-field exclusions. |
 | Local performance | The harness separated HTTP latency, SQLite write acquisition and the application queue. | Moving response projection outside the transaction alone failed the write target, and a rerun exposed `storage_busy`. The final fixes were measured with the same workload. The read `BEGIN` metric was corrected from purported lock wait to elapsed deferred setup. |
 | Recovery | A separate test used a pre-delete backup and actual authenticated HTTP calls. | A live-revoked copied cookie initially worked after restore. ID reuse initially deleted a new user on restart. The final harness shows old-cookie rejection and survival of a newly invited account after both fixes. |
+| Original UI and formal evidence | A second implementation chat owned the eligibility and quiz endpoints. Parallel reviews exercised the actual home shortcut, plan changes and first answers. | The original tests missed practice completing a planned assessment and retries consuming new evidence. Chrome and HTTP now reproduce the same cases. We kept the existing page structure and changed the decisions behind its controls. |
+| Mixed local workload | We measured a profile admission wait in addition to the transaction queue and repeated the test with exports. | A passing run did not reproduce consistently. After timeout-free requests still exceeded two seconds, we moved groups of completed papers out of the mutable profile and checked restart, retry, export and deletion against two accounts with identical quiz IDs. |
 
 The harness combines test clocks, independent histories, actual HTTP, temporary SQLite files, and retained measurements. It accelerated technical feedback on timing, boundaries, and persistence. Human report use and learning transfer require a separate protocol. [Archived replay](../validation/phase3/legacy_replay.py) · [HTTP PoC checks](../validation/check_phase3_poc.py) · [Recovery exercise](../validation/check_pilot_recovery.py)
 

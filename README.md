@@ -1,8 +1,23 @@
-# SkillPath 第二阶段
+# SkillPath 第 33 小组
 
 SkillPath 用 Python 基础课程的24个知识点演示目标、计划、学习、测验和复习闭环。
 
 第 33 小组第三阶段提交草稿、课堂演示与复跑入口见 [Assignment 3 提交索引](assignment3/README.md)。
+
+## 第三阶段快速运行
+
+Windows 安装 Python 3.10 或更高版本后，在项目目录双击 [start-skillpath.cmd](start-skillpath.cmd)。浏览器会打开本机服务。第一次建立独立演示库，之后使用同一个文件，方便隔天回访。关闭服务按 Ctrl+C。
+
+在项目根目录的 CMD 或 PowerShell 中，以下命令每次只选一条执行。
+
+| 命令 | 用途 |
+| --- | --- |
+| `.\start-skillpath.cmd` | 继续本机 K09/K10 演示档案，数据在用户目录下的 `.skillpath-demo/group33-poc.sqlite3`。 |
+| `.\start-skillpath.cmd fresh` | 新建临时演示库，保留原文件。适合重复演示当天任务。 |
+| `.\start-skillpath.cmd learner` | 无样例成绩的独立学习档案，从 K01 先修学习起步。 |
+| `py -3 -B validation/check_learning_flow.py` | 无须等待 24 小时。自动启动临时本机服务并回放测验、排程、月报及兼容流程。 |
+
+在「今日任务」完成 K10 学习，从「开始今日测验」领卷。正式复测需已到复习日且距最近站内接触满 24 小时。要直接看跨日演示，可播放[课堂备用视频](assignment3/SkillPath_Assignment3_Demo.mp4)。[本轮实施及验证记录](validation/phase3/learning-flow.md)列出变更、实测和未放行事项。
 
 ## 课程试点应用模式
 
@@ -10,7 +25,7 @@ SkillPath 用 Python 基础课程的24个知识点演示目标、计划、学习
 
 试点目标为单台主机、单个 Web 实例，由 HTTPS 同源提供界面和 API。服务端通过登录会话识别学习者并校验记录归属，SQLite 使用持久卷并定期备份。导出和到期清理由进程内或同机任务处理。排程以规则生成，可选模型建议须经学习者同意，未授权、超预算或调用失败时继续使用规则方案。[设计报告 §2.1](31小组_SkillPath_Assignment2_设计报告.docx) · [部署架构 G03](models/phase2/G03_deployment.svg)
 
-## 运行原型
+## 第二阶段兼容入口
 
 [第 33 小组第三阶段单人 PoC](validation/phase3/README.md#第-2-期单人-poc)提供 K10、K09 正式题组、运行方式和 HTTP 验收。
 
