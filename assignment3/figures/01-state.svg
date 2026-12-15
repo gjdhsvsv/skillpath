@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="547" viewBox="0 0 1000 547"><rect width="1000" height="547" fill="white"/>
+<text x="9" y="30.0" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="23" fill="#173A50" font-weight="700" text-anchor="start">掌握状态由有效作答改变</text>
+<rect x="10" y="76" width="170" height="76" rx="10" fill="#EDF4F8" stroke="#A2BECE" stroke-width="2"/>
+<text x="95.0" y="122.4" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="24" fill="#173A50" font-weight="700" text-anchor="middle">未评估</text>
+<rect x="327" y="76" width="170" height="76" rx="10" fill="#EDF4F8" stroke="#A2BECE" stroke-width="2"/>
+<text x="412.0" y="122.4" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="24" fill="#173A50" font-weight="700" text-anchor="middle">学习中</text>
+<rect x="724" y="76" width="235" height="76" rx="10" fill="#E3F4F0" stroke="#78B5A9" stroke-width="2"/>
+<text x="841.5" y="122.4" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="24" fill="#086A61" font-weight="700" text-anchor="middle">已掌握</text>
+<polyline points="180,114 326,114" stroke="#45616F" fill="none" stroke-width="3.1" stroke-linejoin="round"/>
+<polygon points="326,114 311.7,121.1 311.7,106.9" fill="#45616F"/>
+<text x="254" y="96.3" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="21" fill="#173A50" font-weight="400" text-anchor="middle">首批证据</text>
+<polyline points="497,114 723,114" stroke="#086A61" fill="none" stroke-width="3.1" stroke-linejoin="round"/>
+<polygon points="723,114 708.7,121.1 708.7,106.9" fill="#086A61"/>
+<text x="608" y="96.3" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="21" fill="#086A61" font-weight="400" text-anchor="middle">窗口达标</text>
+<rect x="724" y="259" width="235" height="67" rx="10" fill="#FFF1DD" stroke="#E4BC88" stroke-width="2"/>
+<text x="841.5" y="300.9" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="24" fill="#955016" font-weight="700" text-anchor="middle">掌握变弱</text>
+<polyline points="759,152 759,258" stroke="#955016" fill="none" stroke-width="3.1" stroke-linejoin="round"/>
+<polygon points="759,258 751.9,243.7 766.1,243.7" fill="#955016"/>
+<text x="742" y="214.3" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="21" fill="#955016" font-weight="400" text-anchor="end">新证据未达标</text>
+<polyline points="912,259 912,153" stroke="#086A61" fill="none" stroke-width="3.1" stroke-linejoin="round"/>
+<polygon points="912,153 919.1,167.3 904.9,167.3" fill="#086A61"/>
+<text x="897" y="214.3" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="21" fill="#086A61" font-weight="400" text-anchor="end">再达标</text>
+<text x="14" y="204.7" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="22" fill="#173A50" font-weight="700" text-anchor="start">达标条件</text>
+<text x="14" y="244.7" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="22" fill="#45616F" font-weight="400" text-anchor="start">最近至多 3 个有效证据日，至少 2 天。</text>
+<text x="14" y="280.7" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="22" fill="#45616F" font-weight="400" text-anchor="start">窗口正确率 ≥ 80%，最近一批至少答对 2 题。</text>
+<text x="14" y="318.7" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="22" fill="#45616F" font-weight="400" text-anchor="start">仅到期、未交卷或补练，掌握状态保持不变。</text>
+<polyline points="8,351 990,351" stroke="#ADC3CD" fill="none" stroke-width="3.1" stroke-linejoin="round"/>
+<text x="10" y="389.1" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="23" fill="#173A50" font-weight="700" text-anchor="start">复习日程独立变化</text>
+<rect x="10" y="409" width="168" height="63" rx="10" fill="#EDF4F8" stroke="#A2BECE" stroke-width="2"/>
+<text x="94.0" y="448.9" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="24" fill="#173A50" font-weight="700" text-anchor="middle">未安排</text>
+<rect x="414" y="409" width="164" height="63" rx="10" fill="#EDF4F8" stroke="#A2BECE" stroke-width="2"/>
+<text x="496.0" y="448.9" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="24" fill="#173A50" font-weight="700" text-anchor="middle">已安排</text>
+<rect x="794" y="409" width="166" height="63" rx="10" fill="#FFF1DD" stroke="#E4BC88" stroke-width="2"/>
+<text x="877.0" y="448.9" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="24" fill="#955016" font-weight="700" text-anchor="middle">已到期</text>
+<polyline points="178,441 412,441" stroke="#45616F" fill="none" stroke-width="3.1" stroke-linejoin="round"/>
+<polygon points="412,441 397.7,448.1 397.7,433.9" fill="#45616F"/>
+<text x="295" y="424.4" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="21" fill="#173A50" font-weight="400" text-anchor="middle">形成复习日</text>
+<polyline points="578,441 792,441" stroke="#45616F" fill="none" stroke-width="3.1" stroke-linejoin="round"/>
+<polygon points="792,441 777.7,448.1 777.7,433.9" fill="#45616F"/>
+<text x="685" y="424.4" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="21" fill="#173A50" font-weight="400" text-anchor="middle">时间到达</text>
+<polyline points="879,473 879,531 498,531 498,474" stroke="#086A61" fill="none" stroke-width="3.1" stroke-linejoin="round"/>
+<polygon points="498,474 505.1,488.3 490.9,488.3" fill="#086A61"/>
+<text x="689" y="511.4" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="21" fill="#086A61" font-weight="400" text-anchor="middle">有效复习后重新排期</text>
+</svg>

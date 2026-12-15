@@ -1,6 +1,7 @@
 """Replay fixture events through the unchanged SkillPath 7adeccd domain functions."""
 
 import sys
+from hashlib import sha256
 from functools import cache
 from importlib import import_module
 from io import BytesIO
@@ -26,7 +27,14 @@ LEGACY_SIGNALS = {
 def baseline_modules():
     files = [f'design/{name}.py' for name in MODULE_NAMES]
     files += ['design/curriculum.json', 'design/resources.json']
-    archive = run(['git', 'archive', '--format=zip', BASELINE, *files], cwd=ROOT, check=True, stdout=PIPE).stdout
+    bundled = Path(__file__).with_name('baseline-7adeccd.zip')
+    if bundled.exists():
+        # The classroom distribution carries only these seven original source files.
+        archive = bundled.read_bytes()
+        if sha256(archive).hexdigest() != '4c3dc783a2a435ec278592e99902e217b5716ffaa9182e6b359a3d4790493587':
+            raise ValueError('Unexpected frozen source archive. Use the verified release or a full checkout.')
+    else:
+        archive = run(['git', 'archive', '--format=zip', BASELINE, *files], cwd=ROOT, check=True, stdout=PIPE).stdout
     with TemporaryDirectory(prefix='skillpath-legacy-') as folder, ZipFile(BytesIO(archive)) as source:
         source.extractall(folder, members=files)
         path = str(Path(folder) / 'design')

@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="261" viewBox="0 0 1000 261"><rect width="1000" height="261" fill="white"/>
+<rect x="4" y="4" width="292" height="100" rx="10" fill="#EDF4F8" stroke="#A2BECE" stroke-width="2"/>
+<text x="150.0" y="46.4" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="24" fill="#173A50" font-weight="700" text-anchor="middle">原生页面</text>
+<text x="150.0" y="77.3" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="21" fill="#173A50" font-weight="400" text-anchor="middle">发卷键、答卷 ID</text>
+<polyline points="296,54 352,54" stroke="#45616F" fill="none" stroke-width="3.1" stroke-linejoin="round"/>
+<polygon points="352,54 337.7,61.1 337.7,46.9" fill="#45616F"/>
+<rect x="353" y="4" width="292" height="100" rx="10" fill="#E3F4F0" stroke="#78B5A9" stroke-width="2"/>
+<text x="499.0" y="46.4" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="24" fill="#086A61" font-weight="700" text-anchor="middle">Python 接口</text>
+<text x="499.0" y="77.3" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="21" fill="#173A50" font-weight="400" text-anchor="middle">会话归属、版本、时钟</text>
+<polyline points="645,54 701,54" stroke="#45616F" fill="none" stroke-width="3.1" stroke-linejoin="round"/>
+<polygon points="701,54 686.7,61.1 686.7,46.9" fill="#45616F"/>
+<rect x="702" y="4" width="292" height="100" rx="10" fill="#EDF4F8" stroke="#A2BECE" stroke-width="2"/>
+<text x="848.0" y="46.4" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="24" fill="#173A50" font-weight="700" text-anchor="middle">领域规则</text>
+<text x="848.0" y="77.3" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="21" fill="#173A50" font-weight="400" text-anchor="middle">冻结题面与判分</text>
+<polyline points="847,104 847,154" stroke="#45616F" fill="none" stroke-width="3.1" stroke-linejoin="round"/>
+<polygon points="847,154 839.9,139.7 854.1,139.7" fill="#45616F"/>
+<text x="5" y="137.3" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="21" fill="#45616F" font-weight="400" text-anchor="start">回写成功后才刷新界面。后台导出在发布前复核。</text>
+<rect x="702" y="155" width="292" height="100" rx="10" fill="#E3F4F0" stroke="#78B5A9" stroke-width="2"/>
+<text x="848.0" y="197.4" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="24" fill="#086A61" font-weight="700" text-anchor="middle">SQLite 事务</text>
+<text x="848.0" y="228.3" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="21" fill="#173A50" font-weight="400" text-anchor="middle">成绩、证据、任务</text>
+<rect x="353" y="155" width="292" height="100" rx="10" fill="#EDF4F8" stroke="#A2BECE" stroke-width="2"/>
+<text x="499.0" y="197.4" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="24" fill="#173A50" font-weight="700" text-anchor="middle">按账户读取</text>
+<text x="499.0" y="228.3" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="21" fill="#173A50" font-weight="400" text-anchor="middle">档案、答卷历史页</text>
+<rect x="4" y="155" width="292" height="100" rx="10" fill="#FFF1DD" stroke="#E4BC88" stroke-width="2"/>
+<text x="150.0" y="197.4" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="24" fill="#955016" font-weight="700" text-anchor="middle">按需返回</text>
+<text x="150.0" y="228.3" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="21" fill="#173A50" font-weight="400" text-anchor="middle">结果、修订号、必要状态</text>
+<polyline points="702,206 646,206" stroke="#45616F" fill="none" stroke-width="3.1" stroke-linejoin="round"/>
+<polygon points="646,206 660.3,198.9 660.3,213.1" fill="#45616F"/>
+<polyline points="353,206 297,206" stroke="#45616F" fill="none" stroke-width="3.1" stroke-linejoin="round"/>
+<polygon points="297,206 311.3,198.9 311.3,213.1" fill="#45616F"/>
+</svg>

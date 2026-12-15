@@ -1,5 +1,14 @@
 # SkillPath 本地演示服务
 
+## 12 月 15 日修订
+
+[完整复核](../assignment3/acceptance.md) ｜ [共享部署与代理演练](../validation/phase3/proxy.md) ｜ [账户与双备份测试](../validation/check_recovery_order.py)
+
+* 学习档案 K01–K08 只用关联即时及有资格的同题复习作基础判定。K09 和 K10 只采纳正式卷。月报告知正式、固定与练习分母，封账 v2 对应 formal_performance、fixed_performance、practice_activity，历史 v1 不改写。原先的 performance 字段仅供兼容。
+* 题面版本与评分版本分开。旧卷缺省 v1，新卷 v2。未交不返回标准答案或错因键。已交保留 first_response、rubric_version 和 needs_review。漏答仍在交卷分母内，概念统计的 attempts 只计实答，omitted 单列。重试不得追加第二条首答。
+* 多账户日志删除必须携带当前会话预览的 preview_token，10 分钟失效。缺失返回 400，内容变化或到期返回 409。注销撤销应传当前 deletion_request_id 作为 request_id，首次撤销兼容旧客户端。发生过撤销后必须带本次编号。个人单档案沿用原契约。
+* SQLite 备份、最新删除账本和独立权益清单缺一不可。默认清单在账本同级 rights 目录，可用 SKILLPATH_RIGHTS_DIR 将其独立保管。旧库先核实当前权威版本，再在停写窗口首次启动升级并重新备份。预览只读 `py -3 -B validation/preview_upgrade.py 备份路径`。恢复前验证邀请身份与账本顺序，旧会话全部失效。
+
 ## 第三阶段增量
 
 以下路径均以 `/api` 为前缀。原版页面和固定选择题仍可用。K09/K10 的试点档案从建档开始只将正式题组纳入掌握、趋势和封账。原有封账不重算。[运行模式及测试](../validation/phase3/learning-flow.md)
@@ -7,7 +16,8 @@
 | 入口 | 约定 |
 | --- | --- |
 | `GET /state?view=home` | 首页和图谱的精简状态。返回服务器时间、修订号、档案模式、准入、任务和分知识点资格。答卷、日志和完整报告按需读取。 |
-| `GET /state` | 完整状态。两种状态都使用 `quiz_eligibility`。可用动作包括 study、immediate、wait、review、resume、exhausted、blocked。原因和时刻由服务器判定。 |
+| `GET /state?view=screen` | 保留详细页面数据，略去长时间线。report.observed_topics_count 为本月实际作答知识点数，含练习。任务写入和交卷也支持 view=home 或 view=screen。 |
+| `GET /state` | 完整状态。三种状态都使用 `quiz_eligibility`。可用动作包括 study、immediate、wait、review、resume、exhausted、blocked。原因和时刻由服务器判定。 |
 | `GET /topics/{id}/history?limit=20` | 本账户该点的轨迹按时间倒序，每页最多 50 条。续页带 `offset=上一页 next_offset` 和 `snapshot=上一页 snapshot`。跨日、修订号或内容变化时返回 409，从第一页重读。 |
 | `POST /quizzes` | 可选 `request_id` 在同一档案重试。相同请求返回同卷，改参数返回 409。正式卷传 `formal=true` 及关联任务或 `review=true`。正式领卷当时即记录已见，同知识点同阶段的有效原卷优先续答。未到期、间隔不足和题组耗尽时直接拒绝。自愿练习需另发请求。 |
 | `GET /quizzes/{id}` | 仅本人可查，未交只给公开题面和原期限，已交可查询首次结果。未交过期 410，外部账户 404，未登录的多账户请求 401。 |

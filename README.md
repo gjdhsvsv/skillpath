@@ -4,6 +4,8 @@ SkillPath 用 Python 基础课程的24个知识点演示目标、计划、学习
 
 第 33 小组第三阶段提交草稿、课堂演示与复跑入口见 [Assignment 3 提交索引](assignment3/README.md)。
 
+[12 月 15 日反馈与验收](assignment3/acceptance.md) ｜ [课堂演示](assignment3/SkillPath_Assignment3.pptx) ｜ [45.52 秒合成演示](assignment3/SkillPath_Assignment3_Demo.mp4) ｜ [试用准备](validation/phase3/trial.md)
+
 ## 第三阶段快速运行
 
 Windows 安装 Python 3.10 或更高版本后，在项目目录双击 [start-skillpath.cmd](start-skillpath.cmd)。浏览器会打开本机服务。第一次建立独立演示库，之后使用同一个文件，方便隔天回访。关闭服务按 Ctrl+C。
@@ -15,6 +17,7 @@ Windows 安装 Python 3.10 或更高版本后，在项目目录双击 [start-ski
 | `.\start-skillpath.cmd` | 继续本机 K09/K10 演示档案，数据在用户目录下的 `.skillpath-demo/group33-poc.sqlite3`。 |
 | `.\start-skillpath.cmd fresh` | 新建临时演示库，保留原文件。适合重复演示当天任务。 |
 | `.\start-skillpath.cmd learner` | 无样例成绩的独立学习档案，从 K01 先修学习起步。 |
+| [verify-skillpath.cmd](verify-skillpath.cmd) | 双击复验 55 项反馈专项，使用独立临时库。真实用户试用与目标主机验收另计。 |
 | `py -3 -B validation/check_learning_flow.py` | 无须等待 24 小时。自动启动临时本机服务并回放测验、排程、月报及兼容流程。 |
 
 在「今日任务」完成 K10 学习，从「开始今日测验」领卷。正式复测需已到复习日且距最近站内接触满 24 小时。要直接看跨日演示，可播放[课堂备用视频](assignment3/SkillPath_Assignment3_Demo.mp4)。[本轮实施及验证记录](validation/phase3/learning-flow.md)列出变更、实测和未放行事项。

@@ -129,10 +129,10 @@ def walk(page, base, clock, evidence_screenshot):
     caption(page, "D+2 · 到期复测", "演示时钟向前拨 48 小时。进入 K10 到期复测。", 3100)
     due.click()
     open_quiz(page, "K10-D@v1")
-    caption(page, "D+2 · K10-D@v1", "首次收到同目标变式。前两答刻意把停止值算入。", 2300)
+    caption(page, "D+2 · K10-D@v1", "本档案首次收到同目标变式。前两答刻意把停止值算入。", 2300)
     answer(page, ["4, 5, 6, 7, 8", "9, 6, 3, 0", "[]"])
     expect(page.locator(".result-score")).to_have_text("1 / 3")
-    expect(page.get_by_text("未见题", exact=False)).to_be_visible()
+    expect(page.get_by_text("本档案此前未发过", exact=False)).to_be_visible()
     caption(page, "D+2 · 延迟 1/3", "两道题错在停止值。进入月报追溯这次交卷的原答。", 3800)
 
     topic = go_to_report(page, "掌握度 66.7% · 4 / 6 题")
