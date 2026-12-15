@@ -203,6 +203,9 @@ class DemoApp:
         with self.write_turn(), closing(self.connection()) as db, db:
             account_id = invite_account(db, username, password)
             now = self.now()
+            assignment = uuid4().hex
+            db.execute('INSERT INTO pilot_assignment VALUES (?, ?)', (account_id, assignment))
+            self.record_right(db, account_id, 'reserve', now, assignment=assignment)
             data = seed(now, phase3_poc=phase3_poc, learner=not phase3_poc, admitted=admitted)
             data['account']['name'] = username
             db.execute('INSERT INTO profile(id,body,maintenance_at) VALUES (?,?,?)',

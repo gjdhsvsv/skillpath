@@ -195,6 +195,8 @@ def record_right(db, path, owner, kind, now, *, journal_ids=(), export_ids=(), *
         _, events, cursor = _read_rights(db, path)
         if not cursor or cursor[0] != len(events):
             raise ValueError('Unapplied account changes require a verified restart')
+        if kind == 'reserve' and any(e['account_id'] == owner for e in events):
+            raise ValueError('Account number already reserved')
         record = None
         if kind in ('account', 'journals'):
             record = {'kind': kind, 'account_id': owner, 'at': now.isoformat(),
@@ -220,6 +222,8 @@ def _project_rights(events):
                 or type(owner) is not int or not 0 < owner < 2**63):
             raise ValueError('Invalid account operation order')
         seen.add(op)
+        if kind == 'reserve':
+            continue
         if kind == 'erasure':
             state = states.get(owner, {})
             if 'request_id' in event and (not event['request_id']
@@ -258,6 +262,55 @@ def erase_account(db, account_id):
     return db.execute('DELETE FROM pilot_accounts WHERE id = ?', (account_id,)).rowcount
 
 
+def _verify_assignments(db, path, events, cursor, live):
+    """Keep an invitation's identity stable even when two backups are restored out of order."""
+    db.execute("""CREATE TABLE IF NOT EXISTS pilot_assignment (
+        account_id INTEGER PRIMARY KEY REFERENCES pilot_accounts(id) ON DELETE CASCADE,
+        assignment TEXT NOT NULL UNIQUE
+    )""")
+    # Before assignment IDs existed the per-registration random value was the only
+    # stable discriminator between two database branches. Keep only a scoped digest
+    # for those invitations. No names, credentials or raw values enter the journal.
+    def legacy_identity(owner):
+        nonce = db.execute('SELECT hex(salt) FROM pilot_accounts WHERE id=?', (owner,)).fetchone()[0]
+        if not _UUID.fullmatch(nonce.lower()):
+            raise ValueError('Unverified legacy registration')
+        return _digest(['legacy-registration-v1', _recovery_id(db), owner, nonce])[:32]
+
+    legacy = set()
+    known = {}
+    for event in events:
+        if event['kind'] != 'reserve':
+            continue
+        owner, key = event['account_id'], event.get('assignment')
+        if owner in known or not isinstance(key, str) or not _UUID.fullmatch(key) or key in known.values():
+            raise ValueError('Inconsistent account assignment history')
+        known[owner] = key
+        if event.get('legacy_binding') is True:
+            legacy.add(owner)
+    before = len(events)
+    current = db.execute("""SELECT a.id, s.assignment FROM pilot_accounts a
+                            LEFT JOIN pilot_assignment s ON s.account_id=a.id""").fetchall()
+    if set(i for i, _ in current) != {r[0] for r in db.execute('SELECT id FROM profile')}:
+        raise ValueError('Incomplete account snapshot')
+    for owner, key in current:
+        if owner in known:
+            if key is None and owner in legacy and legacy_identity(owner) == known[owner]:
+                db.execute('INSERT INTO pilot_assignment VALUES (?, ?)', (owner, known[owner]))
+            elif key != known[owner]:
+                raise ValueError('Account assignment differs from the verified record')
+        elif key or not live or known or (cursor and cursor[0] != before):
+            # Only bootstrap an intact, pre-upgrade authoritative live database.
+            # Never infer ownership for an old, unbound backup or a partial registry.
+            raise ValueError('Account assignments require a verified live migration')
+        else:
+            assignment = legacy_identity(owner)
+            db.execute('INSERT INTO pilot_assignment VALUES (?, ?)', (owner, assignment))
+            _event(events, owner, 'reserve', assignment=assignment, legacy_binding=True)
+    if len(events) > before:
+        _write_manifest(path, _recovery_id(db), events)
+
+
 def _reserve_account_ids(db, records):
     highwater = max((record['account_id'] for record in records), default=0)
     if not highwater:
@@ -273,7 +326,8 @@ def replay_deletions(db, path, *, live=False):
     """Replay the independent ledger in the caller's write transaction."""
     with _LEDGER_LOCK:
         records, events, cursor = _read_rights(db, path, live=live)
-    states = _project_rights(events)
+        states = _project_rights(events)
+        _verify_assignments(db, path, events, cursor, live)
     if cursor and cursor[0] < len(events):
         # An interrupted rights change (or a restored snapshot) is never a
         # basis for preserving an old session. Normal restarts keep sessions.

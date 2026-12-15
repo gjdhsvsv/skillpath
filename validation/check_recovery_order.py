@@ -95,6 +95,26 @@ class AccountOrderTest(unittest.TestCase):
         with self.assertRaises(ApiError):
             self.login()
 
+    def test_switch_backup_points_never_reassigns_an_inactive_member(self):
+        # A newly invited person may have no other activity in the rights journal.
+        backup_database(self.live, self.backup)
+        original = self.app.invite('order-neutral', PASSWORD)
+        later = self.root / 'after-neutral.sqlite'
+        backup_database(self.live, later)
+        restore_database(self.backup, self.out, self.log)
+        self.app = self.open(self.out)
+        replacement = self.app.invite('order-later', PASSWORD)
+        token = self.login('order-later')
+        self.call(token, 'PATCH', 'account/consent', {'enabled': True, 'scope': 'plan'})
+        self.call(token, 'POST', 'account/deletion')
+        out2 = self.root / 'from-second.sqlite'
+        restore_database(later, out2, self.log)
+        self.app = self.open(out2)
+        neutral = self.call(self.login('order-neutral'))['account']
+        self.assertEqual((neutral['status'], neutral['consents']['plan']), ('active', False))
+        self.assertGreater(replacement, original)
+        self.assertGreater(self.app.invite('order-final', PASSWORD), replacement)
+
     def test_crash_after_sync_before_sqlite_commit(self):
         token = self.login()
         request = self.call(token, 'POST', 'account/deletion')['account']
@@ -111,7 +131,8 @@ class AccountOrderTest(unittest.TestCase):
         self.now += timedelta(days=8)
         self.app.tick()
         self.assertIsNone(self.call(self.login())['account']['deletion_due_at'])
-        self.assertEqual(json.loads(self.manifest.read_bytes())['sequence'], 2)
+        self.assertEqual([r['kind'] for r in json.loads(self.manifest.read_bytes())['events']],
+                         ['reserve', 'request', 'cancel'])
 
     def test_lost_response_after_commit(self):
         token = self.login()
@@ -121,7 +142,8 @@ class AccountOrderTest(unittest.TestCase):
         pending = self.call(token)['account']
         self.now += timedelta(minutes=5)
         self.assertEqual(self.call(token, 'POST', 'account/deletion')['account'], pending)
-        self.assertEqual(json.loads(self.manifest.read_bytes())['sequence'], 1)
+        self.assertEqual([r['kind'] for r in json.loads(self.manifest.read_bytes())['events']],
+                         ['reserve', 'request'])
 
     def test_stale_log_or_control_file_blocks_publication(self):
         token = self.login()
@@ -147,11 +169,31 @@ class AccountOrderTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.open(self.live)
 
+    def test_interrupted_invitation_keeps_the_unused_number_reserved(self):
+        import demo_server
+        with patch.object(demo_server, 'seed', side_effect=RuntimeError('interrupted invitation')):
+            with self.assertRaises(RuntimeError):
+                self.app.invite('order-incomplete', PASSWORD)
+        self.app = self.open(self.live)
+        self.assertGreater(self.app.invite('order-next', PASSWORD), self.owner + 1)
+        with self.assertRaises(ApiError):
+            self.login('order-incomplete')
+
+    def test_mismatched_assignment_is_never_replayed(self):
+        backup_database(self.live, self.backup)
+        import sqlite3
+        with closing(sqlite3.connect(self.backup)) as db, db:
+            db.execute('UPDATE pilot_assignment SET assignment=?', ('0' * 32,))
+        with self.assertRaisesRegex(ValueError, 'assignment'):
+            restore_database(self.backup, self.out, self.log)
+        self.assertFalse(self.out.exists())
+
     def test_invited_legacy_live_profile_seeds_control_history(self):
         token = self.login()
         before = self.call(token, 'POST', 'account/deletion')['account']
         with closing(self.app.connection()) as db, db:
             db.execute('DROP TABLE rights_checkpoint')
+            db.execute('DROP TABLE pilot_assignment')
             body = json.loads(db.execute('SELECT body FROM profile WHERE id=?', (self.owner,)).fetchone()[0])
             body['account'].pop('deletion_request_id')
             db.execute('UPDATE profile SET body=? WHERE id=?', (json.dumps(body), self.owner))
