@@ -6,6 +6,7 @@ import secrets
 import sqlite3
 from datetime import timedelta
 from http.cookies import CookieError, SimpleCookie
+from urllib.parse import urlsplit
 
 from demo_workflows import ApiError, conflict, invalid
 
@@ -14,6 +15,22 @@ SESSION_LIFETIME = timedelta(hours=8)
 NAME = re.compile(r'[a-z][a-z0-9_-]{2,31}')
 TOKEN = re.compile(r'[A-Za-z0-9_-]{43}')
 HASH_ROUNDS = 600_000
+
+
+def validate_public_origin(value):
+    """Require one canonical HTTPS origin as sent by browsers, with no URL path."""
+    if not isinstance(value, str) or not value.isascii() or not value.startswith('https://'):
+        raise ValueError('Expected https://host or https://host:port')
+    parts = urlsplit(value)
+    host, port = parts.hostname or '', parts.port
+    if not host or len(host) > 253 or any(
+            not re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?', label)
+            for label in host.split('.')):
+        raise ValueError('Expected a DNS hostname or IPv4 address')
+    canonical = 'https://' + host + (f':{port}' if port not in (None, 443) else '')
+    if port == 0 or value != canonical:
+        raise ValueError('Use a lowercase HTTPS origin without credentials, default port, path, query or fragment')
+    return canonical
 
 
 def init_auth(db):

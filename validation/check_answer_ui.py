@@ -38,7 +38,7 @@ def exercise(page, case):
     expect(fields.nth(2)).to_have_value("0次或1次")
     require(not sends, "No grade request while checking format")
     fields.nth(2).fill("零次")
-    with page.expect_response("**/api/quizzes/*/submit") as response:
+    with page.expect_response("**/api/quizzes/*/submit?view=home") as response:
         button(page, "提交作答").click()
     expect(page.locator(".result-score")).to_have_text("3 / 3")
     rows = response.value.json()["results"]

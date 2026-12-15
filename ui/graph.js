@@ -15,7 +15,7 @@ function pathView() {
 function openNode(id, trigger) {
   const node = topic(id);
   if (!node) return;
-  const paged = !standalone && (controller.state.view === "home" || node.evidence_timeline?.length > 20);
+  const paged = !standalone && (!node.evidence_timeline || node.evidence_timeline.length > 20);
   const history = {id,events:[],offset:0,snapshot:null};
   controller.nodeHistory = history;
   controller.selectedNode = id;

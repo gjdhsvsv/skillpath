@@ -143,10 +143,18 @@ def current_report(data, now, topics=None, *, shared_projections=None, eligibili
     on_time = sum(task.get('completed_on_time', False) for task in committed)
     learning = knowledge_report(data, now, shared_projections=shared_projections)
     apply_quiz_eligibility(learning, eligibility if eligibility is not None else quiz_eligibility(data, now))
+    # Participation matches the visible quiz timeline, including practice. It is
+    # independent of the narrower evidence admitted to the mastery calculation.
+    observed_topics = {
+        row['topic_id'] for row in data['evidence']
+        if row['date'].startswith(month) and row.get('valid', True)
+        and not sample_record(row) and instant(row['submitted_at']) <= now
+    }
     return {
         'month': month, 'as_of': today, 'committed': len(committed), 'completed_on_time': on_time,
         'completion_rate': monthly_rate(len(committed), on_time),
         'quiz_batches': reported_quiz_batches(data, now),
+        'observed_topics_count': len(observed_topics),
         'journal_count': sum(row['date'].startswith(month) for row in data['logs']),
         'strong_topics': [row['id'] for row in topics if row['core_state'] == 'mastered'],
         'weak_topics': [row['id'] for row in topics if row['core_state'] == 'weakened'],
@@ -154,16 +162,17 @@ def current_report(data, now, topics=None, *, shared_projections=None, eligibili
     }
 
 
-def state_view(data, now, *, home=False):
-    shared_projections = {}
-    topics = topic_projection(data, now, timeline=not home, shared_projections=shared_projections)
+def state_view(data, now, *, home=False, screen=False):
+    shared_projections = None if home else {}
+    topics = topic_projection(data, now, timeline=not (home or screen), shared_projections=shared_projections)
     if home:
         for topic in topics:
             topic.pop('evidence', None)  # First answers belong to the report and scoped history.
     active_plan = data['history'][-1] if data['history'] else {'version': 0, 'backlog': [], 'explanation': ''}
     eligible = quiz_eligibility(data, now)
     view = {
-        'view': 'home' if home else 'full', 'revision': data.get('revision', 0), 'server_now': now.isoformat(),
+        'view': 'home' if home else 'screen' if screen else 'full',
+        'revision': data.get('revision', 0), 'server_now': now.isoformat(),
         'profile_mode': data.get('profile_mode', 'demo'), 'admission': admission_view(data, now),
         'today': now.date().isoformat(), 'topics': topics,
         'tasks': [task_view(row, now) for row in data['tasks']],

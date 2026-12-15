@@ -38,7 +38,7 @@ def fixed_quiz(page, review=False):
     expect(questions).to_have_count(3)
     for index, choice in enumerate(K01):
         questions.nth(index).locator(f'input[type="radio"][value="{choice}"]').check()
-    with page.expect_response('**/api/quizzes/*/submit') as submitted:
+    with page.expect_response('**/api/quizzes/*/submit?view=home') as submitted:
         button(page, '提交作答').press('Enter')
     result = submitted.value.json()
     expected = 'delayed' if review else 'immediate'

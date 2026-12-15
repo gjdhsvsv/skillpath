@@ -100,6 +100,9 @@ function setMessage(message, error = false) {
   clearTimeout(setMessage.timer);
   setMessage.timer = setTimeout(() => toast.classList.remove("on"), 3400);
 }
+// Only journal, report and account need complete page data. All topic timelines are paged.
+const needsDetails = route => ["journal","report","account"].includes(route);
+const statePath = route => needsDetails(route) ? "/state?view=screen" : "/state?view=home";
 async function api(path, method = "GET", data) {
   const response = await fetch("/api" + path, {
     method,
@@ -110,6 +113,12 @@ async function api(path, method = "GET", data) {
     const code = value?.error?.code;
     if (code === "sign_in_required" && controller.state) restartSession();
     throw Object.assign(new Error(value?.error?.message || `请求失败（${response.status}）`),{status:response.status,code});
+  }
+  const owner = value?.state?.account || value?.account;
+  if (owner && controller.session?.required && owner.status !== "deleted" &&
+      owner.name !== controller.session.username) {
+    restartSession();
+    throw new Error("会话已变更，请重新登录。");
   }
   return value;
 }
@@ -175,8 +184,8 @@ async function loadSession() {
         return;
       }
     }
-    const summary = ["","#home","#today","#path"].includes(location.hash);
-    const state = await api(summary ? "/state?view=home" : "/state");
+    const hash = location.hash.slice(1);
+    const state = await api(statePath(LEGACY_ROUTES[hash] || hash));
     openApp(state);
     if (state.account.status !== "deleted") await restoreQuizOnLoad();
   } catch (error) {
@@ -212,7 +221,7 @@ function update(state, message) {
   if (message) setMessage(message);
 }
 async function write(path, method, data, message, savedForm) {
-  const state = await api(path, method, data);
+  const state = await api(path.startsWith("/tasks/") ? path + "?view=home" : path, method, data);
   // Saving one settings panel must not discard edits made in the other two.
   const drafts = $$('[data-form="goal"],[data-form="weekly"],[data-form="exception"]')
     .filter(form => form.dataset.dirty && form.dataset.form !== savedForm)
@@ -252,10 +261,11 @@ async function navigate() {
   const canonical = LEGACY_ROUTES[hash] || hash;
   const route = Object.hasOwn(ROUTES,canonical) ? canonical : "home";
   if (!controller.state) return;
-  if (controller.state.view === "home" && !["home","path"].includes(route)) {
+  while (controller.state.view === "home" && needsDetails(route) &&
+         controller.state.account.status !== "deleted") {
     const before = controller.state;
     try {
-      const next = await api("/state");
+      const next = await api(statePath(route));
       if (location.hash.slice(1) !== hash || reloadingSession) return;
       if (controller.state === before) receiveState(next);
     } catch (error) {
@@ -276,6 +286,11 @@ async function navigate() {
 function render() {
   const state = controller.state;
   const active = state.account.status === "deleted" ? "account" : controller.route;
+  if (state.view === "home" && needsDetails(active) && state.account.status !== "deleted") {
+    // A write may finish after navigation. Never draw a report from an abbreviated response.
+    void navigate();
+    return;
+  }
   const railPage = active === "replan" ? "plan" : active;
   $(".u-name").textContent = controller.session?.username || (state.profile_mode === "demo" ? "演示学习者" : state.account.name || "学习者");
   $(".u-goal").textContent = state.goal?.stage || "SkillPath";
@@ -749,14 +764,14 @@ async function readSnapshot(id) {
     if ([403,404,410].includes(error.status) || error.code === "quiz_expired") {
       clearDraft(id);
       if (controller.attempt?.id === id) resetQuiz();
-      update(await api("/state"));
+      update(await api(statePath(controller.route)));
     }
     throw error;
   }
 }
 async function resumeQuiz(id) {
   const attempt = await readSnapshot(id);
-  const state = await api("/state");
+  const state = await api(statePath(controller.route));
   if (reloadingSession) return;
   applySnapshot(attempt);
   receiveState(state);
@@ -795,7 +810,9 @@ async function refreshEligibility(onFocus = false) {
   if (controller.pending || reloadingSession) return scheduleEligibilityRefresh();
   const previous = controller.state;
   try {
-    const state = await api(previous.view === "home" ? "/state?view=home" : "/state");
+    const activeRoute = controller.route;
+    const state = await api(statePath(activeRoute));
+    if (activeRoute !== controller.route) return scheduleEligibilityRefresh();
     if (previous !== controller.state || controller.pending) return scheduleEligibilityRefresh();
     if (controller.session?.required && state.account.name !== controller.session.username) return restartSession();
     const now = Date.parse(state.server_now) || Date.now()+clockOffset;
@@ -1032,14 +1049,14 @@ Object.assign(FORMS,{
     } catch (error) {
       if (!error.status || error.status >= 500) throw new Error("发题结果未确认。请在这里重试，将核对同一次发题。");
       quizStorage(key,null);
-      if ([409,410].includes(error.status)) update(await api("/state"));
+      if ([409,410].includes(error.status)) update(await api(statePath(controller.route)));
       throw error;
     }
     if (reloadingSession) return;
     quizStorage(key,null);
     applySnapshot(attempt);
     controller.preview = null;
-    try { receiveState(await api("/state")); }
+    try { receiveState(await api(statePath(controller.route))); }
     catch { /* The newly issued snapshot remains usable offline. */ }
     render();
   },
@@ -1066,7 +1083,7 @@ Object.assign(FORMS,{
     let result;
     let priorSubmission = false;
     try {
-      result = await api(`/quizzes/${encodeURIComponent(id)}/submit`,"POST",data);
+      result = await api(`/quizzes/${encodeURIComponent(id)}/submit?view=home`,"POST",data);
     } catch (error) {
       if (reloadingSession) return;
       // A dropped response is not proof of failure. Never issue another form.
@@ -1084,7 +1101,7 @@ Object.assign(FORMS,{
     if (result.state) update(result.state,"测验已提交，可查看结果和证据。");
     else {
       render();
-      update(await api("/state"),priorSubmission ? "此卷已有成绩。本次修改未保存，以下为首次提交结果。" : "已核对原卷的提交结果。");
+      update(await api(statePath(controller.route)),priorSubmission ? "此卷已有成绩。本次修改未保存，以下为首次提交结果。" : "已核对原卷的提交结果。");
     }
   },
   goal:form => {

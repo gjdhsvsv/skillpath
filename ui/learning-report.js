@@ -208,7 +208,7 @@ function selfReportPanel(topics) {
 function reportParticipation(report,logs,learning) {
   const recordedLogs = logs.filter(item => item.date.startsWith(report.month) && item.source !== "sample" && !item.id.startsWith("sample-"));
   const minutes = recordedLogs.reduce((sum,log) => sum + (log.minutes || 0),0);
-  const observedTopics = controller.state.topics.filter(row => row.evidence_timeline?.some(event =>
+  const observedTopics = report.observed_topics_count ?? controller.state.topics.filter(row => row.evidence_timeline?.some(event =>
     event.kind === "quiz" && event.source === "observed" && event.date.startsWith(report.month))).length;
   const rate = report.committed ? (report.completed_on_time / report.committed * 100).toFixed(1) + "%" : "—";
   const metrics = [

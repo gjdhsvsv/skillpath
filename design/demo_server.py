@@ -34,7 +34,7 @@ from demo_workflows import (
 )
 from pilot_auth import (
     check_credentials, init_auth, invite as invite_account, read_cookie, revoke_session, session_cookie,
-    session_owner, start_session,
+    session_owner, start_session, validate_public_origin,
 )
 from pilot_questions import public_question
 from quiz_storage import GradedPapers
@@ -445,16 +445,20 @@ class DemoApp:
             self._run(publish_archives, account_id=account_id)
 
     def route(self, method, parts, params, body, *, session_token=None):
+        def requested_state(data, now):
+            mode = params.get('view')
+            return state_view(data, now, home=mode == ['home'], screen=mode == ['screen'])
+
         def with_state(data, now, extra=None, *, nested=False):
             def render():
-                view = state_view(data, now)
+                view = requested_state(data, now)
                 return {**extra, 'state': view} if nested else {**view, **(extra or {})}
             # The per-request snapshot is private to this transaction. Render it after commit.
             return render if self.multi_pilot else render()
 
         def handle(data, now, db, account_id=1):
             if (method, parts) == ('GET', ('state',)):
-                return state_view(data, now, home=params.get('view') == ['home'])
+                return requested_state(data, now)
             if data['account']['status'] == 'deleted':
                 raise ApiError(410, 'account_deleted', '此演示账户已注销。')
             if method == 'GET' and len(parts) == 3 and parts[0] == 'topics' and parts[2] == 'history':
@@ -693,12 +697,24 @@ class DemoHandler(BaseHTTPRequestHandler):
 
     def dispatch(self):
         try:
-            host = self.headers.get('Host')
-            port = self.server.server_port
-            allowed = {f'127.0.0.1:{port}', f'localhost:{port}'}
-            origin = self.headers.get('Origin')
-            if host not in allowed or (origin and origin != f'http://{host}'):
-                raise ApiError(403, 'forbidden_origin', '请从本机演示地址访问。')
+            # Trust only the configured origin and original headers. A same-host proxy
+            # terminates TLS and preserves Host and Origin. Forwarded fields are ignored.
+            hosts = self.headers.get_all('Host', [])
+            origins = self.headers.get_all('Origin', [])
+            origin = self.server.origins.get(hosts[0]) if len(hosts) == 1 else None
+            write = self.command not in {'GET', 'HEAD'}
+            if (not origin or (origins and origins != [origin])
+                    or (self.server.public_origin and write and not origins)):
+                # Discard the proxy's bounded request body without parsing it. On
+                # Windows an early close with unread bytes can discard the 403.
+                size = self.headers.get('Content-Length', '0')
+                if write and size.isascii() and size.isdigit() and len(size) <= 6 and 0 < int(size) <= 128_000:
+                    self.connection.settimeout(1)
+                    try:
+                        self.rfile.read(int(size))
+                    except TimeoutError:
+                        pass
+                raise ApiError(403, 'forbidden_origin', '请从配置的访问地址打开页面。')
             route = urlsplit(self.path)
             path = unquote(route.path)
             if path.startswith('/api/'):
@@ -706,6 +722,8 @@ class DemoHandler(BaseHTTPRequestHandler):
                 token = read_cookie(self.headers.get('Cookie'))
                 if path == '/api/session':
                     data, cookie = self.server.app.session(self.command, token, body)
+                    if cookie and self.server.public_origin:
+                        cookie += '; Secure'
                     self.send_json(200, data, {'Set-Cookie': cookie} if cookie else None)
                     return
                 result = self.server.app.route(self.command, tuple(path[5:].split('/')), parse_qs(route.query),
@@ -742,10 +760,20 @@ class DemoHandler(BaseHTTPRequestHandler):
 class DemoServer(ThreadingHTTPServer):
     request_queue_size = 64
 
-    def __init__(self, address, app):
+    def __init__(self, address, app, *, public_origin=None):
+        if address[0] != '127.0.0.1':
+            raise ValueError('DemoServer binds to 127.0.0.1 only')
+        if public_origin is not None and not app.multi_pilot:
+            raise ValueError('Public origin requires invited multi-account mode')
+        self.public_origin = validate_public_origin(public_origin) if public_origin is not None else None
         self.app = app
         self._connection_owner = None
         super().__init__(address, DemoHandler)
+        if self.public_origin:
+            self.origins = {urlsplit(self.public_origin).netloc: self.public_origin}
+        else:
+            self.origins = {f'{host}:{self.server_port}': f'http://{host}:{self.server_port}'
+                            for host in ('127.0.0.1', 'localhost')}
         app.attach_profile_connection()
         self._connection_owner = app
         self.worker_stop = threading.Event()
@@ -779,6 +807,8 @@ def main():
     parser.add_argument('--admit-pilot', action='store_true',
                         help='operator confirms prerequisites for K09/K10 access on a new learner or invitation')
     parser.add_argument('--multi-pilot', action='store_true', help='require invited sessions and separate profile rows')
+    parser.add_argument('--public-origin', metavar='https://host[:port]',
+                        help='accept only this browser origin behind a same-host HTTPS proxy (multi-pilot only)')
     parser.add_argument('--deletion-log', type=Path, help='independent deletion ledger for multi-account mode')
     parser.add_argument('--invite', metavar='USERNAME', help='provision an invited account locally and exit')
     args = parser.parse_args()
@@ -786,6 +816,13 @@ def main():
         parser.error('multi-account mode requires --multi-pilot and --deletion-log; --invite is local to that mode')
     if args.learner and args.multi_pilot:
         parser.error('Use --learner only in single mode. Invitations already start without sample data.')
+    if args.public_origin is not None:
+        if not args.multi_pilot or args.invite:
+            parser.error('--public-origin is only for serving --multi-pilot behind a same-host HTTPS proxy')
+        try:
+            validate_public_origin(args.public_origin)
+        except ValueError as error:
+            parser.error(f'Invalid --public-origin. {error}')
     if args.admit_pilot and (args.phase3_poc or not (args.invite or args.learner)):
         parser.error('--admit-pilot requires a learner profile or a non-demo invitation')
     try:
@@ -801,11 +838,11 @@ def main():
     except (ApiError, ValueError, OSError) as error:
         parser.exit(2, f'{error}\n')
     try:
-        bound_server = DemoServer(('127.0.0.1', args.port), app)
+        bound_server = DemoServer(('127.0.0.1', args.port), app, public_origin=args.public_origin)
     except OSError as error:
         parser.exit(2, f'Cannot start the local service on port {args.port}. Try --port 8766. {error}\n')
     with bound_server as server:
-        url = f'http://127.0.0.1:{server.server_port}/'
+        url = (server.public_origin or f'http://127.0.0.1:{server.server_port}') + '/'
         print(f'SkillPath: {url}', flush=True)
         if args.open_browser:
             import webbrowser

@@ -22,7 +22,7 @@ function datetimeMarkup(value) {
 }
 async function showDeletedAccount() {
   try {
-    const next = await api("/state");
+    const next = await api(statePath(controller.route));
     if (next.account.status !== "deleted") return false;
     const dialog = $("#dialog");
     if (dialog.open) dialog.close("cancel");
@@ -163,7 +163,7 @@ async function requestExport() {
   if (exportPending(job)) void watchExport(job.id);
 }
 async function refreshAccountData() {
-  const next = await api("/state");
+  const next = await api(statePath(controller.route));
   update(next,"导出状态已刷新。");
 }
 async function downloadExport(id) {
