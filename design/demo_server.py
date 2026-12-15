@@ -2,9 +2,11 @@
 
 import argparse
 import csv
+import hmac
 import io
 import json
 import mimetypes
+import secrets
 import sqlite3
 import threading
 import traceback
@@ -111,6 +113,8 @@ class DemoApp:
         self._writer = threading.Lock()
         self._rights_pending = False
         self._rights_blocked = False
+        # Confirmation is short-lived. A restart requires a fresh preview.
+        self._journal_preview_key = secrets.token_bytes(32) if multi_pilot else None
         self._metrics_lock = threading.Lock()
         with closing(self.connection()) as db, db:
             tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
@@ -468,10 +472,28 @@ class DemoApp:
                     raise invalid('区间结束日期早于开始日期。')
                 return [row for row in data['logs'] if first <= row['date'] <= last], ('range', first, last)
 
-            def remove_journals(rows, scope):
+            def journal_impact(rows, scope, *, confirming=False):
+                supplied = body.get('preview_token')
+                if self.multi_pilot and confirming and (
+                        not isinstance(supplied, str) or not supplied.strip()
+                        or len(supplied) > 160 or not supplied.isascii()):
+                    raise invalid('请先预览日志删除影响，再确认删除。')
                 impact, packages = journal_delete_preview(data, rows, scope, now)
-                if 'preview_token' in body and not same_preview(body['preview_token'], impact['preview_token']):
-                    raise ApiError(409, 'delete_preview_stale', '删除范围或影响已变化，请重新预览。')
+                if self.multi_pilot:
+                    expiry = (supplied.partition('~')[0] if confirming else
+                              (now + timedelta(minutes=10)).isoformat())
+                    # The impact fingerprint already binds both scope and matching rows.
+                    message = json_text([account_id, session_token, expiry, impact['preview_token']])
+                    signature = hmac.digest(self._journal_preview_key, message.encode(), 'sha256').hex()
+                    impact.update(preview_token=expiry + '~' + signature, preview_expires_at=expiry)
+                if confirming and 'preview_token' in body and (
+                        not same_preview(supplied, impact['preview_token']) or
+                        self.multi_pilot and now >= datetime.fromisoformat(impact['preview_expires_at'])):
+                    raise ApiError(409, 'delete_preview_stale', '预览已失效或删除影响已变化，请重新预览。')
+                return impact, packages
+
+            def remove_journals(rows, scope):
+                impact, packages = journal_impact(rows, scope, confirming=True)
                 ids = set(impact['journal_ids'])
                 if ids:
                     if self.multi_pilot:
@@ -521,11 +543,11 @@ class DemoApp:
                     data['revision'] += 1
                 case ('POST', ('journals', 'delete-preview')):
                     rows, scope = by_range(body.get('start'), body.get('end'))
-                    return journal_delete_preview(data, rows, scope, now)[0]
+                    return journal_impact(rows, scope)[0]
                 case ('POST', ('journals', journal_id, 'delete-preview')):
-                    return journal_delete_preview(data, [find_journal(journal_id)], ('journal', journal_id), now)[0]
+                    return journal_impact([find_journal(journal_id)], ('journal', journal_id))[0]
                 case ('DELETE', ('journals', journal_id)):
-                    if 'preview_token' in body:
+                    if not self.multi_pilot and 'preview_token' in body:
                         rows = [row for row in data['logs'] if row['id'] == journal_id]
                     else:
                         rows = [find_journal(journal_id)]
@@ -556,10 +578,13 @@ class DemoApp:
                 case ('DELETE', ('account', 'deletion')):
                     if self.multi_pilot and data['account']['deletion_due_at']:
                         request_id = data['account']['deletion_request_id']
-                        if body.get('request_id', request_id) != request_id:
+                        # Legacy clients may cancel a first request without an ID. After a
+                        # cancellation, a delayed retry must never cancel a subsequent request.
+                        fallback = None if data['account'].get('prior_cancellation') else request_id
+                        if body.get('request_id', fallback) != request_id:
                             raise ApiError(409, 'deletion_request_changed', '注销申请已改变，请刷新后核对。')
                         self.record_right(db, account_id, 'cancel', now, request_id=request_id)
-                        data['account']['deletion_request_id'] = None
+                        data['account'].update(deletion_request_id=None, prior_cancellation=True)
                     data['account'].update(status='active', deletion_due_at=None)
                 case ('POST', ('exports',)):
                     key = uuid4().hex

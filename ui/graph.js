@@ -27,7 +27,7 @@ function openNode(id, trigger) {
   const review = reviewInfo(node);
   const next = review.next_review_at ? formatDate(review.next_review_at,{year:"numeric",month:"long",day:"numeric"}) : null;
   const evidence = node.formal_evidence || node.foundation_evidence;
-  const summary = node.score == null ? "暂无有效测验证据" : `窗口分数 ${node.score}% · ${node.days} 个证据日 · ${evidence ? `${evidence.correct} / ${evidence.questions} 题` : `${node.questions} 题`}`;
+  const summary = node.score == null ? (node.evidence_kind === "fixed" ? "待补测。仅凭练习无法判断是否达标，请先完成关联学习和即时测验。" : "暂无有效测验证据") : `窗口分数 ${node.score}% · ${node.days} 个证据日 · ${evidence ? `${evidence.correct} / ${evidence.questions} 题` : `${node.questions} 题`}`;
   const canQuiz = controller.state.quiz_topics.includes(id);
   const gate = eligibilityFor(id);
   const selfQuiz = action("topic-quiz","自测本知识点",{value:id,css:gate ? "sm" : "primary",write:true});
@@ -39,6 +39,7 @@ function openNode(id, trigger) {
     <dl class="node-status-pair"><div><dt>掌握度</dt><dd>${nodeBadge(node)}</dd></div><div><dt>复习安排</dt><dd>${reviewBadge(review.state,node.id)}${next ? `<small>${h(next)}</small>` : ""}</dd></div></dl>
     <div class="d-sec"><h2 class="d-label">前置知识</h2>${prereqs || "无"}</div>
     <div class="d-sec"><h2 class="d-label">证据轨迹</h2><p class="d-text">${h(summary)}</p>
+      ${coverageNote(id) ? `<p class="quiet">${h(coverageNote(id))}</p>` : ""}
       ${node.evidence_kind === "fixed" ? '<p class="quiet">固定题只反映同题表现。自由练习不解锁后续课程。</p>' : ""}
       ${node.days === 1 && evidence ? '<p class="quiet">目前只有一个证据日。首次满分也需要在另一天复习，才能判断掌握情况。</p>' : ""}
       <div id="nodeHistory" aria-live="polite">${paged ? '<p class="quiet">正在读取证据…</p>' : nodeTimeline(node)}</div></div>

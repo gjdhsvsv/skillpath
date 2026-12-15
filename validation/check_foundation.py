@@ -164,6 +164,11 @@ class FoundationTest(unittest.TestCase):
                     update_task(copy, study, action, now)
                 copy['profile_mode'] = 'learner'
                 snapshot = deepcopy(copy)
+                from preview_upgrade import differences
+                diff = differences(copy, now)
+                self.assertEqual(diff["changes"]["K01"]["before"]["core_state"], "mastered")
+                self.assertEqual(diff["changes"]["K01"]["after"]["core_state"], "unassessed")
+                self.assertEqual(diff["future"][0]["protected"], bool(action))
                 self.assertEqual(node(copy, now)['core_state'], 'unassessed')
                 seal_reports(copy, now)
                 self.assertEqual(copy, snapshot)

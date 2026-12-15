@@ -328,17 +328,39 @@ def batch_trace(row):
             **formal_trace(row)}
 
 
-def formal_recommendation(delayed):
+def omitted_answer(item):
+    """Neither an explicit empty sequence nor an integer zero is a blank."""
+    if item.get('error_tag') == 'no_response':
+        return True
+    if 'first_response' not in item:
+        return False  # Fixed-choice papers store selected option indices.
+    raw = item['first_response']
+    return raw is None or (isinstance(raw, str) and not raw.strip())
+
+
+def unresolved_answer(item):
+    return item.get('needs_review') or item.get('error_tag') == 'unclassified'
+
+
+def formal_recommendation(delayed, window=()):
     if not delayed:
         # The live view supplies the same eligibility decision used for issuing a quiz.
         return {'kind': 'wait_for_review', 'basis': None}
     latest = delayed[-1]
     errors = [item for item in latest['items'] if not item['correct']]
     if not errors:
-        return {'kind': 'follow_plan', 'basis': latest['id']}
+        # The mastery window is newest first and can span a month boundary.
+        # A perfect latest batch alone does not establish mastery or a future task.
+        prior = next((batch for batch in window if batch['id'] != latest['id']
+                      and batch['correct'] < batch['total']), None)
+        return {'kind': 'consolidate', 'basis': latest['id'],
+                'review_basis': prior['id'] if prior else None}
     practices = PRACTICE.get(latest['topic_id'], {})
-    counts = Counter(item['error_tag'] for item in errors if item.get('error_tag') in practices)
-    detail = {'basis': latest['id'], 'form': latest['form_id'], 'errors': errors, 'error_counts': dict(counts)}
+    answered = [item for item in errors if not omitted_answer(item)]
+    counts = Counter(item['error_tag'] for item in answered
+                     if not unresolved_answer(item) and item.get('error_tag') in practices)
+    detail = {'basis': latest['id'], 'form': latest['form_id'], 'errors': errors,
+              'omitted_count': len(errors) - len(answered), 'error_counts': dict(counts)}
     if not counts:
         return {'kind': 'review_answers', **detail}
     # On a tie, use the first explicitly matched response in question order.
@@ -347,13 +369,21 @@ def formal_recommendation(delayed):
 
 
 def apply_quiz_eligibility(learning, eligibility):
-    """Resolve pending review actions only on the live view, never on stored evidence."""
+    """Prioritize an open paper and only suggest a new one when it can be issued."""
     actions = {'review': 'start_review', 'resume': 'resume', 'exhausted': 'exhausted',
                'study': 'study', 'immediate': 'immediate', 'blocked': 'blocked'}
     for topic in learning['topics']:
-        if topic.get('delayed_evidence') == 'missing':
-            action = eligibility.get(topic['topic_id'], {}).get('action')
+        if 'recommendation' not in topic:
+            continue
+        gate = eligibility.get(topic['topic_id'], {})
+        action = gate.get('action')
+        if action == 'resume':
+            topic['recommendation'] = {'kind': 'resume', 'basis': None}
+        elif topic['delayed_evidence'] == 'missing':
             topic['recommendation']['kind'] = actions.get(action, 'wait_for_review')
+        elif (topic['recommendation']['kind'] == 'consolidate' and gate.get('remaining')
+              and (action == 'review' or (action in ('immediate', 'study') and gate.get('task_id')))):
+            topic['recommendation']['kind'] = actions[action]
 
 
 def targeted_practice(activity, topic_id, recommendation):
@@ -381,17 +411,22 @@ def concept_errors(data, rows):
                 continue
             concept = item['concept']
             key = concept['id']
-            stats = concepts.setdefault(key, {**concept, 'attempts': 0, 'errors': 0, 'basis_ids': [],
-                                             'trend': {}, 'signals': {}})
-            stats['attempts'] += 1
-            stats['errors'] += not item['correct']
+            counts = {'attempts': 0, 'errors': 0, 'omitted': 0, 'needs_review': 0}
+            stats = concepts.setdefault(key, {**concept, **counts, 'basis_ids': [], 'trend': {}, 'signals': {}})
             if row['id'] not in stats['basis_ids']:
                 stats['basis_ids'].append(row['id'])
-            point = stats['trend'].setdefault(row['date'], {'date': row['date'], 'attempts': 0, 'errors': 0})
-            point['attempts'] += 1
-            point['errors'] += not item['correct']
-            if 'signal' in item:
-                signal = item['signal']
+            point = stats['trend'].setdefault(row['date'], {'date': row['date'], **counts})
+            omitted = omitted_answer(item)
+            wrong = not omitted and not item['correct']
+            unresolved = wrong and unresolved_answer(item)
+            for bucket in (stats, point):
+                bucket['attempts'] += not omitted
+                bucket['omitted'] += omitted
+                bucket['errors'] += wrong
+                bucket['needs_review'] += unresolved
+            # Legacy papers may contain no_response/unclassified signals.
+            signal = item.get('signal')
+            if wrong and not unresolved and signal and signal['id'] not in ('no_response', 'unclassified'):
                 observed = stats['signals'].setdefault(signal['id'], {**signal, 'count': 0, 'basis_ids': []})
                 observed['count'] += 1
                 observed['basis_ids'].append(row['id'])
@@ -502,7 +537,7 @@ def knowledge_report(data, now, *, shared_projections=None):
         }
         if pilot:
             delayed = [row for row in all_rows if row['measurement'] == 'delayed']
-            recommendation = formal_recommendation(delayed)
+            recommendation = formal_recommendation(delayed, projected['evidence'])
             if delayed and not delayed[-1]['date'].startswith(month):
                 recommendation['batch'] = batch_trace(delayed[-1])
             topic.update(formal_performance=cohort_performance(observed, FORMAL_COHORTS),

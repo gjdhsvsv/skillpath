@@ -67,7 +67,7 @@ function exportJobList() {
 }
 function exportPanel() {
   const entries = `<div class="export-content"><p>导出包包含目标、可用时间、学习日志、测验证据、计划和月报。</p>
-    <p class="quiet">自申请起 24 小时内有效。删除日志会使含旧记录的导出包失效。</p>
+    <p class="quiet">自申请起 24 小时内有效。删除日志会使含旧记录的导出包失效。已下载的副本仍在你的设备上，请自行保管或删除。</p>
     <div class="form-actions">${action("export","申请导出",{css:"primary",write:true})}${action("export-refresh","刷新导出状态",{write:true})}</div>
     <div id="exportJobs" aria-live="polite">${exportJobList()}</div></div>`;
   return panel("导出我的数据",body(entries),"ZIP");
@@ -80,7 +80,7 @@ function journalDeletionPanel(today) {
     <div class="row"><button type="submit" class="btn danger"${standalone ? " disabled" : ""}>查看删除影响</button>${link("journal","前往单条日志")}</div></form>`);
 }
 function accountConsents(account) {
-  return account.consents || {plan:!!account.ai_consent,journal:!!account.ai_consent};
+  return {plan:account.consents?.plan === true,journal:account.consents?.journal === true};
 }
 function consentPanel(account) {
   const consents = accountConsents(account);
@@ -90,7 +90,8 @@ function consentPanel(account) {
     return `<div class="block-row"><div class="row"><strong>${h(meta.title)}</strong>${tag(enabled ? "已授权" : "未授权",enabled ? "pine" : "")}</div>
       <p class="quiet">${h(meta.help)}</p><div class="form-actions">${action("consent-scope",text,{value:id,css:"sm",write:true})}</div></div>`;
   }).join("");
-  return panel("模型授权",scopes + body('<p class="quiet">撤销后暂停该用途的新模型调用，历史结果保留。本地原型使用规则与预审内容。</p>'));
+  const reminder = account.confirm_scopes ? body('<p>旧记录中无法确认的用途已关闭。如需使用，请逐项重新授权。</p>') : "";
+  return panel("模型授权",reminder + scopes + body('<p class="quiet">撤销后暂停该用途的新模型调用，历史结果保留。本地原型使用规则与预审内容。</p>'));
 }
 function deletionPanel(account) {
   const pending = account.status === "pending_deletion";
@@ -219,8 +220,9 @@ function journalImpact(impact, scope, changed) {
     ["涉及本月月报的日志",impact.live_month_count]
   ];
   return `<div class="delete-impact">
-    ${changed ? '<p class="feedback" role="status">记录或导出状态已变化，请核对更新后的影响。</p>' : ""}
+    ${changed ? '<p class="feedback" role="status">原预览已失效，请核对更新后的影响。</p>' : ""}
     <p>${h(scope)}。确认后永久删除所列日志。</p>
+    ${controller.session?.required ? '<p class="quiet">本次预览在当前会话内有效 10 分钟。日志或导出状态变化后需重新核对。</p>' : ""}
     <dl class="impact-totals">${summary.map(([label,quantity]) => `<div><dt>${h(label)}</dt><dd>${h(quantity)}</dd></div>`).join("")}</dl>
     <p class="quiet"><strong>困难与排程</strong> · ${topics.length ? h(topics.join("、")) + "。下次排程使用剩余的已确认困难标签。" : "关联知识点 0 项。"}</p>
     <p class="quiet"><strong>本月月报</strong> · 按剩余日志重新统计自报时长和困难配对。</p>

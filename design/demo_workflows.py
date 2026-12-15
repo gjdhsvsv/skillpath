@@ -537,15 +537,19 @@ def validate_answers(quiz, answers):
         selected = answers.get(row['id'])
         if typed:
             if not valid_response(selected, row['answer_kind']):
-                raise invalid('填空须提交整数、有序整数列表或原始文字。')
+                raise invalid('填空须提交不超过 400 字的原文、整数或有序整数列表。')
         elif type(selected) is not int or not 0 <= selected < len(row['options']):
             raise invalid('作答选项无效。')
-    return {row['id']: answers.get(row['id']) for row in questions} if typed else answers
+    return {row['id']: copy.deepcopy(answers.get(row['id'])) for row in questions} if typed else answers
 
 
 def mark_answers(quiz, answers):
     if 'form_id' in quiz:
-        return [grade(row, answers[row['id']]) for row in quiz['questions']]
+        from pilot_questions import UnsupportedRubric
+        try:
+            return [grade(row, answers[row['id']]) for row in quiz['questions']]
+        except UnsupportedRubric:
+            raise ApiError(409, 'rubric_unavailable', '该卷的评分规则暂不可用，请保留原卷并联系记录员。') from None
     results = []
     for row in quiz['questions']:
         selected = answers[row['id']]

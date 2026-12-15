@@ -45,6 +45,15 @@ class AccountOrderTest(unittest.TestCase):
         response = self.app.route(method, tuple(path.split('/')), {}, payload or {}, session_token=token)
         return response[0] if isinstance(response, tuple) else response
 
+    def test_scopes_without_explicit_boolean_consent_stay_closed(self):
+        from demo_lifecycle import account_view
+        for scopes in ({}, None, {"plan": 1, "journal": "true"}):
+            account = account_view({"consents": scopes, "ai_consent": True})
+            self.assertTrue(account["confirm_scopes"])
+            self.assertEqual(account["consents"], {"plan": False, "journal": False})
+        account = account_view({"consents": {"journal": True}, "ai_consent": True})
+        self.assertEqual(account["consents"], {"plan": False, "journal": True})
+
     def test_cancel_request_withdraw_and_renew(self):
         self.app.invite('order-b', PASSWORD)
         with patch.object(DemoHandler, 'log_message'), serve(self.app) as url:
@@ -72,6 +81,9 @@ class AccountOrderTest(unittest.TestCase):
         with self.assertRaises(ApiError) as error:
             self.call(a, 'DELETE', 'account/deletion', {'request_id': req['deletion_request_id']})
         self.assertEqual(error.exception.status, 409)
+        with self.assertRaises(ApiError) as retry:
+            self.call(a, 'DELETE', 'account/deletion', {})
+        self.assertEqual(retry.exception.status, 409)
         self.assertEqual(self.call(a)['account'], new)
         self.now = datetime.fromisoformat(deadline)
         self.app.tick()

@@ -221,7 +221,7 @@ class PhaseThreePocTest(unittest.TestCase):
         report = self.topic_report(result["state"], "K09")
         self.assert_formal_counts(report["formal_performance"], 3, 3)
         self.assertEqual((report["recommendation"]["kind"], report["recommendation"]["basis"]),
-                         ("follow_plan", delayed["id"]))
+                         ("consolidate", delayed["id"]))
         self.assertEqual(report["delayed_evidence"], "observed")
         self.assertEqual(self.topic(result["state"], "K09")["core_state"], "mastered")
         self.assertEqual(result["results"][0]["first_response"], "5，2，5")
@@ -403,7 +403,7 @@ class PhaseThreePocTest(unittest.TestCase):
         self.assertNotIn("result", snapshot)
         self.assertNotIn("answers", snapshot)
         for row in snapshot["questions"]:
-            self.assertLessEqual(row.keys(), {"id", "version", "text", "answer_kind", "options", "concept"})
+            self.assertLessEqual(row.keys(), {"id", "version", "text", "answer_kind", "options", "concept", "rubric_version"})
 
         self.now += timedelta(hours=24)
         expired = self.answer(abandoned, K10["delayed"], 409)

@@ -4,6 +4,9 @@ import re
 from copy import deepcopy
 
 VERSION = 'v1'
+# Content IDs stay stable. Each issued question also freezes its parser and scoring key.
+RUBRIC_VERSION = 'v2'
+SUPPORTED_RUBRICS = ('v1', 'v2')
 PILOT_TOPICS = ('K10', 'K09')
 
 STOP = ('range-stop-boundary', 'range 停止边界')
@@ -19,13 +22,13 @@ ERROR_LABELS = {
     'for_repeats_first_value': '把指定轮次的值写成首元素',
     'for_empty_runs_once': '认为空序列会执行一次',
     'no_response': '未作答',
-    'unclassified': '错答待复核',
+    'unclassified': '待人工复核',
 }
 
 
 def item(key, text, answer, concept, *mistakes):
     return {
-        'id': key, 'version': VERSION, 'text': text,
+        'id': key, 'version': VERSION, 'rubric_version': RUBRIC_VERSION, 'text': text,
         'answer_kind': 'integer_list' if isinstance(answer, list) else 'integer',
         'answer': answer, 'concept': {'id': concept[0], 'label': concept[1]},
         'mistakes': [{'response': response, 'tag': tag} for response, tag in mistakes],
@@ -92,17 +95,33 @@ PRACTICE['K09']['for_drops_repeated_value'] = PRACTICE['K09']['for_iterates_indi
 INTEGER = r'[+-]?[0-9]{1,12}'
 LIST = re.compile(rf'{INTEGER}(?:(?:\s*[,，、]\s*|\s+){INTEGER})*')
 BRACKETS = {'[': ']', '［': '］', '【': '】', '(': ')', '（': '）'}
+EMPTY_LIST = {'空列表', '空序列', '没有任何值', '没有值'}
+EMPTY_LIST_V2 = EMPTY_LIST | {'不生成任何整数', '不生成任何值', '没有元素', '无元素'}
+# Only map the supported glyphs. General Unicode folding would also accept e.g. superscripts.
+WIDTH_TABLE = str.maketrans('０１２３４５６７８９＋－;；', '0123456789+-,,')
 
 
-def normalize(response, answer_kind):
-    """Normalize for scoring only. The original response remains in the result."""
+class UnsupportedRubric(ValueError):
+    """An ungraded snapshot requires a marking rule unavailable in this build."""
+
+
+def normalize(response, answer_kind, rubric_version=RUBRIC_VERSION):
+    """Parse one complete answer. Never extract a plausible answer from mixed text."""
+    if rubric_version not in SUPPORTED_RUBRICS:
+        raise UnsupportedRubric(rubric_version)
+    if not valid_response(response, answer_kind):
+        return None
     if not isinstance(response, str):
         return response
     text = response.strip()
+    if rubric_version == 'v2':
+        text = text.translate(WIDTH_TABLE)
     if answer_kind == 'integer':
+        if rubric_version == 'v2' and re.fullmatch(r'[零〇](?:\s*[次条])?', text):
+            return 0
         match = re.fullmatch(rf'({INTEGER})(?:\s*(?:次|条))?', text)
         return int(match[1]) if match else None
-    if text in {'空列表', '空序列', '没有任何值', '没有值'}:
+    if text in (EMPTY_LIST_V2 if rubric_version == 'v2' else EMPTY_LIST):
         return []
     if text and text[0] in BRACKETS and text[-1] == BRACKETS[text[0]]:
         text = text[1:-1].strip()
@@ -124,20 +143,25 @@ def valid_response(value, kind):
 
 
 def grade(question, response):
+    # Untagged in-flight papers were issued before the v2 grammar existed.
+    rubric = question.get('rubric_version', 'v1')
     blank = response is None or (isinstance(response, str) and not response.strip())
-    normalized = normalize(response, question['answer_kind'])
-    correct = normalized == question['answer']
+    normalized = normalize(response, question['answer_kind'], rubric)
+    correct = normalized is not None and normalized == question['answer']
     tag = None
-    if not correct:
-        tag = 'no_response' if blank else next(
-            (item['tag'] for item in question['mistakes'] if normalized == item['response']), 'unclassified'
-        )
+    if blank:
+        tag = 'no_response'
+    elif not correct:
+        matches = {item['tag'] for item in question['mistakes']
+                   if normalized is not None and normalized == item['response']}
+        tag = matches.pop() if len(matches) == 1 else 'unclassified'
     graded = {
-        'id': question['id'], 'version': question['version'], 'first_response': response,
+        'id': question['id'], 'version': question['version'], 'first_response': deepcopy(response),
+        'rubric_version': rubric, 'needs_review': tag == 'unclassified',
         'text': question['text'],
         'expected': question['answer'], 'correct': correct, 'error_tag': tag, 'concept': question['concept'],
     }
-    if tag:
+    if tag and tag not in ('no_response', 'unclassified'):
         graded['signal'] = {'id': tag, 'label': ERROR_LABELS[tag]}
     return graded
 
@@ -154,4 +178,8 @@ def practice_form(topic, tag):
 
 def public_question(question):
     keys = ('id', 'version', 'text', 'answer_kind') if 'answer_kind' in question else ('id', 'text', 'options')
-    return {key: question[key] for key in keys}
+    public = {key: question[key] for key in keys}
+    rubric = question.get('rubric_version', 'v1')
+    if 'answer_kind' in question and rubric in SUPPORTED_RUBRICS:
+        public['rubric_version'] = rubric
+    return public

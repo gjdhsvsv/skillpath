@@ -240,7 +240,7 @@ def _project_rights(events):
         elif kind == 'cancel':
             if event['request_id'] != state.get('deletion_request_id') or not event['request_id']:
                 raise ValueError('Cancellation does not identify the current request')
-            state.update(status='active', deletion_due_at=None, deletion_request_id=None)
+            state.update(status='active', deletion_due_at=None, deletion_request_id=None, prior_cancellation=True)
         elif kind != 'consent':
             raise ValueError('Unknown account operation')
         if kind in ('consent', 'baseline'):

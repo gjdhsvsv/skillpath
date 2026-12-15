@@ -18,13 +18,18 @@ SEAL_TIME = time(0, 5, tzinfo=SHANGHAI)
 
 
 def consent_preferences(account):
-    recorded = account.get('consents', {})
-    return {scope: recorded.get(scope, bool(account.get('ai_consent'))) for scope in CONSENT_SCOPES}
+    recorded = account.get('consents')
+    recorded = recorded if isinstance(recorded, dict) else {}
+    return {scope: recorded.get(scope) is True for scope in CONSENT_SCOPES}
 
 
 def account_view(account):
     preferences = consent_preferences(account)
-    return {**account, 'consents': preferences, 'ai_consent': all(preferences.values())}
+    previous = account.get('consents')
+    ambiguous = (not isinstance(previous, dict) and account.get('ai_consent', False) is not False
+                 or isinstance(previous, dict) and any(type(previous.get(k)) is not bool for k in CONSENT_SCOPES))
+    return {**account, 'consents': preferences, 'ai_consent': all(preferences.values()),
+            **({'confirm_scopes': True} if ambiguous else {})}
 
 
 def export_deadline(job):

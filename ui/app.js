@@ -67,7 +67,16 @@ function reviewInfo(node) {
 function reviewBadge(state,topicId) {
   return `<span class="status-dot"><i class="review-dot review-${Object.hasOwn(REVIEW_LABELS,state) ? state : "unscheduled"}" aria-hidden="true"></i>${h(typeof topicId === "string" && eligibilityFor(topicId)?.action === "wait" ? "等待间隔" : REVIEW_LABELS[state] || REVIEW_LABELS.unscheduled)}</span>`;
 }
-const masteryLabel = node => node.evidence_kind === "fixed" && masteryState(node) === "mastered" ?
+function materialsOnly(id) {
+  const covered = controller.state?.quiz_topics;
+  return Array.isArray(covered) && !covered.includes(id);
+}
+function coverageNote(id) {
+  const missing = topic(id)?.prerequisites.filter(materialsOnly) || [];
+  return [materialsOnly(id) ? "仅有学习材料。浏览或完成学习不会产生测验分数。" : "",
+    missing.length ? "前置 " + missing.map(key => key + " " + topicName(key)).join("、") + " 暂无测验，当前无法自动解锁。仍可查看下方资源。" : ""].join("");
+}
+const masteryLabel = node => materialsOnly(node.id) && node.score == null ? "仅有材料" : node.evidence_kind === "fixed" && masteryState(node) === "mastered" ?
   "基础达标（同题）" : LABELS[masteryState(node)];
 const nodeBadge = node => badge(masteryState(node),masteryLabel(node));
 const topicBadges = node => `<span class="topic-badges">${nodeBadge(node)}${reviewBadge(reviewInfo(node).state,node.id)}</span>`;
@@ -313,7 +322,7 @@ function quizGateNote(gate) {
     wait:`尚未到正式复测时间。${when}。`,
     review:"可以开始正式换题复测。",
     resume:`原卷待续答，截止 ${beijingTime(gate.expires_at)}。`,
-    exhausted:"未见题组已用尽，可核对原作答或继续练习。",
+    exhausted:"本档案可用的新题组已用尽，可核对原作答或继续练习。",
     blocked:"暂不可进行正式测验，请查看计划和前置要求。"
   };
   const detail = /[\u4e00-\u9fff]/.test(gate.reason) ? gate.reason : QUIZ_REASON_LABELS[gate.reason];
@@ -527,8 +536,12 @@ function planView() {
   return heading("学习计划","按日、周或月浏览已发布任务。未排项目列在日历旁，调整前可查看影响。",link("settings","编辑可用时间")+link("replan","查看调整预览","primary"),`计划 V${plan.version}`) +
     controls + `<div class="plan-grid">${calendar}<aside class="section-stack">${daily}${panel("未排队列",backlogList(plan.backlog))}</aside></div>`;
 }
+function coverageLink(id) {
+  const note = coverageNote(id);
+  return note ? `<p class="quiet">${h(note.replace("下方资源","学习材料"))}</p>${action("node","查看材料",{value:id,css:"sm"})}` : "";
+}
 function backlogList(backlog) {
-  return backlog.length ? backlog.map(row => `<div class="block-row"><p class="semibold">${h(topicName(row.knowledge_id || row.topic_id))}</p><p class="quiet">${h(row.reason)}</p></div>`).join("") : empty("暂无未排项目。");
+  return backlog.length ? backlog.map(row => `<div class="block-row"><p class="semibold">${h(topicName(row.knowledge_id || row.topic_id))}</p><p class="quiet">${h(row.reason)}</p>${coverageLink(row.knowledge_id || row.topic_id)}</div>`).join("") : empty("暂无未排项目。");
 }
 function previewContents(preview) {
   if (!preview) return body("<p class='quiet'>选择排程范围后生成预览。</p>");
@@ -602,7 +615,7 @@ Object.assign(FORMS,{
 });
 
 function fieldCheck(name, ids, chosen = []) {
-  return `<div class="checkbox-list">${ids.map(id => `<label><input type="checkbox" name="${name}" value="${h(id)}"${chosen.includes(id) ? " checked" : ""}>${h(id)} ${h(topicName(id))}</label>`).join("")}</div>`;
+  return `<div class="checkbox-list">${ids.map(id => `<label><input type="checkbox" name="${name}" value="${h(id)}"${chosen.includes(id) ? " checked" : ""}>${h(id)} ${h(topicName(id))}${name === "scope" && materialsOnly(id) ? " · 仅材料" : ""}</label>`).join("")}</div>`;
 }
 function journalView() {
   const {logs,today,topics} = controller.state;
@@ -840,6 +853,26 @@ function quizAnswer(value) {
   if (value == null) return "—";
   return typeof value === "string" && !value.trim() ? "未作答" : value;
 }
+// Syntax only. Never compare an answer with a key or rewrite the saved text.
+function answerFormatKnown(question, raw) {
+  if (question.options || raw == null || !String(raw).trim()) return true;
+  let text = String(raw).trim();
+  const updated = question.rubric_version === "v2";
+  if (updated) text = text.replace(/[０-９＋－]/g, ch =>
+    String.fromCharCode(ch.charCodeAt(0) - 0xfee0)).replace(/[;；]/g,",");
+  if (question.answer_kind === "integer") {
+    return /^[+-]?[0-9]{1,12}\s*(?:次|条)?$/.test(text) || (updated && /^[零〇]\s*(?:次|条)?$/.test(text));
+  }
+  if (["空列表","空序列","没有任何值","没有值"].includes(text)) return true;
+  if (updated && ["不生成任何整数","不生成任何值","没有元素","无元素"].includes(text)) return true;
+  const right = {"[":"]","［":"］","【":"】","(":")","（":"）"}[text[0]];
+  if (right && text.endsWith(right)) {
+    text = text.slice(1,-1).trim();
+    if (!text) return true;
+  }
+  return /^[+-]?[0-9]{1,12}(?:(?:\s*[,，、]\s*|\s+)[+-]?[0-9]{1,12})*$/.test(text);
+}
+
 function quizQuestion(question,index) {
   const legend = `<legend class="q-stem">${index + 1}. ${h(question.text)}</legend>`;
   if (question.options) {
@@ -847,9 +880,9 @@ function quizQuestion(question,index) {
     return `<fieldset class="fieldset q-item">${legend}<div class="opts">${options}</div></fieldset>`;
   }
   const inputId = `quiz-answer-${index}`;
-  const instruction = question.answer_kind === "integer_list" ? "按顺序填写，用逗号分隔。没有元素时填写 []。" : "填写一个整数。";
+  const instruction = question.answer_kind === "integer_list" ? "按顺序填写整数，用逗号分隔。空序列写 []，留空表示未作答。" : "填写一个整数，可附单位“次”或“条”。";
   return `<fieldset class="fieldset q-item">${legend}<div class="field quiz-response">
-    <label for="${inputId}">答案</label><input id="${inputId}" name="${h(question.id)}" type="text" autocomplete="off" spellcheck="false" aria-describedby="${inputId}-format">
+    <label for="${inputId}">答案</label><input id="${inputId}" name="${h(question.id)}" type="text" maxlength="400" autocomplete="off" spellcheck="false" aria-describedby="${inputId}-format">
     <p id="${inputId}-format" class="quiet">${instruction}</p></div></fieldset>`;
 }
 function quizView() {
@@ -905,11 +938,11 @@ function quizView() {
       const error = score.error_tag ? `<p class="quiet">${h(quizErrorLabel(score.error_tag))}</p>` : "";
       return `<tr><td>${i + 1}. ${h(q.text)}${version}</td>
         <td class="quiz-answer">${h(quizAnswer(q.options ? q.options[score.selected] : score.first_response))}</td>
-        <td>${h(quizAnswer(q.options ? q.options[score.correct_option] : score.expected))}</td><td>${score.correct ? "正确" : "错误"}${error}</td></tr>`;
+        <td>${h(quizAnswer(q.options ? q.options[score.correct_option] : score.expected))}</td><td>${score.needs_review ? "待复核（暂未得分）" : score.error_tag === "no_response" ? "漏答" : score.correct ? "正确" : "错误"}${error}${score.rubric_version ? `<small class="quiet"> 评分 ${h(score.rubric_version)}</small>` : ""}</td></tr>`;
     }).join("");
     const table = `<div class="table-wrap"><table><thead><tr><th scope="col">题目</th><th scope="col">首次作答</th><th scope="col">正确答案</th><th scope="col">判定</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     const signal = result.measurement ? `<div class="row"><p class="quiet">本批分类 ${tag(MEASUREMENT_LABELS[result.measurement] || "练习表现",result.measurement === "delayed" ? "pine" : "")}</p>${result.confidence ? `<p class="quiet">作答前信心 · ${h(CONFIDENCE_LABELS[result.confidence])}</p>` : ""}</div>` : "";
-    const formalNote = attempt.form_id ? [attempt.form_id, result.formal ? "纳入正式证据" : "练习记录", attempt.seen_before === true ? "已见题" : attempt.seen_before === false ? "未见题" : null, attempt.hinted ? "有提示" : "无站内提示"].filter(Boolean).join(" · ") : "";
+    const formalNote = attempt.form_id ? [attempt.form_id, result.formal ? "纳入正式证据" : "练习记录", attempt.seen_before === true ? "本档案已发过" : attempt.seen_before === false ? "本档案此前未发过，站外接触未知" : null, attempt.hinted === true ? "有站内提示" : attempt.hinted === false ? "无站内提示" : "站内提示记录待核对"].filter(Boolean).join(" · ") : "";
     const evidence = [formalNote,QUIZ_REASON_LABELS[result.measurement_reason]].filter(Boolean).map(detail => `<p class="quiet">${h(detail)}</p>`).join("");
     active = panel("测验结果",body(`<div class="row"><p class="result-score num">${h(result.correct)} / ${h(result.total)}</p>${topicBadges(node)}</div>${signal}${evidence}${table}<div class="form-actions">${action("node","查看证据轨迹",{value:node.id})}${link("report","查看月报")}</div>`));
   }
@@ -934,7 +967,7 @@ function settingsView() {
     <div class="field"><label for="finalGoal">最终目标</label><input id="finalGoal" name="final" required maxlength="240" value="${h(goal?.final)}"></div>
     <div class="field"><label for="stageGoal">阶段目标</label><input id="stageGoal" name="stage" required maxlength="120" value="${h(goal?.stage)}"></div>
     <div class="field"><label for="goalDue">预计验收日期</label><input id="goalDue" name="due" type="date" required value="${h(goal?.due)}"></div>
-    <fieldset class="field fieldset"><legend>阶段知识点</legend>${fieldCheck("scope",topics.map(row => row.id),goal?.scope)}</fieldset>
+    <fieldset class="field fieldset"><legend>阶段知识点</legend><p class="quiet">仅材料的知识点可以浏览。需要这些前置成绩的任务暂时无法自动解锁。</p>${fieldCheck("scope",topics.map(row => row.id),goal?.scope)}</fieldset>
     <div class="form-actions"><button class="btn primary" type="submit"${standalone ? " disabled" : ""}>保存目标</button>${action("clear-goal","清除目标",{write:true})}</div>
   </form>`;
   const weekly = `<form class="form" data-form="weekly">
@@ -1015,6 +1048,12 @@ Object.assign(FORMS,{
     const id = attempt.id;
     const answers = Object.fromEntries(attempt.questions
       .filter(question => form.has(question.id)).map(question => [question.id,question.options ? Number(form.get(question.id)) : form.get(question.id)]));
+    const unclear = attempt.questions.flatMap((q,index) => answerFormatKnown(q,answers[q.id]) ? [] : [index+1]);
+    if (unclear.length && !await confirmAccountAction("请核对答案格式",
+      `<p>第 ${unclear.join("、")} 题的格式可能无法自动识别。只写整数或按顺序用逗号分隔的整数，空序列写 []。</p><p>继续提交会保留原文。未识别的答案计入题数，暂不得分，需另行复核。</p>`,"仍然提交")) {
+      element.elements.namedItem(attempt.questions[unclear[0]-1].id)?.focus();
+      return;
+    }
     const missing = attempt.questions.flatMap((question,index) => String(answers[question.id] ?? "").trim() ? [] : [index+1]);
     if (missing.length && !await confirmAccountAction("还有未作答的题目",
       `<p>第 ${missing.join("、")} 题留空。确认提交后，空白将按未作答计入本批题数，首答不可修改。</p>`,"仍然提交")) {

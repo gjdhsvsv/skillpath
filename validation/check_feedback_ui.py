@@ -56,6 +56,7 @@ def learner(page, case, images):
     case.now += timedelta(hours=23, minutes=59)
     page.reload()
     expect(page.locator('#view')).to_contain_text('最早')
+    expect(page.locator('#view')).to_contain_text('等待间隔')
     expect(button(page, '开始同题复习')).to_have_count(0)
     capture(page, images, 'k01-wait')
     case.now += timedelta(minutes=1)
@@ -101,6 +102,12 @@ def mixed_report(page, case, images):
     expect(cells.nth(4)).to_contain_text('1 / 1')
     expect(topic).to_contain_text('跨月')
     capture(page, images, 'sealed-360')
+    history = page.get_by_role('region', name='历史月报明细')
+    history.focus()
+    expect(history).to_be_focused()
+    if history.evaluate('e => e.scrollWidth > e.clientWidth'):
+        history.press('ArrowRight')
+        expect(history).not_to_have_js_property('scrollLeft', 0)
 
 
 def complete_formal_review(page):
