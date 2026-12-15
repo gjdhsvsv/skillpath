@@ -192,6 +192,12 @@ class PhaseThreePocTest(unittest.TestCase):
         self.assertEqual(with_practice["month"], "2026-11")
         self.assert_formal_counts(with_practice["observed"]["performance"], 3, 1)
         self.assert_formal_counts(with_practice["observed"]["formal_performance"], 3, 1)
+        # Only the separate activity counters may change in a version 2 seal.
+        self.assertEqual(with_practice["observed"].pop("practice_activity"),
+                         {"correct": 4, "questions": 4, "batches": 2, "rate": 100})
+        self.assertEqual(without_practice["observed"].pop("practice_activity"),
+                         {"correct": 0, "questions": 0, "batches": 0, "rate": None})
+        self.assertNotIn("basis_ids", json.dumps(with_practice["observed"]))
         self.assertEqual(with_practice, without_practice)
         print(
             f"P0: {immediate['form_id']} {immediate['id']} 3/3, {delayed['form_id']} {delayed['id']} 1/3; "

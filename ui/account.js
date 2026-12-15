@@ -281,25 +281,28 @@ async function requestAccountDeletion() {
   update(next,"已申请注销。撤销截止 " + beijingTime(next.account.deletion_due_at) + "。");
 }
 async function cancelAccountDeletion() {
-  await write("/account/deletion","DELETE",undefined,"已撤销注销。账户可继续使用，之前删除的日志独立生效。");
+  await write("/account/deletion","DELETE",{request_id:controller.state.account.deletion_request_id},"已撤销注销。账户可继续使用，之前删除的日志独立生效。");
 }
 
 function archivedReportPanel(history) {
   if (!history?.length) return "";
-  const showFormal = history.some(report => report.observed?.formal_performance);
+  function count(metric) {
+    return !metric ? "未记录" : metric.questions ? `${h(metric.correct)} / ${h(metric.questions)}` : "无记录";
+  }
   const rows = history.map(report => {
     const observed = report.observed;
-    const quizCount = observed ? Object.values(observed.performance).reduce((sum,item) => sum + item.batches,0) : report.quiz_batches;
-    const delayed = observed?.performance.delayed;
-    const score = delayed ? reportPercent(delayed.rate) : "—";
     const title = report.sealed_at ? beijingTime(report.sealed_at) : "";
     const formal = observed?.formal_performance;
-    const formalCell = [formal?.immediate,formal?.delayed].map(row => row ? `${row.correct} / ${row.questions}` : "—").join(" · ");
-    return `<tr><td title="${h(title)}">${h(report.month)}</td><td>${h(observed?.journal_count ?? report.journal_count)}</td>
-      <td>${h(quizCount)}</td><td>${h(score)}${delayed?.batches ? `<p class="quiet">${h(delayed.correct)} / ${h(delayed.questions)} 题</p>` : ""}</td>
-      ${showFormal ? `<td>${h(formalCell)}</td>` : ""}<td>${report.journal_data_changed ? tag("日志已变更","amber") : tag("已封存")}</td></tr>`;
+    const fixed = observed?.fixed_performance;
+    const summary = group => group ? `即时 ${count(group.immediate)}<br>复习 ${count(group.delayed)}` : "未记录";
+    const fixedText = fixed ? summary(fixed) : `旧口径合计<br>${summary(observed?.performance)}`;
+    const legacy = report.version < 2 || !fixed;
+    return `<tr><td title="${h(title)}">${h(report.month)}${legacy ? '<p class="quiet">旧版汇总</p>' : ""}</td>
+      <td>${h(observed?.journal_count ?? report.journal_count)}</td><td>${summary(formal)}</td>
+      <td>${fixedText}</td><td>${count(observed?.practice_activity)}</td>
+      <td>${report.journal_data_changed ? tag("日志已变更","amber") : tag("已封存")}</td></tr>`;
   }).join("");
-  const table = `<div class="table-wrap"><table><thead><tr><th scope="col">月份</th><th scope="col">日志（条）</th>
-    <th scope="col">测验（批）</th><th scope="col">有效延迟保持</th>${showFormal ? '<th scope="col">正式即时 · 延迟（题）</th>' : ""}<th scope="col">封存状态</th></tr></thead><tbody>${rows}</tbody></table></div>`;
-  return panel("历史月报",body('<p class="quiet">封存统计按当时口径保留，后续日志删除会另行标记。</p>' + table));
+  const table = `<div class="table-wrap" role="region" aria-label="历史月报明细" tabindex="0"><table class="sealed-months"><thead><tr><th scope="col">月份</th><th scope="col">日志（条）</th>
+    <th scope="col">正式题</th><th scope="col">固定题或旧版合计</th><th scope="col">练习</th><th scope="col">封存状态</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  return panel("历史月报",body('<p class="quiet">各栏按答对数 / 题数显示。旧版合计可能含正式题，不重复相加。未记录的分组不补算。</p>' + table));
 }

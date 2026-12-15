@@ -24,17 +24,28 @@ function performanceSummary(row) {
   if (!row?.batches) return "0 个有效批次";
   return `${row.correct} / ${row.questions} 题正确 · ${row.batches} 个批次`;
 }
-function measuredOutcomes(performance,practice) {
+function measuredOutcomes(learning) {
   const outcomes = [
-    ["immediate","即时表现","完成学习后，同日关联测验的正确率。"],
-    ["delayed","有效延迟保持","至少间隔 24 小时且符合条件的复习测验正确率。"],
-    ["practice","练习表现","本月自由练习、针对性练习等。试点练习不计入正式掌握度。"]
+    ["immediate","即时表现","关联学习当天的测验。首次满分还需要跨日复习来确认。"],
+    ["delayed","跨日复测","复习到期，距最近一次同主题站内接触已满 24 小时。"],
+    ["practice","练习表现","本月自由练习、针对练习和受干扰的测验。"]
   ];
   return `<div class="outcome-grid">${outcomes.map(([key,label,notes]) => {
-    const score = key === "practice" ? practice ?? performance?.practice : performance?.[key];
+    const practice = key === "practice";
+    const formal = learning?.formal_performance?.[key];
+    const fixed = learning?.fixed_performance?.[key];
+    const useFormal = formal && (formal.batches || !fixed?.batches);
+    const score = practice ? learning?.practice_activity ?? learning?.performance?.practice :
+      useFormal ? formal : fixed ?? learning?.performance?.[key];
+    const kind = practice ? "" : useFormal ? (key === "delayed" ? "正式换题" : "正式即时") : "固定题";
+    const breakdown = !practice && useFormal && fixed?.batches ?
+      `<p class="outcome-sample" data-cohort="fixed">固定题 ${h(performanceSummary(fixed))}</p>` : "";
+    const noFormal = !practice && formal && !useFormal && !formal.batches ?
+      `<p class="quiet">本月暂无${key === "delayed" ? "正式换题" : "正式即时"}记录。</p>` : "";
     return `<section class="panel outcome-card" data-measurement="${key}">
       <h2>${label}</h2><p class="outcome-value num">${h(reportPercent(score?.rate))}</p>
-      <p class="outcome-sample">${h(performanceSummary(score))}</p><p class="quiet">${notes}</p>
+      <p class="outcome-sample" data-cohort="${practice ? "practice" : useFormal ? "formal" : "fixed"}">${kind} ${h(performanceSummary(score))}</p>
+      ${breakdown}${noFormal}<p class="quiet">${notes}</p>
     </section>`;
   }).join("")}</div>`;
 }
@@ -61,7 +72,8 @@ function selectedTrend(learning, asOf) {
   const current = series.find(row => row.topic_id === controller.reportTopic) || series[0];
   if (!current) return empty("暂无可绘制的实际测验记录。");
   const controls = `<div class="row"><label for="trendTopic" class="quiet">知识点</label><select id="trendTopic" class="inline-select">${series.map(row => `<option value="${h(row.topic_id)}"${current.topic_id === row.topic_id ? " selected" : ""}>${h(row.topic_id)} · ${h(topicName(row.topic_id))}</option>`).join("")}</select></div>`;
-  const explanation = current.formal_batches ? "每点为当日正式掌握度。窗口可包含上月正式记录，练习不改变曲线。" : "每点为当日有效证据更新后的掌握度窗口分数，包含练习记录的实际作答。";
+  const explanation = topic(current.topic_id)?.evidence_kind === "fixed" ?
+    "这里显示同题基础测验的窗口分数。自由练习不改变曲线。" : current.formal_batches ? "每点为当日正式掌握度。窗口可包含上月正式记录，练习不改变曲线。" : "每点为当日有效证据更新后的掌握度窗口分数，包含练习记录的实际作答。";
   const rows = current.trend.map(day => `<tr><td>${h(day.date)}</td><td>${h(reportPercent(day.score))}</td><td>${h(day.questions ?? "—")}</td><td>${h(LABELS[day.mastery_state] || "—")}</td></tr>`).join("");
   return body(controls + trendChart(current.trend,learning.period_start,asOf) +
     `<p class="quiet">${explanation}</p>
@@ -183,7 +195,7 @@ function reportView() {
   const {report,logs} = controller.state;
   const {learning} = report;
   const [year,month] = report.month.split("-");
-  const title = heading(`${year} 年 ${Number(month)} 月学习报告`,"先看本月的即时表现和有效延迟保持，再查证据趋势、薄弱概念与预测风险。",link("quiz","去测验"),`截至 ${report.as_of} · 当月进行中`);
+  const title = heading(`${year} 年 ${Number(month)} 月学习报告`,"分别看本月的即时表现、跨日复测和练习，再查看原答与下一步。",link("quiz","去测验"),`截至 ${report.as_of} · 当月进行中`);
   const scope = learning ? `<p class="quiet report-scope">覆盖 K01–K10（${h(learning.bank_coverage ?? 10)} 个知识点）。${h(learning.bank_note || "")}${learning.formal_performance ? " 试点复测用于核对学习表现，尚未验证预测能力。" : ""}</p>` :
     '<p class="quiet report-scope">本地界面预览使用样例日程。启动服务后可查看实际作答产生的学习成效。</p>';
   const analysis = learning ?
@@ -191,5 +203,5 @@ function reportView() {
       ${formalEvidencePanel(learning.topics)}${panel("知识点分数趋势",`<div id="trendContent">${selectedTrend(learning,report.as_of)}</div>`)}
       ${conceptPanel(learning.topics)}${selfReportPanel(learning.topics)}
       </div><aside>${retentionPanel(learning)}</aside></div>` : "";
-  return title + `<div class="section-stack">${measuredOutcomes(learning?.performance,learning?.practice_activity)}${scope}${analysis}${reportParticipation(report,logs,learning)}${archivedReportPanel(controller.state.report_history)}</div>`;
+  return title + `<div class="section-stack">${measuredOutcomes(learning)}${scope}${analysis}${reportParticipation(report,logs,learning)}${archivedReportPanel(controller.state.report_history)}</div>`;
 }

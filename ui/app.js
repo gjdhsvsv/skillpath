@@ -57,17 +57,20 @@ const taskTopic = task => task.topic_id || task.knowledge_id;
 const topic = id => controller.state.topics.find(t => t.id === id);
 const topicName = id => topic(id)?.name || id;
 const tag = (name, variant = "") => `<span class="tag ${variant}">${h(name)}</span>`;
-const badge = key => `<span class="status-dot"><i class="dot ${Object.hasOwn(LABELS,key) ? key : "unassessed"}" aria-hidden="true"></i>${h(LABELS[key] || LABELS.unassessed)}</span>`;
+const badge = (key, label = null) => `<span class="status-dot"><i class="dot ${Object.hasOwn(LABELS,key) ? key : "unassessed"}" aria-hidden="true"></i>${h(typeof label === "string" ? label : LABELS[key] || LABELS.unassessed)}</span>`;
 const masteryState = node => node.mastery_state || node.core_state || (node.state === "due" ? "mastered" : node.state);
 function reviewInfo(node) {
   if (node.review) return node.review;
   const state = node.state === "due" ? "due" : node.next_review_at ? "scheduled" : "unscheduled";
   return {state,next_review_at:node.next_review_at};
 }
-function reviewBadge(state) {
-  return `<span class="status-dot"><i class="review-dot review-${Object.hasOwn(REVIEW_LABELS,state) ? state : "unscheduled"}" aria-hidden="true"></i>${h(REVIEW_LABELS[state] || REVIEW_LABELS.unscheduled)}</span>`;
+function reviewBadge(state,topicId) {
+  return `<span class="status-dot"><i class="review-dot review-${Object.hasOwn(REVIEW_LABELS,state) ? state : "unscheduled"}" aria-hidden="true"></i>${h(typeof topicId === "string" && eligibilityFor(topicId)?.action === "wait" ? "等待间隔" : REVIEW_LABELS[state] || REVIEW_LABELS.unscheduled)}</span>`;
 }
-const topicBadges = node => `<span class="topic-badges">${badge(masteryState(node))}${reviewBadge(reviewInfo(node).state)}</span>`;
+const masteryLabel = node => node.evidence_kind === "fixed" && masteryState(node) === "mastered" ?
+  "基础达标（同题）" : LABELS[masteryState(node)];
+const nodeBadge = node => badge(masteryState(node),masteryLabel(node));
+const topicBadges = node => `<span class="topic-badges">${nodeBadge(node)}${reviewBadge(reviewInfo(node).state,node.id)}</span>`;
 const link = (target, text, css = "") => `<a class="btn stack-link ${css}" href="#${target}">${h(text)}</a>`;
 const action = (id, text, opts = {}) => `<button type="button" class="btn ${opts.css || ""}" data-action="${id}"${opts.value == null ? "" : ` data-value="${h(opts.value)}"`}${opts.write && standalone ? " disabled" : ""}>${h(text)}</button>`;
 const empty = text => `<p class="empty">${h(text)}</p>`;
@@ -316,6 +319,7 @@ function quizGateNote(gate) {
   const detail = /[\u4e00-\u9fff]/.test(gate.reason) ? gate.reason : QUIZ_REASON_LABELS[gate.reason];
   if (detail && gate.action === "wait") return `${detail}${when}。`;
   if (detail && gate.action === "resume") return `${detail}截止 ${beijingTime(gate.expires_at)}。`;
+  if (gate.kind === "fixed" && detail) return detail;
   return (["blocked","study"].includes(gate.action) && detail) || reasons[gate.action] || detail || "";
 }
 function taskQuizAvailable(task) {
@@ -345,7 +349,7 @@ function nextQuizAction(id,css = "sm") {
   if (!gate) return "";
   const options = {value:id,css,write:true};
   if (gate.action === "resume") return action("resume-quiz","继续作答",{...options,value:gate.quiz_id});
-  if (gate.action === "review") return action("due-quiz","开始到期复测",options);
+  if (gate.action === "review") return action("due-quiz",gate.kind === "fixed" ? "开始同题复习" : "开始到期复测",options);
   if (gate.action === "immediate" && gate.task_id) return action("task-quiz","开始测验",{...options,value:gate.task_id});
   return "";
 }
@@ -793,18 +797,18 @@ async function refreshEligibility(onFocus = false) {
       }
     }
     if (onFocus && !expired && state.today === previous.today && state.revision === previous.revision &&
-        state.account.status === previous.account.status && state.admission?.active === previous.admission?.active &&
+        JSON.stringify(state.account) === JSON.stringify(previous.account) && state.admission?.active === previous.admission?.active &&
         JSON.stringify(state.quiz_eligibility) === JSON.stringify(previous.quiz_eligibility)) {
       clockOffset = now - Date.now();
       return scheduleEligibilityRefresh();
     }
     if (controller.date === previous.today) controller.date = state.today;
     receiveState(state);
-    if (["home","plan","report","path","quiz"].includes(controller.route) || state.account.status === "deleted") {
+    if (["home","plan","report","path","quiz"].includes(controller.route) || JSON.stringify(state.account) !== JSON.stringify(previous.account)) {
       const drawerOpen = !$("#drawer").hidden;
       render();
       if (drawerOpen && !$("#drawer").hidden) openNode(controller.selectedNode);
-      if (expired) setMessage("原卷已过期，草稿已清除。已发过的正式题组不能再次计入。",true);
+      if (expired) setMessage("原卷已过期，草稿已清除。请查看当前测验资格。",true);
     } else scheduleEligibilityRefresh();
   } catch {
     if (!reloadingSession) eligibilityTimer = setTimeout(refreshEligibility,30_000);
@@ -857,21 +861,23 @@ function quizView() {
   const linked = quizTask ? controller.state.tasks.find(task => task.id === quizTask) : null;
   const gate = eligibilityFor(choice);
   const taskReady = quizTask ? linked && taskQuizAvailable(linked) : !quizReview || !gate || gate.action === "review";
-  const formal = Boolean(gate && (quizTask || quizReview));
+  const planned = Boolean(gate && (quizTask || quizReview));
+  const formal = planned && gate.kind !== "fixed";
   const practiceOnly = !formal && !quizTask && !quizReview && unlinkedPractice(choice);
   const contextLabel = linked ? `关联计划任务 · ${TYPES[linked.type] || linked.type}` : quizReview ? "关联到期复习提醒" : quizPractice ? `错因 · ${quizErrorLabel(quizPractice)}` : "";
   const context = contextLabel ? `<div><p class="semibold">${h(controller.quizTopic)} · ${h(topicName(controller.quizTopic))}</p><p class="quiet">${h(contextLabel)}</p><input type="hidden" name="topic" value="${h(controller.quizTopic)}"></div>` : "";
   const selector = `<div class="field"><label for="quizTopic">选择本批知识点</label><select id="quizTopic" name="topic" required>${ids.map(id => `<option value="${h(id)}"${choice === id ? " selected" : ""}>${h(id)} ${h(topicName(id))}</option>`).join("")}</select></div>`;
   const controls = context || (ids.length ? selector : "");
   const description = formal ? `${quizReview || linked?.type === "review" ? "正式换题复测" : "正式即时测验"} · 3 题。领卷即记为已见，30 分钟内可续答，过期不补发。` :
-    gate || quizPractice ? `${quizPractice ? "针对性练习" : "普通练习"}只计练习表现。领卷或练习会产生同主题接触，可能延后正式复测或影响待交原卷。` :
+    planned ? `${quizReview || linked?.type === "review" ? "同题基础复习" : "固定题即时测验"} · 3 题。达标仅代表固定题表现。` :
+    gate || quizPractice ? `${quizPractice ? "针对性练习" : "普通练习"}只计练习表现。领卷或练习会产生同主题接触，可能延后复习或影响待交原卷。` :
       practiceOnly ? "请先完成关联学习。这里的练习不会完成计划中的测验。" :
       quizMode === "self" ? "自由练习，不完成计划任务。" : "普通测验，使用固定题目。";
   const signpost = !context && gate ? nextQuizAction(choice,"primary") : "";
   const resume = !context && !standalone ? (quizStorage("open") || []).filter(id =>
     !Object.values(controller.state.quiz_eligibility || {}).some(item => item.quiz_id === id))
     .map(id => action("resume-quiz","继续作答 · 截止 " + formatTime(quizStorage("draft." + id)?.expires_at),{value:id,css:"sm"})).join(" ") : "";
-  const blocked = !taskReady || formal && gate.action === "resume";
+  const blocked = !taskReady || planned && gate.action === "resume";
   const button = blocked ? nextQuizAction(choice) + link("plan","查看计划","sm") :
     `<button class="btn${signpost ? "" : " primary"}" type="submit"${standalone ? " disabled" : ""}>${quizPractice ? "开始针对性练习" : practiceOnly ? "开始普通练习" : "开始测验"}</button>`;
   const select = controls ? `<form class="form" data-form="issue-quiz">${controls}
@@ -888,7 +894,8 @@ function quizView() {
       "答案暂存在本标签页，退出登录会清除草稿。"].filter(Boolean).join(" · ");
     const instructions = issueNote ? `<p class="quiet">${h(issueNote)}</p>` : "";
     const confidence = `<div class="field confidence-field"><label for="quizConfidence">提交前，你对这次答案有多大把握？（可选）</label><select id="quizConfidence" name="confidence"><option value="">暂不填写</option>${Object.entries(CONFIDENCE_LABELS).map(([id,label]) => `<option value="${id}">${h(label)}</option>`).join("")}</select></div>`;
-    const title = quizPractice ? "针对性练习" : attempt.formal ? (quizReview || linked?.type === "review" ? "正式换题复测" : "正式即时测验") : MODES[quizMode][0];
+    const title = quizPractice ? "针对性练习" : attempt.formal ? (quizReview || linked?.type === "review" ? "正式换题复测" : "正式即时测验") :
+      attempt.foundation_stage ? (attempt.review_requested || linked?.type === "review" ? "同题基础复习" : "固定题即时测验") : MODES[quizMode][0];
     active = panel(topicName(attempt.topic_id) + " · " + title,`<form class="form quiz-body" data-form="submit-quiz" autocomplete="off">${instructions}${questions}${confidence}<div><button class="btn primary" type="submit">提交作答</button></div></form>`,attempt.expires_at ? "截止 " + beijingTime(attempt.expires_at) : `${attempt.questions.length} 题`);
   } else if (attempt && result) {
     const node = topic(attempt.topic_id);
@@ -979,7 +986,7 @@ Object.assign(FORMS,{
     const gate = eligibilityFor(data.topic_id);
     if (controller.quizTask) data.task_id = controller.quizTask;
     if (controller.quizReview) data.review = true;
-    if (gate && (data.task_id || data.review)) data.formal = true;
+    if (gate && gate.kind !== "fixed" && (data.task_id || data.review)) data.formal = true;
     else if (!data.task_id && !data.review && unlinkedPractice(data.topic_id)) data.mode = "self";
     if (controller.quizPractice) data.practice_error = controller.quizPractice;
     const key = "issue." + JSON.stringify(data);

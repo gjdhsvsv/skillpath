@@ -9,11 +9,13 @@ from demo_data import QUESTION_BANK_VERSION, QUESTIONS, SHANGHAI, TOPICS, tracke
 from pilot_questions import PRACTICE, practice_form
 from reference_rules import MASTERY_WINDOW_DAYS, REVIEW_INTERVAL_DAYS, REVIEW_MIN_CORRECT, mastery, monthly_rate
 
-REPORT_VERSION = 'knowledge-tracking-1'
+REPORT_VERSION = 'knowledge-tracking-2'
 FORMAL_COHORTS = ('immediate', 'delayed')
 FORMAL_TRACE_FIELDS = ('form_id', 'form_version', 'issued_at', 'seen_before', 'hinted', 'items')
 MEASUREMENT_TRACE_FIELDS = ('measurement_reason', 'elapsed_hours', 'anchor_id', 'anchor_at')
 MIN_REVIEW_DELAY = timedelta(hours=24)
+FOUNDATION_TOPICS = tuple(f'K{n:02d}' for n in range(1, 9))
+FOUNDATION_RULE = 'fixed-foundation-v1'
 PREDICTION_HORIZON = timedelta(days=3)
 DIFFICULTY_OUTCOME_WINDOW = timedelta(days=7)
 RETENTION_MIN_OBSERVATIONS = 3
@@ -43,16 +45,66 @@ def formal_batch(row):
             and not sample_record(row))
 
 
-def in_projection(row, pilot_topics):
+def foundation_topic(data, topic):
+    return data.get('profile_mode') == 'learner' and topic in FOUNDATION_TOPICS
+
+
+def in_projection(row, pilot_topics, *, learner=False):
     if row.get('topic_id') in pilot_topics:
         return formal_batch(row)
+    if learner:
+        if sample_record(row) or row.get('formal') is False:
+            return False
+        if row['topic_id'] in FOUNDATION_TOPICS:
+            linked = row.get('task_id') and row.get('measurement_link') in ('explicit_task', 'unambiguous_task')
+            if row.get('measurement') == 'immediate':
+                return bool(linked and row.get('anchor_kind') == 'learning'
+                            and row.get('measurement_reason') == 'linked_quiz_after_same_day_study')
+            return bool(row.get('measurement') == 'delayed' and row.get('planned_review')
+                        and (linked or row.get('measurement_link') == 'due_review')
+                        and row.get('measurement_reason') == 'review_after_minimum_delay'
+                        and row.get('anchor_at') and isinstance(row.get('elapsed_hours'), (float, int))
+                        and timedelta(hours=row['elapsed_hours']) >= MIN_REVIEW_DELAY)
     return row.get('formal') is not False
+
+
+def projection_steps(ordered, pilot_topics, *, learner=False):
+    """Yield each admitted batch and its next review date. Replay old records without updating them."""
+    clocks = {}
+    for row in ordered:
+        if not in_projection(row, pilot_topics, learner=learner):
+            continue
+        topic = row['topic_id']
+        day = date.fromisoformat(row['date'])
+        due, index, tracked, last = clocks.get(topic, (None, 0, {day}, None))
+        if learner and topic in FOUNDATION_TOPICS:
+            if row['measurement'] == 'immediate':
+                if due is not None:  # Repeating immediate tests cannot stand in for a review.
+                    continue
+            else:
+                # Legacy fixed papers have an anchor and elapsed hours, but no issued_at field.
+                issued = (instant(row['issued_at']) if row.get('issued_at') else
+                          instant(row['anchor_at']) + timedelta(hours=row['elapsed_hours']))
+                if (due is None or issued.date() < due or issued < instant(last) + MIN_REVIEW_DELAY
+                        or issued < instant(row['anchor_at']) + MIN_REVIEW_DELAY or issued > instant(row['submitted_at'])):
+                    continue
+        if due is None or row['correct'] < REVIEW_MIN_CORRECT:
+            index = 0
+            due = day + timedelta(days=REVIEW_INTERVAL_DAYS[0])
+        elif row['planned_review'] and day not in tracked:
+            index = min(index + 1, len(REVIEW_INTERVAL_DAYS) - 1)
+            due = day + timedelta(days=REVIEW_INTERVAL_DAYS[index])
+            tracked.add(day)
+        clocks[topic] = due, index, tracked, row['submitted_at']
+        yield row, due
 
 
 def observed_activity(data, now):
     """Separate visible activity from evidence used for mastery and monthly closure."""
     pilot_topics = tracked_topics(data)
     activity = [row for row in valid_batches(data['evidence'], now) if not sample_record(row)]
+    if data.get('profile_mode') == 'learner':
+        return activity, [row for row, _ in projection_steps(activity, pilot_topics, learner=True)]
     return activity, [row for row in activity if in_projection(row, pilot_topics)]
 
 
@@ -64,8 +116,10 @@ def observed_batches(data, now, *, month=None, before=None):
 
 
 def reported_quiz_batches(data, now, *, month=None, before=None):
-    """Keep the raw legacy count for other topics and the formal count for pilot topics."""
+    """Learners use measured evidence. Demo profiles retain their historical counting convention."""
     month = month or now.strftime('%Y-%m')
+    if data.get('profile_mode') == 'learner':
+        return len(observed_batches(data, now, month=month, before=before))
     pilot_topics = tracked_topics(data)
     return sum(row['date'].startswith(month) and in_projection(row, pilot_topics)
                and (before is None or instant(row['submitted_at']) < before)
@@ -74,27 +128,16 @@ def reported_quiz_batches(data, now, *, month=None, before=None):
                for row in data['evidence'])
 
 
-def knowledge_projection(rows, now, *, pilot_topics=()):
-    rows = [row for row in valid_batches(rows, now) if in_projection(row, pilot_topics)]
+def knowledge_projection(rows, now, *, pilot_topics=(), learner=False):
     ever_mastered = False
     latest_per_date = {}
     review_day = None
-    interval_index = 0
-    tracked_review_dates = {date.fromisoformat(rows[0]['date'])} if rows else set()
     scores = []
     recent = []
-    for row in rows:
-        day = date.fromisoformat(row['date'])
+    for row, review_day in projection_steps(valid_batches(rows, now), pilot_topics, learner=learner):
         latest_per_date[row['date']] = row
         recent = [latest_per_date[key] for key in sorted(latest_per_date)[-MASTERY_WINDOW_DAYS:]]
         result = mastery(recent, ever_mastered)
-        if review_day is None or row['correct'] < REVIEW_MIN_CORRECT:
-            interval_index = 0
-            review_day = day + timedelta(days=REVIEW_INTERVAL_DAYS[0])
-        elif row['planned_review'] and day not in tracked_review_dates:
-            interval_index = min(interval_index + 1, len(REVIEW_INTERVAL_DAYS) - 1)
-            review_day = day + timedelta(days=REVIEW_INTERVAL_DAYS[interval_index])
-            tracked_review_dates.add(day)
         ever_mastered |= result['core_state'] == 'mastered'
         scores.append((row, result))
 
@@ -110,6 +153,9 @@ def knowledge_projection(rows, now, *, pilot_topics=()):
     if recent and recent[0].get('topic_id') in pilot_topics:
         view['evidence'] = [batch_trace(row) for row in reversed(recent)]
         view['formal_evidence'] = performance(recent)
+    elif learner and recent and recent[0]['topic_id'] in FOUNDATION_TOPICS:
+        view['evidence'] = [batch_trace(row) for row in reversed(recent)]
+        view['foundation_evidence'] = performance(recent)
     return view, scores
 
 
@@ -215,6 +261,14 @@ def classify_quiz(data, quiz, link_type, now):
     gap = issued - anchor
     if gap < timedelta(0):
         return {**result, 'measurement_reason': 'intervening_exposure'}
+    if foundation_topic(data, quiz['topic_id']) and link_type and not quiz.get('foundation_stage'):
+        # A pre-upgrade open paper may have been issued on practice evidence alone.
+        prior = [r for r in data['evidence'] if r['topic_id'] == quiz['topic_id']]
+        projected, _ = knowledge_projection(prior, issued, learner=True)
+        if link_type == 'review' and projected['review']['state'] != 'due':
+            return {**result, 'measurement_reason': 'no_due_foundation_review'}
+        if link_type in {'quiz', 'stage'} and projected['next_review_at']:
+            return {**result, 'measurement_reason': 'foundation_immediate_already_recorded'}
     if link_type == 'review':
         if gap >= MIN_REVIEW_DELAY:
             return {**result, 'measurement': 'delayed', 'measurement_reason': 'review_after_minimum_delay',
@@ -238,6 +292,30 @@ def performance(rows):
 def cohort_performance(rows, cohorts=('immediate', 'practice', 'delayed')):
     return {name: performance([row for row in rows if row.get('measurement', 'practice') == name])
             for name in cohorts}
+
+
+def monthly_measures(activity, rows, pilot_topics, month, *, before=None, sealed=False):
+    """Keep the same independent evidence groups in the browser, archive and ZIP."""
+    def included(row):
+        return row['date'].startswith(month) and (before is None or instant(row['submitted_at']) < before)
+
+    eligible = [row for row in rows if included(row)]
+    fixed = [row for row in eligible if row['topic_id'] not in pilot_topics]
+    measured_ids = {row['id'] for row in eligible if row.get('measurement') in FORMAL_COHORTS}
+    practice = [row for row in activity if included(row) and row['id'] not in measured_ids]
+    measures = {
+        'performance': cohort_performance(eligible),  # prior API, not the headline metric
+        'fixed_performance': cohort_performance(fixed, FORMAL_COHORTS),
+        'practice_activity': performance(practice),
+    }
+    if pilot_topics:
+        formal = [row for row in eligible if row['topic_id'] in pilot_topics]
+        measures['formal_performance'] = cohort_performance(formal, FORMAL_COHORTS)
+    if sealed:
+        for name, group in measures.items():
+            for value in ([group] if name == 'practice_activity' else group.values()):
+                value.pop('basis_ids')
+    return measures
 
 
 def formal_trace(row):
@@ -388,9 +466,6 @@ def knowledge_report(data, now, *, shared_projections=None):
     month = now.date().isoformat()[:7]
     pilot_topics = tracked_topics(data)
     activity, rows = observed_activity(data, now)
-    month_rows = [row for row in rows if row['date'].startswith(month)]
-    practice = [row for row in activity if row['date'].startswith(month)
-                and row.get('measurement', 'practice') == 'practice' and row.get('formal') is not True]
     all_by_topic = defaultdict(list)
     for row in rows:
         all_by_topic[row['topic_id']].append(row)
@@ -442,12 +517,9 @@ def knowledge_report(data, now, *, shared_projections=None):
         'prediction_horizon_days': PREDICTION_HORIZON.days,
         'bank_version': QUESTION_BANK_VERSION, 'bank_coverage': len(QUESTIONS),
         'bank_note': '演示题库每个覆盖点只有一组固定题。熟悉题目可能影响表现，预测尚未经过独立题组校准。',
-        'performance': cohort_performance(month_rows),
-        'practice_activity': performance(practice),
+        **monthly_measures(activity, rows, pilot_topics, month),
         'topics': topics, 'risk_ranking': sorted(risk, key=lambda row: (-row['risk'], row['topic_id'])),
     }
     if pilot_topics:
-        report['bank_note'] = '试点知识点以正式即时与未见题复测取证。其余知识点仍使用演示固定题组。'
-        report['formal_performance'] = cohort_performance(
-            [row for row in month_rows if row['topic_id'] in pilot_topics], FORMAL_COHORTS)
+        report['bank_note'] = 'K09、K10 试点采用正式即时与换题复测。固定题复习可能受熟悉度影响。'
     return report

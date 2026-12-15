@@ -472,7 +472,8 @@ class DemoApiTest(unittest.TestCase):
         snapshot = self.state()['report_history'][0]
         self.assertEqual(snapshot['as_of'], '2026-11-30')
         self.assertEqual(datetime.fromisoformat(snapshot['sealed_at']), self.now)
-        self.assertEqual(snapshot['version'], 1)
+        self.assertEqual(snapshot['version'], 2)
+        self.assertNotIn('basis_ids', json.dumps(snapshot['observed']))
         self.assertEqual(snapshot['journal_count'], live['journal_count'])
         self.assertEqual(snapshot['quiz_batches'], live['quiz_batches'])
         self.assertEqual(snapshot['observed']['journal_count'], 1)

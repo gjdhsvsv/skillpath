@@ -7,7 +7,7 @@ from datetime import date, datetime, time, timedelta
 
 from demo_data import SHANGHAI, tracked_topics
 from knowledge_tracking import (
-    FORMAL_COHORTS, cohort_performance, observed_batches, reported_quiz_batches, sample_record,
+    monthly_measures, observed_activity, reported_quiz_batches, sample_record,
 )
 from reference_rules import monthly_rate
 
@@ -87,22 +87,16 @@ def seal_reports(data, now):
             continue
         cutoff = datetime.combine(next_month, time.min, tzinfo=SHANGHAI)
         tasks = [row for row in data['tasks'] if row['date'].startswith(month)]
-        measured = observed_batches(data, now, month=month, before=cutoff)
+        activity, measured = observed_activity(data, now)
         journals = [row for row in data['logs'] if row['date'].startswith(month)]
         completed = sum(
             row.get('completed_on_time', False) and bool(row.get('completed_at'))
             and datetime.fromisoformat(row['completed_at']) < cutoff for row in tasks
         )
-        cohorts = {
-            kind: {key: value for key, value in metric.items() if key != 'basis_ids'}
-            for kind, metric in cohort_performance(measured).items()
-        }
-        observed = {'journal_count': sum(not sample_record(row) for row in journals), 'performance': cohorts}
-        if pilot_topics:
-            observed['formal_performance'] = cohort_performance(
-                [row for row in measured if row['topic_id'] in pilot_topics], FORMAL_COHORTS)
+        observed = monthly_measures(activity, measured, pilot_topics, month, before=cutoff, sealed=True)
+        observed['journal_count'] = sum(not sample_record(row) for row in journals)
         history[month] = {
-            'month': month, 'version': 1, 'as_of': (next_month - timedelta(days=1)).isoformat(),
+            'month': month, 'version': 2, 'as_of': (next_month - timedelta(days=1)).isoformat(),
             'sealed_at': seal_at.isoformat(), 'recorded_at': now.isoformat(), 'journal_data_changed': False,
             'committed': len(tasks), 'completed_on_time': completed,
             'completion_rate': monthly_rate(len(tasks), completed),

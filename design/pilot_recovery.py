@@ -1,17 +1,24 @@
-"""SQLite backup and deletion replay for the local multi-account pilot."""
+"""SQLite backup, deletion replay and ordered account rights for the invited pilot.
+
+Keep the latest rights/<recovery_id>.json under independent operator control.
+SKILLPATH_RIGHTS_DIR can relocate this directory away from the deletion log.
+Never restore that directory from the same old snapshot as the database.
+"""
 
 import argparse
+import hashlib
 import json
 import os
 import re
 import sqlite3
 from contextlib import closing
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Lock
+from uuid import uuid4
 
-from demo_lifecycle import affected_journal_exports, remove_journal_records
+from demo_lifecycle import affected_journal_exports, consent_preferences, remove_journal_records
 
 
 _LEDGER_LOCK = Lock()
@@ -47,9 +54,10 @@ def initialize_ledger(path, recovery_id):
     with _LEDGER_LOCK:
         descriptor = os.open(path, flags, 0o600)
         with os.fdopen(descriptor, 'wb') as stream:
-            stream.write(_encode({'version': 1, 'recovery_id': recovery_id}))
+            stream.write(_encode({'version': 2, 'recovery_id': recovery_id}))
             _sync(stream)
         _sync_directory(path.parent)
+        _write_manifest(path, recovery_id, [], create=True)
 
 
 def _validate_record(record):
@@ -74,21 +82,6 @@ def _validate_record(record):
     raise ValueError('Invalid deletion kind or scope')
 
 
-def record_deletion(path, *, account_id, kind, now, journal_ids=(), export_ids=(), recovery_id=None):
-    """Sync an authorized erasure intent before committing the SQLite write."""
-    record = {'kind': kind, 'account_id': account_id, 'at': now.isoformat(),
-              'journal_ids': sorted(set(journal_ids)), 'export_ids': sorted(set(export_ids))}
-    _validate_record(record)
-    with _LEDGER_LOCK, Path(path).open('r+b') as stream:
-        if recovery_id is not None:
-            _read_header(stream, recovery_id)
-        stream.seek(-1, os.SEEK_END)
-        if stream.read(1) != b'\n':
-            raise ValueError('Deletion ledger has an incomplete record')
-        stream.write(_encode(record))
-        _sync(stream)
-
-
 def _recovery_id(db):
     row = db.execute('SELECT recovery_id FROM pilot_meta WHERE id = 1').fetchone()
     if row is None or not isinstance(row[0], str) or not _UUID.fullmatch(row[0]):
@@ -98,13 +91,15 @@ def _recovery_id(db):
 
 def _read_header(stream, recovery_id):
     header = stream.readline()
-    if not header.endswith(b'\n') or json.loads(header) != {'version': 1, 'recovery_id': recovery_id}:
+    if not header.endswith(b'\n') or json.loads(header) not in (
+            {'version': 1, 'recovery_id': recovery_id}, {'version': 2, 'recovery_id': recovery_id}):
         raise ValueError('Deletion ledger belongs to a different pilot database')
+    return json.loads(header)['version']
 
 
 def _read_deletions(path, recovery_id):
-    with _LEDGER_LOCK, Path(path).open('rb') as stream:
-        _read_header(stream, recovery_id)
+    with Path(path).open('rb') as stream:
+        version = _read_header(stream, recovery_id)
         records = []
         for line in stream:
             if not line.endswith(b'\n'):
@@ -112,7 +107,148 @@ def _read_deletions(path, recovery_id):
             record = json.loads(line)
             _validate_record(record)
             records.append(record)
-    return records
+    return version, records
+
+
+def rights_manifest(path, recovery_id):
+    """The confirmation record is selected by database identity, not by a supplied filename."""
+    directory = Path(os.environ.get('SKILLPATH_RIGHTS_DIR') or Path(path).parent / 'rights')
+    return directory / (recovery_id + '.json')
+
+
+def _digest(value):
+    return hashlib.sha256(_encode(value)).hexdigest()
+
+
+def _write_manifest(path, recovery_id, events, *, create=False):
+    # Small pilot only. Rewrite the cumulative journal by atomic replacement.
+    destination = rights_manifest(path, recovery_id)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    payload = {'recovery_id': recovery_id, 'sequence': len(events), 'events': events}
+    with TemporaryDirectory(prefix='.rights-', dir=destination.parent) as folder:
+        staged = Path(folder) / 'manifest'
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_BINARY', 0)
+        with os.fdopen(os.open(staged, flags, 0o600), 'wb') as stream:
+            stream.write(_encode({**payload, 'digest': _digest(payload)}))
+            _sync(stream)
+        if create:
+            os.link(staged, destination)
+        else:
+            os.replace(staged, destination)
+        _sync_directory(destination.parent)
+
+
+def _event(events, owner, kind, **fields):
+    events.append({'sequence': len(events) + 1, 'operation_id': uuid4().hex,
+                   'account_id': owner, 'kind': kind, **fields})
+
+
+def _migrate_live(db, path, recovery_id, records):
+    """Only the authoritative pre-upgrade live database can establish the initial state."""
+    events = []
+    for record in records:
+        _event(events, record['account_id'], 'erasure', fingerprint=_digest(record))
+    for owner, body in db.execute('SELECT id,body FROM profile'):
+        account = json.loads(body)['account']
+        due = account.get('deletion_due_at')
+        _event(events, owner, 'baseline', request_id=uuid4().hex if due else None,
+               due=due, consents=consent_preferences(account))
+    _write_manifest(path, recovery_id, events, create=True)
+
+
+def _read_rights(db, path, *, live=False):
+    recovery_id = _recovery_id(db)
+    version, records = _read_deletions(path, recovery_id)
+    db.execute('''CREATE TABLE IF NOT EXISTS rights_checkpoint (
+        id INTEGER PRIMARY KEY CHECK(id=1), sequence INTEGER NOT NULL, digest TEXT NOT NULL
+    )''')
+    cursor = db.execute('SELECT sequence,digest FROM rights_checkpoint WHERE id=1').fetchone()
+    manifest = rights_manifest(path, recovery_id)
+    if not manifest.exists():
+        if not (live and version == 1 and cursor is None):
+            raise ValueError('Missing account rights manifest. Verify the latest independent copy.')
+        _migrate_live(db, path, recovery_id, records)
+    data = json.loads(manifest.read_bytes())
+    if not isinstance(data, dict) or not isinstance(data.get('events'), list):
+        raise ValueError('Invalid account rights manifest')
+    events = data['events']
+    digest = data.pop('digest', None)
+    if (data.get('recovery_id') != recovery_id or data.get('sequence') != len(events)
+            or _digest(data) != digest):
+        raise ValueError('Invalid account rights sequence or checksum')
+    if cursor is None and version == 2 and events:
+        raise ValueError('Account rights checkpoint missing from database')
+    if cursor and (cursor[0] > len(events) or cursor[1] != _digest(events[:cursor[0]])):
+        raise ValueError('Account rights history is older than or inconsistent with the database')
+    if [e['fingerprint'] for e in events if e['kind'] == 'erasure'] != [_digest(row) for row in records]:
+        raise ValueError('Deletion log and confirmed account rights do not match')
+    return records, events, cursor
+
+
+def _checkpoint(db, events):
+    db.execute('INSERT OR REPLACE INTO rights_checkpoint VALUES(1,?,?)', (len(events), _digest(events)))
+
+
+def record_right(db, path, owner, kind, now, *, journal_ids=(), export_ids=(), **fields):
+    """Durable intent precedes the caller's transaction. No implicit rebase after a crash."""
+    with _LEDGER_LOCK:
+        _, events, cursor = _read_rights(db, path)
+        if not cursor or cursor[0] != len(events):
+            raise ValueError('Unapplied account changes require a verified restart')
+        record = None
+        if kind in ('account', 'journals'):
+            record = {'kind': kind, 'account_id': owner, 'at': now.isoformat(),
+                      'journal_ids': sorted(set(journal_ids)), 'export_ids': sorted(set(export_ids))}
+            _validate_record(record)
+            _event(events, owner, 'erasure', fingerprint=_digest(record), at=now.isoformat(), **fields)
+        else:
+            _event(events, owner, kind, at=now.isoformat(), **fields)
+        _project_rights(events)
+        if record is not None:
+            with Path(path).open('ab') as stream:
+                stream.write(_encode(record))
+                _sync(stream)
+        _write_manifest(path, _recovery_id(db), events)
+        _checkpoint(db, events)
+
+
+def _project_rights(events):
+    seen, states = set(), {}
+    for sequence, event in enumerate(events, 1):
+        kind, owner, op = event['kind'], event['account_id'], event['operation_id']
+        if (event['sequence'] != sequence or not _UUID.fullmatch(op) or op in seen
+                or type(owner) is not int or not 0 < owner < 2**63):
+            raise ValueError('Invalid account operation order')
+        seen.add(op)
+        if kind == 'erasure':
+            state = states.get(owner, {})
+            if 'request_id' in event and (not event['request_id']
+                    or state.get('deletion_request_id') != event['request_id']
+                    or datetime.fromisoformat(event['at']) < datetime.fromisoformat(state['deletion_due_at'])):
+                raise ValueError('Cannot clear an unconfirmed deletion request')
+            continue
+        state = states.setdefault(owner, {})
+        if kind in ('request', 'baseline'):
+            request, due = event['request_id'], event['due']
+            if kind == 'request' and (state.get('deletion_request_id') or not due or
+                    datetime.fromisoformat(due) != datetime.fromisoformat(event['at']) + timedelta(days=7)):
+                raise ValueError('Invalid account deletion request')
+            if bool(request) != bool(due) or (request and not _UUID.fullmatch(request)):
+                raise ValueError('Invalid account deletion identity')
+            state.update(status='pending_deletion' if due else 'active', deletion_due_at=due,
+                         deletion_request_id=request)
+        elif kind == 'cancel':
+            if event['request_id'] != state.get('deletion_request_id') or not event['request_id']:
+                raise ValueError('Cancellation does not identify the current request')
+            state.update(status='active', deletion_due_at=None, deletion_request_id=None)
+        elif kind != 'consent':
+            raise ValueError('Unknown account operation')
+        if kind in ('consent', 'baseline'):
+            flags = event['consents']
+            if set(flags) != {'plan', 'journal'} or any(type(v) is not bool for v in flags.values()):
+                raise ValueError('Unverified account consent')
+            state.update(consents=flags, ai_consent=all(flags.values()))
+    return states
 
 
 def erase_account(db, account_id):
@@ -133,11 +269,17 @@ def _reserve_account_ids(db, records):
         db.execute("UPDATE sqlite_sequence SET seq = ? WHERE name = 'pilot_accounts'", (highwater,))
 
 
-def replay_deletions(db, path):
+def replay_deletions(db, path, *, live=False):
     """Replay the independent ledger in the caller's write transaction."""
-    records = _read_deletions(path, _recovery_id(db))
+    with _LEDGER_LOCK:
+        records, events, cursor = _read_rights(db, path, live=live)
+    states = _project_rights(events)
+    if cursor and cursor[0] < len(events):
+        # An interrupted rights change (or a restored snapshot) is never a
+        # basis for preserving an old session. Normal restarts keep sessions.
+        db.execute('DELETE FROM pilot_sessions')
     # A deleted account may have been created after this backup. Its ID stays reserved.
-    _reserve_account_ids(db, records)
+    _reserve_account_ids(db, events)
     applied = {'records': len(records), 'accounts_removed': 0, 'journals_removed': 0, 'exports_invalidated': 0}
     for record in records:
         account_id = record['account_id']
@@ -161,6 +303,14 @@ def replay_deletions(db, path):
                        [(account_id, key) for key in sorted(export_ids)])
         applied['journals_removed'] += removed
         applied['exports_invalidated'] += invalidated
+    for owner, state in states.items():
+        row = db.execute('SELECT body FROM profile WHERE id=?', (owner,)).fetchone()
+        if row is not None:
+            data = json.loads(row[0])
+            data['account'].update(state)
+            db.execute('UPDATE profile SET body = ? WHERE id = ?', (
+                json.dumps(data, ensure_ascii=False, separators=(',', ':')), owner))
+    _checkpoint(db, events)
     return applied
 
 

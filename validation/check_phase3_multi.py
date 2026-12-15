@@ -248,11 +248,13 @@ def isolation():
 
         clock[0] = datetime(2027, 1, 1, 0, 5, tzinfo=SHANGHAI)
         a, b = [login(base, name) for name in names]
-        for client, immediate, delayed in ((a, i_a, []), (b, i_b, [d_b["id"]])):
+        for client, delayed in ((a, 0), (b, 3)):
             report = next(row for row in client.expect("GET", "/api/state")["report_history"] if row["month"] == "2026-12")
             cohorts = report["observed"]["formal_performance"]
-            require(cohorts["immediate"]["basis_ids"] == [immediate["id"]] and cohorts["delayed"]["basis_ids"] == delayed,
-                    "Sealed report ownership failed")
+            require(cohorts["immediate"]["correct"] == cohorts["immediate"]["questions"] == 3
+                    and cohorts["delayed"]["correct"] == cohorts["delayed"]["questions"] == delayed
+                    and "basis_ids" not in json.dumps(report["observed"]),
+                    "Sealed report must retain only this account's counts, without answer IDs")
         cookie = next(cookie for cookie in a.cookies if cookie.name == "skillpath_session")
         a.expect("DELETE", "/api/session")
         a.expect("GET", "/api/state", status=401)

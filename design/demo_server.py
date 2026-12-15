@@ -109,6 +109,8 @@ class DemoApp:
         self._profile_db = None
         self._graded = GradedPapers()
         self._writer = threading.Lock()
+        self._rights_pending = False
+        self._rights_blocked = False
         self._metrics_lock = threading.Lock()
         with closing(self.connection()) as db, db:
             tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
@@ -146,7 +148,7 @@ class DemoApp:
                     initialize_ledger(self.deletion_log, recovery_id)
                     db.execute('INSERT INTO pilot_meta VALUES (1,?)', (recovery_id,))
                 self.recovery_id = db.execute('SELECT recovery_id FROM pilot_meta WHERE id = 1').fetchone()[0]
-                replay_deletions(db, self.deletion_log)
+                replay_deletions(db, self.deletion_log, live=True)
                 now = self.now()
                 for account_id, body in db.execute('SELECT id,body FROM profile').fetchall():
                     db.execute('UPDATE profile SET maintenance_at = ? WHERE id = ?',
@@ -214,15 +216,38 @@ class DemoApp:
     @contextmanager
     def write_turn(self, *, read_only=False, measure=False):
         if read_only or not self.multi_pilot:
+            self.ensure_rights_ready()
             yield
             return
         started = perf_counter()
         with self._writer:
+            self.ensure_rights_ready()
             if measure:
                 waited = (perf_counter() - started) * 1000
                 with self._metrics_lock:
                     self._metrics['write_queue'].append(waited)
-            yield
+            try:
+                yield
+            except BaseException:
+                if self._rights_pending:
+                    # The external operation may already be durable. A fresh
+                    # startup reconciles it before any further data access.
+                    self._rights_blocked = True
+                raise
+            finally:
+                self._rights_pending = False
+
+    def ensure_rights_ready(self):
+        if self._rights_blocked:
+            raise ApiError(503, 'recovery_required', '账户操作需重启核对，暂不开放。')
+
+    def record_right(self, db, owner, kind, now, **fields):
+        from pilot_recovery import record_right
+        self._rights_pending = True
+        try:
+            record_right(db, self.deletion_log, owner, kind, now, **fields)
+        except (OSError, ValueError) as error:
+            raise ApiError(503, 'recovery_required', '账户变更未能确认，请先核对恢复记录。') from error
 
     def save_profile(self, db, account_id, data, serialized, now):
         if self.multi_pilot:
@@ -242,6 +267,7 @@ class DemoApp:
                     self._metrics['read' if read_only else 'write'].append(elapsed)
 
     def session(self, method, token, body):
+        self.ensure_rights_ready()
         if not self.multi_pilot:
             return {'required': False, 'authenticated': True}, None
         signed_out = {'required': True, 'authenticated': False}
@@ -313,11 +339,12 @@ class DemoApp:
             if deadline and datetime.fromisoformat(deadline) <= now:
                 if self.multi_pilot:
                     if not read_only:
-                        from pilot_recovery import erase_account, record_deletion
-                        record_deletion(self.deletion_log, account_id=account_id, kind='account', now=now,
-                                        recovery_id=self.recovery_id)
+                        from pilot_recovery import erase_account
+                        self.record_right(db, account_id, 'account', now,
+                                          request_id=account['deletion_request_id'])
                         erase_account(db, account_id)
                         db.commit()
+                        self._rights_pending = False
                         self._graded.forget(account_id)
                     if client:
                         raise sign_in_required
@@ -398,7 +425,7 @@ class DemoApp:
             def publish_archives(data, now, db, owner):
                 # A deletion or edit during compression invalidates this snapshot. Leave
                 # pending jobs for a fresh read. Never materialize a removed owner's data.
-                if not pending or data['logs'] != source['logs']:
+                if not pending or data['logs'] != source['logs'] or data['account'] != source['account']:
                     return
                 for key in pending:
                     job = data['exports'].get(key)
@@ -448,9 +475,7 @@ class DemoApp:
                 ids = set(impact['journal_ids'])
                 if ids:
                     if self.multi_pilot:
-                        from pilot_recovery import record_deletion
-                        record_deletion(self.deletion_log, account_id=account_id, kind='journals', now=now,
-                                        journal_ids=ids, export_ids=packages, recovery_id=self.recovery_id)
+                        self.record_right(db, account_id, 'journals', now, journal_ids=ids, export_ids=packages)
                     remove_journal_records(data, ids, packages)
                     db.executemany('DELETE FROM archives WHERE account_id = ? AND id = ?',
                                    [(account_id, export_id) for export_id in packages])
@@ -517,11 +542,24 @@ class DemoApp:
                     preferences = consent_preferences(data['account'])
                     for purpose in CONSENT_SCOPES if scope is None else (scope,):
                         preferences[purpose] = enabled
+                    if self.multi_pilot and preferences != consent_preferences(data['account']):
+                        self.record_right(db, account_id, 'consent', now, consents=preferences)
                     data['account'].update(consents=preferences, ai_consent=all(preferences.values()))
                 case ('POST', ('account', 'deletion')):
                     if not data['account']['deletion_due_at']:
-                        data['account'].update(status='pending_deletion', deletion_due_at=(now + timedelta(days=7)).isoformat())
+                        due = (now + timedelta(days=7)).isoformat()
+                        if self.multi_pilot:
+                            request_id = uuid4().hex
+                            self.record_right(db, account_id, 'request', now, request_id=request_id, due=due)
+                            data['account']['deletion_request_id'] = request_id
+                        data['account'].update(status='pending_deletion', deletion_due_at=due)
                 case ('DELETE', ('account', 'deletion')):
+                    if self.multi_pilot and data['account']['deletion_due_at']:
+                        request_id = data['account']['deletion_request_id']
+                        if body.get('request_id', request_id) != request_id:
+                            raise ApiError(409, 'deletion_request_changed', '注销申请已改变，请刷新后核对。')
+                        self.record_right(db, account_id, 'cancel', now, request_id=request_id)
+                        data['account']['deletion_request_id'] = None
                     data['account'].update(status='active', deletion_due_at=None)
                 case ('POST', ('exports',)):
                     key = uuid4().hex

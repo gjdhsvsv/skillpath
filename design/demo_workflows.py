@@ -11,8 +11,9 @@ from demo_data import (
 )
 from demo_lifecycle import account_view, public_export, report_history
 from knowledge_tracking import (
+    FOUNDATION_RULE, FOUNDATION_TOPICS, foundation_topic,
     MIN_REVIEW_DELAY, apply_quiz_eligibility, classify_quiz, evidence_timeline, formal_batch, in_projection,
-    instant, knowledge_projection, knowledge_report, latest_exposure, reported_quiz_batches, sample_record, valid_batches,
+    instant, knowledge_projection, knowledge_report, latest_exposure, reported_quiz_batches, sample_record,
 )
 from pilot_questions import (
     FORMS, PILOT_TOPICS, PRACTICE, VERSION, form, grade, practice_form, public_question, valid_response,
@@ -99,14 +100,17 @@ def topic_projection(data, now, *, timeline=True, shared_projections=None):
     for row in data['evidence']:
         evidence[row['topic_id']].append(row)
     pilot_topics = tracked_topics(data)
+    learner = data.get('profile_mode') == 'learner'
     views = []
     for topic_id, topic in TOPICS.items():
         rows = evidence[topic_id]
-        projected, scores = knowledge_projection(rows, now, pilot_topics=pilot_topics)
-        if shared_projections is not None and not any(sample_record(row) and in_projection(row, pilot_topics)
+        projected, scores = knowledge_projection(rows, now, pilot_topics=pilot_topics, learner=learner)
+        if shared_projections is not None and not any(sample_record(row) and in_projection(row, pilot_topics, learner=learner)
                                                       for row in rows):
             shared_projections[topic_id] = projected, scores
         view = {**topic, **projected}
+        if foundation_topic(data, topic_id):
+            view.update(evidence_rule=FOUNDATION_RULE, evidence_kind='fixed')
         if timeline:
             view['evidence_timeline'] = evidence_timeline(data, topic_id, rows, scores, now)
         views.append(view)
@@ -192,7 +196,8 @@ def history_page(data, topic_id, now, params, account_id):
     if not all(re.fullmatch(r'[0-9]{1,8}', number) for number in (limit, offset)) or not 1 <= int(limit) <= 50:
         raise invalid('每页 1 至 50 条，起始位置须为非负整数。')
     rows = [r for r in data['evidence'] if r['topic_id'] == topic_id]
-    _, scores = knowledge_projection(rows, now, pilot_topics=tracked_topics(data))
+    _, scores = knowledge_projection(rows, now, pilot_topics=tracked_topics(data),
+                                     learner=data.get('profile_mode') == 'learner')
     events = evidence_timeline(data, topic_id, rows, scores, now)[::-1]
     identity = (account_id, topic_id, now.date(), data.get('revision'), events)
     snapshot = hashlib.sha256(repr(identity).encode()).hexdigest()
@@ -261,15 +266,19 @@ def seen_questions(data, questions):
 
 
 def eligibility_for(data, topic, now, *, task=None):
-    """No issuance here. A timed-out paper still consumes its item IDs."""
-    quizzes = [q for q in data['quizzes'].values() if q['topic_id'] == topic and q.get('formal')]
-    tasks = [t for t in data['tasks'] if t['topic_id'] == topic and formal_task(data, t)]
-    if not (tasks or quizzes or task or topic in tracked_topics(data)):
+    """Read-only. Fixed learner papers may repeat, while each pilot form is single-use."""
+    fixed = foundation_topic(data, topic)
+    quizzes = [q for q in data['quizzes'].values() if q['topic_id'] == topic
+               and (q.get('foundation_stage') if fixed else q.get('formal'))]
+    tasks = [t for t in data['tasks'] if t['topic_id'] == topic and (fixed or formal_task(data, t))]
+    rows = [r for r in data['evidence'] if r['topic_id'] == topic]
+    if not (tasks or quizzes or task or topic in tracked_topics(data) or (fixed and rows)):
         return None
 
     def decision(action, reason, *, task_id=None, earliest=None, quiz=None, remaining=1):
         return {
-            'action': action, 'reason': reason, 'task_id': task_id, 'remaining': remaining,
+            'action': action, 'reason': reason, 'task_id': task_id, 'remaining': 0 if fixed else remaining,
+            **({'kind': 'fixed'} if fixed else {}),
             'earliest_at': earliest.isoformat() if earliest else None,
             'quiz_id': quiz['id'] if quiz else None, 'expires_at': expires(quiz).isoformat() if quiz else None,
         }
@@ -281,17 +290,16 @@ def eligibility_for(data, topic, now, *, task=None):
                 reason = '领卷后有同主题接触，继续提交将记为练习。'
             return decision('resume', reason, task_id=quiz.get('task_id'), quiz=quiz, remaining=0)
 
-    rows = valid_batches([r for r in data['evidence'] if r['topic_id'] == topic and formal_batch(r)], now)
-    immediate_done = any(r['measurement'] == 'immediate' for r in rows)
+    projected, scores = knowledge_projection(rows, now, pilot_topics=() if fixed else (topic,), learner=fixed)
+    immediate_done = any(r['measurement'] == 'immediate' for r, _ in scores)
     cohort = 'D' if immediate_done else 'I'
-    if seen_questions(data, FORMS[f'{topic}-{cohort}']):
+    if not fixed and seen_questions(data, FORMS[f'{topic}-{cohort}']):
         return decision('exhausted', '该阶段题组已发过，暂无新题，可另做练习。', remaining=0)
 
     today = now.date().isoformat()
     scheduled = [t for t in tasks if t['date'] == today and t['status'] in ('planned', 'in_progress')]
     anchor = latest_exposure(data, topic, now)
     if immediate_done:
-        projected, _ = knowledge_projection(rows, now, pilot_topics=(topic,))
         due = datetime.fromisoformat(projected['next_review_at']).replace(tzinfo=now.tzinfo)
         earliest = max(due, instant(anchor['at']) + MIN_REVIEW_DELAY)
         review = next((t for t in data['tasks'] if t['type'] == 'review' and t['topic_id'] == topic
@@ -300,7 +308,8 @@ def eligibility_for(data, topic, now, *, task=None):
         if earliest > now:
             reason = '复习尚未到期。' if due > now else '距最近一次同主题站内接触不足 24 小时。'
             return decision('wait', reason, task_id=task_id, earliest=earliest)
-        return decision('review', '复习已到期，距上次接触已满 24 小时。', task_id=task_id, earliest=earliest)
+        reason = '已到期，可进行同题基础复习。' if fixed else '复习已到期，距上次接触已满 24 小时。'
+        return decision('review', reason, task_id=task_id, earliest=earliest)
 
     quiz_task = task or next((t for t in scheduled if t['type'] in ('quiz', 'stage')), None)
     if not quiz_task or quiz_task['type'] == 'review':
@@ -322,12 +331,14 @@ def eligibility_for(data, topic, now, *, task=None):
         return decision('study', '请先完成今天的关联学习。', task_id=study['id'])
     if (not anchor or anchor.get('kind') != 'learning' or anchor.get('activity') != 'study'
             or anchor.get('task_id', anchor['id']) != study['id'] or instant(anchor['at']).date() != now.date()):
-        return decision('study', '学习后有同主题接触，请重新学习并确认后再领正式即时卷。', task_id=study['id'])
-    return decision('immediate', '已完成关联学习，可领正式即时卷。', task_id=quiz_task['id'])
+        return decision('study', '学习后有同主题接触，请重新学习并确认后再领即时卷。', task_id=study['id'])
+    reason = '已完成关联学习，可进行固定题即时测验。' if fixed else '已完成关联学习，可领正式即时卷。'
+    return decision('immediate', reason, task_id=quiz_task['id'])
 
 
 def quiz_eligibility(data, now):
-    return {topic: state for topic in PILOT_TOPICS if (state := eligibility_for(data, topic, now))}
+    topics = PILOT_TOPICS + FOUNDATION_TOPICS if data.get('profile_mode') == 'learner' else PILOT_TOPICS
+    return {topic: state for topic in topics if (state := eligibility_for(data, topic, now))}
 
 
 def quiz_view(quiz, now):
@@ -338,7 +349,7 @@ def quiz_view(quiz, now):
     return {
         'expires_at': expires(quiz).isoformat(), 'mode': quiz.get('mode', 'self'), 'task_id': quiz.get('task_id'),
         'questions': [public_question(row) for row in quiz['questions']],
-        **{key: quiz[key] for key in ('id', 'topic_id', 'review_requested', 'form_id',
+        **{key: quiz[key] for key in ('id', 'topic_id', 'review_requested', 'form_id', 'foundation_stage',
                                       'form_version', 'formal', 'seen_before', 'hinted', 'eligibility_reason', 'result')
            if key in quiz},
     }
@@ -389,6 +400,32 @@ def protected_quiz_task(data, task):
     return any(q.get('formal') and q.get('task_id') == task['id'] for q in data['quizzes'].values())
 
 
+def issue_foundation(data, quiz, task, now):
+    """Freeze a plan link at issuance. A free exercise never acquires a task on submission."""
+    topic = quiz['topic_id']
+    if not task and not quiz['review_requested']:
+        quiz['questions'] = fixed_questions(topic)
+        return quiz
+    review = quiz['review_requested'] or task['type'] == 'review'
+    stage = 'review' if review else 'immediate'
+    gate = eligibility_for(data, topic, now, task=task)
+    if gate and gate['action'] == 'resume':
+        pending = data['quizzes'][gate['quiz_id']]
+        if pending['foundation_stage'] != stage or (task and task['id'] != pending.get('task_id')):
+            raise conflict('请先继续原卷。')
+        return pending
+    if review and gate and gate['action'] == 'wait':
+        raise ApiError(409, 'review_interval_too_short', gate['reason'] + '最早可于 ' + gate['earliest_at'] + ' 复习。')
+    if review and (not gate or gate['action'] != 'review'):
+        raise ApiError(409, 'foundation_immediate_required', '请先完成关联学习和即时测验。')
+    if not review and gate['action'] != 'immediate':
+        raise ApiError(409, 'study_required', gate['reason'])
+    if not task and gate['task_id']:
+        quiz.update(task_id=gate['task_id'], review_requested=False)
+    quiz.update(questions=fixed_questions(topic), foundation_stage=stage)
+    return quiz
+
+
 def study_ready(data, task, issued_at):
     """Check the study prerequisites at issue, including when grading an older snapshot."""
     if task['type'] != 'quiz' or not task.get('depends_on_task_ids'):
@@ -435,12 +472,18 @@ def create_quiz(data, body, now):
             or not isinstance(practice_error, str) or practice_error not in PRACTICE.get(topic_id, {})):
         raise invalid('练习错因或入口无效。')
 
+    fixed = foundation_topic(data, topic_id)
     tasks = linked_tasks(data, topic_id, now)
     task = next((row for row in tasks if row['id'] == task_id), None)
+    if fixed and not task_id and not review and mode in ('daily', 'stage') and tasks:
+        if len(tasks) != 1:
+            raise conflict('请从计划中选择具体的测验任务。')
+        task, task_id = tasks[0], tasks[0]['id']
     if task_id is not None and task is None:
         # A live paper can span midnight. Match only its original task.
-        if formal and any(q.get('task_id') == task_id and q.get('formal') and 'result' not in q
-                          and q['topic_id'] == topic_id and now <= expires(q) for q in data['quizzes'].values()):
+        if (formal or fixed) and any(q.get('task_id') == task_id and (q.get('formal') or q.get('foundation_stage'))
+                                    and 'result' not in q and q['topic_id'] == topic_id and now <= expires(q)
+                                    for q in data['quizzes'].values()):
             task = next((t for t in data['tasks'] if t['id'] == task_id and t['topic_id'] == topic_id), None)
         if task is None:
             raise conflict('该测验任务当前不可用。')
@@ -451,7 +494,7 @@ def create_quiz(data, body, now):
         candidates = [task] if task else [t for t in tasks if not protected_quiz_task(data, t)]
         if candidates and not any(study_ready(data, t, now) for t in candidates):
             raise ApiError(409, 'study_required', '请先完成关联学习再领计划测验，或选择自由自测。')
-    if review and not formal:
+    if review and not formal and not fixed:
         projected, _ = knowledge_projection([row for row in data['evidence'] if row['topic_id'] == topic_id],
                                             now, pilot_topics=tracked_topics(data))
         if projected['review']['state'] != 'due':
@@ -465,6 +508,8 @@ def create_quiz(data, body, now):
     }
     if formal:
         quiz = issue_form(data, quiz, task, now)
+    elif fixed:
+        quiz = issue_foundation(data, quiz, task, now)
     elif practice_error is not None:
         form_id, questions = practice_form(topic_id, practice_error)
         quiz.update(form_id=form_id, questions=questions, formal=False, hinted=False,
@@ -475,7 +520,7 @@ def create_quiz(data, body, now):
         if 'form_id' in quiz:
             quiz.update(form_version=VERSION, bank_version=quiz['form_id'])
         data['quizzes'][quiz_id] = quiz
-        if formal or task is not None:
+        if formal or task is not None or quiz.get('foundation_stage'):
             data['revision'] += 1
     if request_id is not None:
         data.setdefault('quiz_requests', {})[request_id] = {'quiz_id': quiz['id'], 'arguments': arguments}
@@ -545,7 +590,7 @@ def submit_quiz(data, quiz, answers, now, confidence=None):
         if not quiz.get('formal') and protected_quiz_task(data, scheduled_task):
             # Also protect plans with an outstanding fixed paper from an old version.
             scheduled_task, link_type, link_source = None, None, None
-    elif quiz['mode'] in {'daily', 'stage'} and 'formal' not in quiz:
+    elif quiz['mode'] in {'daily', 'stage'} and 'formal' not in quiz and not foundation_topic(data, topic):
         eligible = [t for t in linked_tasks(data, topic, now)
                     if not protected_quiz_task(data, t) and study_ready(data, t, issued_at)]
         scheduled_task = min(eligible, key=lambda t: (t['status'] != 'in_progress', t['start']), default=None)
@@ -553,6 +598,10 @@ def submit_quiz(data, quiz, answers, now, confidence=None):
             link_type, link_source = scheduled_task['type'], 'unambiguous_task'
 
     measurement = classify_quiz(data, quiz, link_type, now)
+    if foundation_topic(data, topic):
+        measurement.update(evidence_rule=FOUNDATION_RULE, issued_at=quiz['created_at'])
+        if measurement['measurement'] == 'practice':
+            scheduled_task = None
     pilot = {}
     if 'formal' in quiz:
         formal = quiz['formal'] and measurement['measurement'] in {'immediate', 'delayed'}
@@ -585,6 +634,7 @@ def submit_quiz(data, quiz, answers, now, confidence=None):
     quiz['answers'] = answers
     quiz['result'] = {'correct': correct, 'total': len(results), 'results': results, 'measurement': measurement['measurement'],
                       **({'confidence': confidence} if confidence is not None else {}),
+                      **({'measurement_reason': measurement['measurement_reason']} if foundation_topic(data, topic) else {}),
                       **({'measurement_reason': measurement['measurement_reason'], **pilot} if pilot else {})}
     data['revision'] += 1
     return quiz['result']
@@ -604,8 +654,8 @@ def update_task(data, task, action, now):
         task['status'] = 'skipped'
     elif action == 'restudy':
         if (task['type'] != 'study' or status != 'completed' or task['date'] != now.date().isoformat()
-                or not formal_task(data, task)):
-            raise conflict('只能重新确认今天已完成的正式学习任务。')
+                or not (formal_task(data, task) or foundation_topic(data, task['topic_id']))):
+            raise conflict('只能重新确认今天已完成的关联学习任务。')
         gate = eligibility_for(data, task['topic_id'], now)
         if not gate or gate['action'] != 'study' or gate['task_id'] != task['id']:
             raise conflict('当前无需重新确认学习，请按测验资格提示继续。')
@@ -623,10 +673,11 @@ def update_task(data, task, action, now):
             check_study_prerequisites(data, task, now)
         if action == 'complete':
             if (task['type'] in {'quiz', 'stage'} or task['id'] in open_quiz_tasks(data, now)
-                    or (task['type'] == 'review' and protected_quiz_task(data, task))):
+                    or (task['type'] == 'review' and (protected_quiz_task(data, task)
+                                                      or foundation_topic(data, task['topic_id'])))):
                 raise conflict('请完成测验提交，系统才会记录该任务。')
             task_completed(task, now)
-            if task['type'] == 'study' and formal_task(data, task):
+            if task['type'] == 'study' and (formal_task(data, task) or foundation_topic(data, task['topic_id'])):
                 task['study_position'] = {'quiz_count': len(data['quizzes']), 'evidence_count': len(data['evidence'])}
         else:
             task['status'] = 'in_progress'
@@ -877,7 +928,7 @@ def make_preview(data, body, now):
         if existing or topic in pending:
             continue
         earliest = None
-        if formal:
+        if formal or (foundation_topic(data, topic) and row['next_review_at']):
             gate = eligibility_for(data, topic, now)
             if gate and gate['action'] in {'exhausted', 'resume'}:
                 if gate['action'] == 'exhausted' and (needs_pair or topic in due):
@@ -895,6 +946,7 @@ def make_preview(data, body, now):
             continue
         paired = needs_pair or (pilot and kind == 'study' and topic in QUESTIONS)
         reason = ('学习后衔接同日正式即时测验。' if needs_pair else
+                  '复习到期且距上次接触满 24 小时后进行同题基础复习。' if earliest and not formal else
                   '复习到期且距上次接触满 24 小时后换题复测。' if earliest else
                   '掌握度变弱或达到复习日。' if topic in due else
                   '补学目标所需的先修知识。' if topic in focus and topic not in requested else
@@ -922,7 +974,7 @@ def make_preview(data, body, now):
 
 
 def review_slot_valid(data, task, now):
-    if task['type'] != 'review' or not task.get('formal_required'):
+    if task['type'] != 'review' or not (task.get('formal_required') or foundation_topic(data, task['topic_id'])):
         return True
     gate = eligibility_for(data, task['topic_id'], now)
     return bool(gate and gate.get('earliest_at') and task_clock(task, 'start', now) >= instant(gate['earliest_at']))
