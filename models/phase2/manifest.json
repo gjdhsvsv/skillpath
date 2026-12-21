@@ -25,7 +25,7 @@
   },
   {
     "id": "G05_mastery_state",
-    "title": "知识点状态机",
+    "title": "知识点掌握与复习状态机",
     "width": 1120,
     "height": 610
   },
@@ -43,7 +43,7 @@
   },
   {
     "id": "G08_plan_sequence",
-    "title": "生成、校验与发布计划",
+    "title": "计划预览与事务发布",
     "width": 1120,
     "height": 655
   },
@@ -63,7 +63,7 @@
     "id": "G11_account_sequence",
     "title": "账户与数据权利顺序图",
     "width": 1120,
-    "height": 894
+    "height": 867
   },
   {
     "id": "G12_user_flows",
@@ -73,8 +73,8 @@
   },
   {
     "id": "G13_validation",
-    "title": "计划候选校验活动图",
+    "title": "候选校验、回退与发布门禁",
     "width": 1080,
-    "height": 575
+    "height": 662
   }
 ]

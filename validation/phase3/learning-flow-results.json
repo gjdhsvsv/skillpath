@@ -1,0 +1,807 @@
+{
+  "date": "2026-12-14",
+  "implementation": "ef2643b",
+  "source": "local synthetic HTTP and fixtures",
+  "functional": {
+    "python3.10": [
+      "check_phase3_poc: Ran 17 tests in 15.140s OK",
+      "check_plan_pairing: Ran 12 tests in 9.713s OK",
+      "check_report_decisions: Ran 12 tests in 8.184s OK",
+      "check_profile_boundaries: Ran 6 tests in 2.481s OK",
+      "check_demo_api: Ran 25 tests in 19.857s OK",
+      "All five local suites passed. Temporary SQLite and synthetic events only."
+    ],
+    "python3.14": [
+      "check_phase3_poc: Ran 17 tests in 16.734s OK",
+      "check_plan_pairing: Ran 12 tests in 9.983s OK",
+      "check_report_decisions: Ran 12 tests in 8.176s OK",
+      "check_profile_boundaries: Ran 6 tests in 4.108s OK",
+      "check_demo_api: Ran 25 tests in 20.416s OK",
+      "All five local suites passed. Temporary SQLite and synthetic events only."
+    ],
+    "browser": {
+      "passed": true,
+      "browser": "159.0.8154.58",
+      "source": "synthetic",
+      "widths": [
+        1366,
+        900,
+        390,
+        360,
+        683
+      ],
+      "issue_requests": 6,
+      "checks": [
+        "home",
+        "keyboard",
+        "path",
+        "draft",
+        "expiry",
+        "23:59",
+        "24:00",
+        "K10 4/6 + practice 1/1",
+        "settings",
+        "preview",
+        "account switch",
+        "K09 6/6"
+      ]
+    },
+    "replay": [
+      "PASS p0 (3 checkpoints)",
+      "PASS p0-offline-score-change (2 checkpoints)",
+      "PASS p0-next-exposure (1 checkpoints)",
+      "PASS p0-next-without-rebrush (1 checkpoints)",
+      "PASS same-immediate-new-3of3 (1 checkpoints)",
+      "PASS same-immediate-new-1of3 (1 checkpoints)",
+      "PASS boundary-23h59 (1 checkpoints)",
+      "PASS boundary-24h (1 checkpoints)",
+      "PASS onsite-contact-before-issue (1 checkpoints)",
+      "PASS onsite-contact-after-issue (1 checkpoints)",
+      "PASS offline-contact-unknown-time (1 checkpoints)",
+      "PASS offline-contact-after-issue (1 checkpoints)",
+      "PASS review-due-without-attempt (1 checkpoints)",
+      "PASS cross-month-submission (2 checkpoints)",
+      "PASS demo-sample-only (1 checkpoints)",
+      "PASS seen-at-issue-without-submit (1 checkpoints)",
+      "PASS k09-reuses-evidence-rules (1 checkpoints)",
+      "17 scenarios / 21 checkpoints; synthetic histories only."
+    ],
+    "recovery": {
+      "origin": "synthetic accounts on local HTTP and SQLite",
+      "applied_deletions": {
+        "records": 2,
+        "accounts_removed": 1,
+        "journals_removed": 1,
+        "exports_invalidated": 1
+      },
+      "database_recovery_ms": 11.3,
+      "recovery_and_http_verification_ms": 552.97,
+      "verification": [
+        "affected journal and reference removed",
+        "affected archive unavailable",
+        "expired account, session, profile and archives erased",
+        "other account remains usable",
+        "revoked pre-backup cookie rejected, fresh login works",
+        "month snapshot preserved with deletion marker",
+        "idempotent duplicate replay",
+        "missing, wrong and partial ledgers do not publish a replacement",
+        "a stale SQLite sidecar blocks publication",
+        "post-restore invitation uses a new ID and its session and data survive restart"
+      ]
+    },
+    "chrome_zoom": {
+      "note": "Separate headless Chrome test with a fresh, temporary profile. Chose 200% under Appearance, then verified the layout of the extracted Windows bundle. Outer width, inner width, devicePixelRatio and document-width checks follow.",
+      "observed": [
+        "[1366, 672, 2]",
+        "home fits",
+        "path fits",
+        "plan fits",
+        "report fits",
+        "quiz fits",
+        "settings fits",
+        "journal fits",
+        "account fits"
+      ]
+    },
+    "unpacked_bundle": [
+      "check_phase3_poc: Ran 17 tests in 16.656s OK",
+      "check_plan_pairing: Ran 12 tests in 10.097s OK",
+      "check_report_decisions: Ran 12 tests in 8.494s OK",
+      "check_profile_boundaries: Ran 6 tests in 4.360s OK",
+      "check_demo_api: Ran 25 tests in 20.195s OK",
+      "All five local suites passed. Temporary SQLite and synthetic events only."
+    ],
+    "checks": {
+      "rules": 43,
+      "legacy_static": 93,
+      "phase1_script": 13,
+      "offline_candidates": 6
+    }
+  },
+  "current": {
+    "standard": {
+      "source": "synthetic",
+      "transport": "local loopback HTTP",
+      "isolation": {
+        "passed": true,
+        "accounts": 2,
+        "formal_delayed_batches": {
+          "a": 0,
+          "b": 1
+        },
+        "checked": [
+          "session",
+          "resume",
+          "quiz submission",
+          "seen history",
+          "same-account retry",
+          "history snapshot",
+          "journals",
+          "plan preview/publish",
+          "stale plan version conflict",
+          "live and sealed reports",
+          "export status/download"
+        ]
+      },
+      "mixed_five": {
+        "passed": true,
+        "sessions": 5,
+        "formal_submissions": 5,
+        "report_reads": 5,
+        "plan_versions": [
+          2,
+          2,
+          2,
+          2,
+          2
+        ],
+        "elapsed_ms": 230.0
+      },
+      "load_twenty": {
+        "passed": true,
+        "workload": {
+          "sessions": 20,
+          "topics_per_session": 24,
+          "plan_days_per_session": 31,
+          "quiz_history_per_session": 500
+        },
+        "p95_limit_ms": 2000,
+        "elapsed_ms": 12828.74,
+        "writes_per_client": [
+          "journal",
+          "quiz issue",
+          "quiz submit",
+          "plan preview",
+          "plan publish"
+        ],
+        "reads_per_client": "five GET /api/state requests including current learning report",
+        "client_latency": "HTTP request through full response decode on loopback",
+        "start_pattern": "barrier before every round; 20 concurrent clients submit the same operation",
+        "percentile": "nearest rank",
+        "sqlite_metrics": {
+          "read": "Elapsed for deferred BEGIN; does not measure read-lock wait",
+          "write": "Elapsed for BEGIN IMMEDIATE; approximates write-lock acquisition plus call overhead",
+          "write_queue": "Elapsed waiting for the local process writer gate before BEGIN IMMEDIATE"
+        },
+        "runtime": {
+          "os": "Windows",
+          "python": "3.14.3",
+          "sqlite": "3.50.4"
+        },
+        "metrics": {
+          "read": {
+            "count": 100,
+            "p50_ms": 671.89,
+            "p95_ms": 1220.97,
+            "max_ms": 1263.46,
+            "successes": 100,
+            "status": {
+              "200": 100
+            },
+            "errors_by_code": {},
+            "conflicts": 0,
+            "plan_publish_conflicts": 0,
+            "error_rate": 0.0,
+            "profile_admission_wait": {
+              "count": 100,
+              "p50_ms": 392.62,
+              "p95_ms": 742.0,
+              "max_ms": 824.41
+            },
+            "sqlite_transaction_entry": {
+              "statement": "BEGIN",
+              "count": 100,
+              "p50_ms": 0.03,
+              "p95_ms": 1.51,
+              "max_ms": 4.36
+            },
+            "by_operation": {
+              "state_report": {
+                "count": 100,
+                "p50_ms": 671.89,
+                "p95_ms": 1220.97,
+                "max_ms": 1263.46
+              }
+            }
+          },
+          "write": {
+            "count": 100,
+            "p50_ms": 562.81,
+            "p95_ms": 1520.24,
+            "max_ms": 1839.8,
+            "successes": 100,
+            "status": {
+              "200": 60,
+              "201": 40
+            },
+            "errors_by_code": {},
+            "conflicts": 0,
+            "plan_publish_conflicts": 0,
+            "error_rate": 0.0,
+            "profile_admission_wait": {
+              "count": 100,
+              "p50_ms": 451.85,
+              "p95_ms": 1247.41,
+              "max_ms": 1523.8
+            },
+            "sqlite_transaction_entry": {
+              "statement": "BEGIN IMMEDIATE",
+              "count": 100,
+              "p50_ms": 0.11,
+              "p95_ms": 0.82,
+              "max_ms": 4.15
+            },
+            "by_operation": {
+              "journal_post": {
+                "count": 20,
+                "p50_ms": 764.43,
+                "p95_ms": 1419.66,
+                "max_ms": 1520.24
+              },
+              "plan_preview": {
+                "count": 20,
+                "p50_ms": 490.52,
+                "p95_ms": 952.82,
+                "max_ms": 1030.65
+              },
+              "plan_publish": {
+                "count": 20,
+                "p50_ms": 965.06,
+                "p95_ms": 1783.89,
+                "max_ms": 1839.8
+              },
+              "quiz_issue": {
+                "count": 20,
+                "p50_ms": 318.43,
+                "p95_ms": 545.22,
+                "max_ms": 588.9
+              },
+              "quiz_submit": {
+                "count": 20,
+                "p50_ms": 787.62,
+                "p95_ms": 1431.88,
+                "max_ms": 1520.25
+              }
+            },
+            "process_writer_queue": {
+              "count": 100,
+              "p50_ms": 0.0,
+              "p95_ms": 0.0,
+              "max_ms": 0.0
+            }
+          }
+        }
+      }
+    },
+    "mixed": {
+      "source": "synthetic",
+      "workload": {
+        "sessions": 20,
+        "topics_per_session": 24,
+        "plan_days_per_session": 31,
+        "quiz_history_per_session": 500
+      },
+      "p95_limit_ms": 2000,
+      "runtime": [
+        "Windows",
+        "3.14.3",
+        "3.50.4"
+      ],
+      "method": "Loopback HTTP through JSON decode. Nearest rank. One barrier per cohort; 20 sessions with staggered export jobs. Login, fixture setup, +48h advance and archive verification excluded. Writer queue excludes worker requests.",
+      "rounds": [
+        {
+          "round": 1,
+          "passed": true,
+          "anomalies": [],
+          "metrics": {
+            "read": {
+              "count": 100,
+              "p50_ms": 776.82,
+              "p95_ms": 1760.27,
+              "max_ms": 1989.56,
+              "successes": 100,
+              "status": {
+                "200": 100
+              },
+              "errors_by_code": {},
+              "conflicts": 0,
+              "plan_publish_conflicts": 0,
+              "error_rate": 0.0,
+              "profile_admission_wait": {
+                "count": 100,
+                "p50_ms": 675.74,
+                "p95_ms": 1675.62,
+                "max_ms": 1787.84
+              },
+              "sqlite_transaction_entry": {
+                "statement": "BEGIN",
+                "count": 100,
+                "p50_ms": 0.04,
+                "p95_ms": 1.77,
+                "max_ms": 15.62
+              },
+              "by_operation": {
+                "home": {
+                  "count": 20,
+                  "p50_ms": 307.15,
+                  "p95_ms": 564.39,
+                  "max_ms": 584.05
+                },
+                "report": {
+                  "count": 40,
+                  "p50_ms": 1586.25,
+                  "p95_ms": 1917.57,
+                  "max_ms": 1989.56
+                },
+                "resume": {
+                  "count": 40,
+                  "p50_ms": 540.68,
+                  "p95_ms": 1484.08,
+                  "max_ms": 1511.5
+                }
+              }
+            },
+            "write": {
+              "count": 100,
+              "p50_ms": 674.87,
+              "p95_ms": 1871.09,
+              "max_ms": 2038.27,
+              "successes": 100,
+              "status": {
+                "202": 20,
+                "201": 40,
+                "200": 40
+              },
+              "errors_by_code": {},
+              "conflicts": 0,
+              "plan_publish_conflicts": 0,
+              "error_rate": 0.0,
+              "profile_admission_wait": {
+                "count": 100,
+                "p50_ms": 599.6,
+                "p95_ms": 1699.13,
+                "max_ms": 1816.64
+              },
+              "sqlite_transaction_entry": {
+                "statement": "BEGIN IMMEDIATE",
+                "count": 100,
+                "p50_ms": 0.16,
+                "p95_ms": 3.48,
+                "max_ms": 17.48
+              },
+              "by_operation": {
+                "export": {
+                  "count": 20,
+                  "p50_ms": 580.51,
+                  "p95_ms": 1783.71,
+                  "max_ms": 1798.41
+                },
+                "issue_delayed": {
+                  "count": 20,
+                  "p50_ms": 318.59,
+                  "p95_ms": 545.87,
+                  "max_ms": 571.39
+                },
+                "issue_immediate": {
+                  "count": 20,
+                  "p50_ms": 590.2,
+                  "p95_ms": 979.47,
+                  "max_ms": 981.39
+                },
+                "submit_delayed": {
+                  "count": 20,
+                  "p50_ms": 1298.23,
+                  "p95_ms": 1722.84,
+                  "max_ms": 1871.09
+                },
+                "submit_immediate": {
+                  "count": 20,
+                  "p50_ms": 1600.91,
+                  "p95_ms": 2011.43,
+                  "max_ms": 2038.27
+                }
+              },
+              "process_writer_queue": {
+                "count": 100,
+                "p50_ms": 0.0,
+                "p95_ms": 51.74,
+                "max_ms": 104.33
+              }
+            }
+          },
+          "workload_elapsed_ms": 11361.55,
+          "state_bytes": 201473,
+          "home_bytes": 20571
+        },
+        {
+          "round": 2,
+          "passed": true,
+          "anomalies": [],
+          "metrics": {
+            "read": {
+              "count": 100,
+              "p50_ms": 774.81,
+              "p95_ms": 1982.77,
+              "max_ms": 2141.03,
+              "successes": 100,
+              "status": {
+                "200": 100
+              },
+              "errors_by_code": {},
+              "conflicts": 0,
+              "plan_publish_conflicts": 0,
+              "error_rate": 0.0,
+              "profile_admission_wait": {
+                "count": 100,
+                "p50_ms": 680.7,
+                "p95_ms": 1828.23,
+                "max_ms": 1961.17
+              },
+              "sqlite_transaction_entry": {
+                "statement": "BEGIN",
+                "count": 100,
+                "p50_ms": 0.04,
+                "p95_ms": 5.3,
+                "max_ms": 36.69
+              },
+              "by_operation": {
+                "home": {
+                  "count": 20,
+                  "p50_ms": 363.13,
+                  "p95_ms": 620.56,
+                  "max_ms": 634.2
+                },
+                "report": {
+                  "count": 40,
+                  "p50_ms": 1479.41,
+                  "p95_ms": 2047.8,
+                  "max_ms": 2141.03
+                },
+                "resume": {
+                  "count": 40,
+                  "p50_ms": 680.65,
+                  "p95_ms": 1349.67,
+                  "max_ms": 1460.77
+                }
+              }
+            },
+            "write": {
+              "count": 100,
+              "p50_ms": 732.7,
+              "p95_ms": 1995.49,
+              "max_ms": 2124.21,
+              "successes": 100,
+              "status": {
+                "202": 20,
+                "201": 40,
+                "200": 40
+              },
+              "errors_by_code": {},
+              "conflicts": 0,
+              "plan_publish_conflicts": 0,
+              "error_rate": 0.0,
+              "profile_admission_wait": {
+                "count": 100,
+                "p50_ms": 610.05,
+                "p95_ms": 1858.88,
+                "max_ms": 1922.16
+              },
+              "sqlite_transaction_entry": {
+                "statement": "BEGIN IMMEDIATE",
+                "count": 100,
+                "p50_ms": 0.14,
+                "p95_ms": 3.13,
+                "max_ms": 8.39
+              },
+              "by_operation": {
+                "export": {
+                  "count": 20,
+                  "p50_ms": 678.74,
+                  "p95_ms": 1987.2,
+                  "max_ms": 1995.49
+                },
+                "issue_delayed": {
+                  "count": 20,
+                  "p50_ms": 324.63,
+                  "p95_ms": 591.5,
+                  "max_ms": 663.24
+                },
+                "issue_immediate": {
+                  "count": 20,
+                  "p50_ms": 566.91,
+                  "p95_ms": 836.54,
+                  "max_ms": 877.85
+                },
+                "submit_delayed": {
+                  "count": 20,
+                  "p50_ms": 1092.44,
+                  "p95_ms": 2092.23,
+                  "max_ms": 2124.21
+                },
+                "submit_immediate": {
+                  "count": 20,
+                  "p50_ms": 1367.32,
+                  "p95_ms": 2024.94,
+                  "max_ms": 2093.57
+                }
+              },
+              "process_writer_queue": {
+                "count": 100,
+                "p50_ms": 0.0,
+                "p95_ms": 52.99,
+                "max_ms": 60.3
+              }
+            }
+          },
+          "workload_elapsed_ms": 11658.42,
+          "state_bytes": 201473,
+          "home_bytes": 20571
+        },
+        {
+          "round": 3,
+          "passed": true,
+          "anomalies": [],
+          "metrics": {
+            "read": {
+              "count": 100,
+              "p50_ms": 782.41,
+              "p95_ms": 1921.17,
+              "max_ms": 2183.1,
+              "successes": 100,
+              "status": {
+                "200": 100
+              },
+              "errors_by_code": {},
+              "conflicts": 0,
+              "plan_publish_conflicts": 0,
+              "error_rate": 0.0,
+              "profile_admission_wait": {
+                "count": 100,
+                "p50_ms": 732.39,
+                "p95_ms": 1776.67,
+                "max_ms": 2004.12
+              },
+              "sqlite_transaction_entry": {
+                "statement": "BEGIN",
+                "count": 100,
+                "p50_ms": 0.03,
+                "p95_ms": 2.9,
+                "max_ms": 37.24
+              },
+              "by_operation": {
+                "home": {
+                  "count": 20,
+                  "p50_ms": 300.64,
+                  "p95_ms": 537.23,
+                  "max_ms": 576.96
+                },
+                "report": {
+                  "count": 40,
+                  "p50_ms": 1589.71,
+                  "p95_ms": 2080.44,
+                  "max_ms": 2183.1
+                },
+                "resume": {
+                  "count": 40,
+                  "p50_ms": 700.87,
+                  "p95_ms": 1153.47,
+                  "max_ms": 1381.49
+                }
+              }
+            },
+            "write": {
+              "count": 100,
+              "p50_ms": 714.56,
+              "p95_ms": 1860.49,
+              "max_ms": 2123.57,
+              "successes": 100,
+              "status": {
+                "202": 20,
+                "201": 40,
+                "200": 40
+              },
+              "errors_by_code": {},
+              "conflicts": 0,
+              "plan_publish_conflicts": 0,
+              "error_rate": 0.0,
+              "profile_admission_wait": {
+                "count": 100,
+                "p50_ms": 604.53,
+                "p95_ms": 1707.75,
+                "max_ms": 1810.74
+              },
+              "sqlite_transaction_entry": {
+                "statement": "BEGIN IMMEDIATE",
+                "count": 100,
+                "p50_ms": 0.16,
+                "p95_ms": 5.74,
+                "max_ms": 15.84
+              },
+              "by_operation": {
+                "export": {
+                  "count": 20,
+                  "p50_ms": 635.67,
+                  "p95_ms": 1805.3,
+                  "max_ms": 1860.49
+                },
+                "issue_delayed": {
+                  "count": 20,
+                  "p50_ms": 307.88,
+                  "p95_ms": 562.33,
+                  "max_ms": 597.88
+                },
+                "issue_immediate": {
+                  "count": 20,
+                  "p50_ms": 551.06,
+                  "p95_ms": 794.82,
+                  "max_ms": 834.33
+                },
+                "submit_delayed": {
+                  "count": 20,
+                  "p50_ms": 1271.71,
+                  "p95_ms": 1939.26,
+                  "max_ms": 1980.5
+                },
+                "submit_immediate": {
+                  "count": 20,
+                  "p50_ms": 1316.07,
+                  "p95_ms": 1872.71,
+                  "max_ms": 2123.57
+                }
+              },
+              "process_writer_queue": {
+                "count": 100,
+                "p50_ms": 0.0,
+                "p95_ms": 54.03,
+                "max_ms": 86.97
+              }
+            }
+          },
+          "workload_elapsed_ms": 11564.42,
+          "state_bytes": 201473,
+          "home_bytes": 20571
+        }
+      ]
+    }
+  },
+  "pre_change": {
+    "note": "Diagnostic, before archiving graded papers. Windows loopback. Different machine load across runs. No causal speedup claim.",
+    "original_writer_experiment": 2676.16,
+    "single_slot_early": {
+      "standard": [
+        424.7,
+        868.36,
+        799.81,
+        0.0,
+        0,
+        0
+      ],
+      "mixed": [
+        [
+          1039.98,
+          1019.28,
+          932.99,
+          24.1,
+          0,
+          0
+        ],
+        [
+          953.3,
+          1004.9,
+          892.13,
+          21.27,
+          0,
+          0
+        ],
+        [
+          1030.75,
+          1098.52,
+          1014.85,
+          29.19,
+          0,
+          0
+        ]
+      ]
+    },
+    "single_slot_repeat": {
+      "standard": [
+        1710.56,
+        3113.39,
+        2871.39,
+        0.0,
+        0,
+        0
+      ],
+      "mixed": [
+        [
+          3502.55,
+          3739.76,
+          3529.48,
+          87.62,
+          0,
+          0
+        ],
+        [
+          3256.48,
+          3328.69,
+          3153.34,
+          88.33,
+          0,
+          0
+        ],
+        [
+          3596.09,
+          3820.0,
+          3567.05,
+          80.34,
+          0,
+          0
+        ]
+      ]
+    },
+    "reused_connection": {
+      "standard": [
+        1623.64,
+        2694.62,
+        2462.5,
+        0.0,
+        0,
+        0
+      ],
+      "mixed": [
+        [
+          2883.97,
+          2987.03,
+          2725.94,
+          96.35,
+          0,
+          0
+        ],
+        [
+          3160.32,
+          3516.58,
+          3365.33,
+          104.32,
+          0,
+          0
+        ],
+        [
+          3206.41,
+          3264.06,
+          3088.55,
+          94.46,
+          0,
+          0
+        ]
+      ]
+    },
+    "columns": [
+      "read_p95_ms",
+      "write_p95_ms",
+      "write_admission_wait_p95_ms",
+      "writer_transaction_queue_p95_ms",
+      "unexpected_errors",
+      "conflicts"
+    ]
+  }
+}

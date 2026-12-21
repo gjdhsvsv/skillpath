@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="331" viewBox="0 0 1000 331"><rect width="1000" height="331" fill="white"/>
+<text x="5" y="28.0" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="23" fill="#173A50" font-weight="700" text-anchor="start">本机已验证</text>
+<rect x="4" y="47" width="292" height="100" rx="10" fill="#EDF4F8" stroke="#A2BECE" stroke-width="2"/>
+<text x="150.0" y="89.4" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="24" fill="#173A50" font-weight="700" text-anchor="middle">浏览器</text>
+<text x="150.0" y="120.3" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="21" fill="#173A50" font-weight="400" text-anchor="middle">受邀合成账户</text>
+<polyline points="296,97 352,97" stroke="#45616F" fill="none" stroke-width="3.1" stroke-linejoin="round"/>
+<polygon points="352,97 337.7,104.1 337.7,89.9" fill="#45616F"/>
+<rect x="353" y="47" width="292" height="100" rx="10" fill="#EDF4F8" stroke="#A2BECE" stroke-width="2"/>
+<text x="499.0" y="89.4" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="24" fill="#173A50" font-weight="700" text-anchor="middle">本机单实例</text>
+<text x="499.0" y="120.3" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="21" fill="#173A50" font-weight="400" text-anchor="middle">回环地址，同源 HTTP</text>
+<polyline points="645,97 701,97" stroke="#45616F" fill="none" stroke-width="3.1" stroke-linejoin="round"/>
+<polygon points="701,97 686.7,104.1 686.7,89.9" fill="#45616F"/>
+<rect x="702" y="47" width="292" height="100" rx="10" fill="#EDF4F8" stroke="#A2BECE" stroke-width="2"/>
+<text x="848.0" y="89.4" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="24" fill="#173A50" font-weight="700" text-anchor="middle">本机数据</text>
+<text x="848.0" y="120.3" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="21" fill="#173A50" font-weight="400" text-anchor="middle">SQLite、账本与权益清单</text>
+<text x="5" y="199.1" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="23" fill="#955016" font-weight="700" text-anchor="start">共享邀测目标，尚未放行</text>
+<rect x="4" y="222" width="292" height="100" rx="10" fill="#EDF4F8" stroke="#A2BECE" stroke-width="2"/>
+<text x="150.0" y="264.4" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="24" fill="#173A50" font-weight="700" text-anchor="middle">受邀者浏览器</text>
+<text x="150.0" y="295.4" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="21" fill="#173A50" font-weight="400" text-anchor="middle">先 5 人，再评估扩容</text>
+<polyline points="296,272 352,272" stroke="#45616F" fill="none" stroke-width="3.1" stroke-linejoin="round"/>
+<polygon points="352,272 337.7,279.1 337.7,264.9" fill="#45616F"/>
+<rect x="353" y="222" width="292" height="100" rx="10" fill="#FFF1DD" stroke="#E4BC88" stroke-width="2"/>
+<text x="499.0" y="264.4" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="24" fill="#955016" font-weight="700" text-anchor="middle">同源 HTTPS 入口</text>
+<text x="499.0" y="295.4" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="21" fill="#173A50" font-weight="400" text-anchor="middle">单应用实例与后台维护</text>
+<polyline points="645,272 701,272" stroke="#45616F" fill="none" stroke-width="3.1" stroke-linejoin="round"/>
+<polygon points="701,272 686.7,279.1 686.7,264.9" fill="#45616F"/>
+<rect x="702" y="222" width="292" height="100" rx="10" fill="#EDF4F8" stroke="#A2BECE" stroke-width="2"/>
+<text x="848.0" y="264.4" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="24" fill="#173A50" font-weight="700" text-anchor="middle">持久卷与独立备份</text>
+<text x="848.0" y="295.4" font-family="Microsoft YaHei,SimHei,sans-serif" font-size="21" fill="#173A50" font-weight="400" text-anchor="middle">恢复核验后才开放</text>
+</svg>
