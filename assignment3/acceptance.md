@@ -91,7 +91,7 @@
 
 **本地验证过什么**　用临时证书和真实回环代理核验域名、Host 与 Origin、未授权请求、Secure Cookie 标志、8 小时会话期限、登出和跨账户隔离。演练客户端显式携带 Cookie，真实浏览器对目标域名的行为需另验。任何归属、恢复或权限检查失败都暂停共享，保留单独的合成演示。
 
-**启动与检查**　Windows 需要 Python 3.10 或更新版本。双击 `verify-skillpath.cmd` 执行 55 项专项测试，无须手动等待两天。CMD 和 PowerShell 都能逐行执行下列命令。程序使用临时档案，浏览器测试另需 Chrome 和 Python Playwright。验收包内附七份冻结源码的校验归档，历史对照可离线执行。完整仓库使用原始 Git 提交。
+**启动与检查**　Windows 需要 Python 3.10 或更新版本。双击 `verify-skillpath.cmd` 执行 55 项专项测试，无须手动等待两天。CMD 和 PowerShell 都能逐行执行下列命令。程序使用临时档案，浏览器测试另需 Chrome 和 Python Playwright。验收包和仓库均附七份冻结源码的校验归档，历史对照可离线执行。缺少归档时才从 Git 读取原始提交。
 
 ~~~bat
 py -3 -B validation/check_learning_flow.py
@@ -167,4 +167,4 @@ py -3 -B validation/check_mixed_workload.py --compact
 | 九项材料 | assignment3/README.md 索引包含约 500 词摘要、细化设计与架构、原型入口、PoC 评价、生产推进、智能体开发反思、风险、工具质量、成员贡献。提交前由实际成员核对署名、贡献和可访问仓库版本 |
 | 汇报与反馈 | 第 15 或 16 周按 Canvas 场次，全员出席，10 分钟讲解、2 分钟答疑。场次开始前提交幻灯片和备用视频。课堂原话、取舍、责任人、修改提交和复测结果写回第 2、4、7 项，最终材料截止 2027 年 1 月 1 日 19:00 |
 
-**复查入口**　仓库内 validation/phase3/feedback-results.json 记录首次测量，release-results.json 记录补修后复测。trial.md 说明受控统计表，proxy.md 说明目标代理检查。未提交 GitHub 或 Canvas，未代签或假设已有真人效果。
+**复查入口**　仓库内 validation/phase3/feedback-results.json 记录首次测量，release-results.json 记录补修后复测。trial.md 说明受控统计表，proxy.md 说明目标代理检查。12 月 15 日验收时尚未推送 GitHub 或提交 Canvas。后续[真人试用材料](../validation/phase3/field-trial/)为执行方案与空表，真人签认及试用结果仍待补充。

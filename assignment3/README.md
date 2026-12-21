@@ -192,7 +192,7 @@ Ineligible reviewed submissions use the practice classification. A foreign snaps
 
 ## 3. Prototype and PoC
 
-The configured origin is [SkillPath SRS on GitHub](https://github.com/gjdhsvsv/skillpath-srs). Run the local branch `codex/phase3-feedback` containing `6d33116` and its accompanying course materials. The distribution also includes a [Windows verification script](../verify-skillpath.cmd). Publication of this revision and instructor access remain to be confirmed. The application needs Python 3.10+ and its standard library. Use `python3` in place of `py -3` on macOS or Linux. [Implementation runbook](../validation/phase3/README.md)
+Use the `main` branch of [SkillPath SRS on GitHub](https://github.com/gjdhsvsv/skillpath-srs) to run the prototype and download the course materials. The implementation tested in this report is `6d33116`. The repository includes a [Windows verification script](../verify-skillpath.cmd) and the [field trial protocol and blank forms](../validation/phase3/field-trial/). Instructor access to the private repository still needs confirmation. The application needs Python 3.10+ and its standard library. Use `python3` in place of `py -3` on macOS or Linux. [Implementation runbook](../validation/phase3/README.md)
 
 ### Start the single-learner prototype
 

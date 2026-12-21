@@ -6,6 +6,8 @@ SkillPath 用 Python 基础课程的24个知识点演示目标、计划、学习
 
 [12 月 15 日反馈与验收](assignment3/acceptance.md) ｜ [课堂演示](assignment3/SkillPath_Assignment3.pptx) ｜ [45.52 秒合成演示](assignment3/SkillPath_Assignment3_Demo.mp4) ｜ [试用准备](validation/phase3/trial.md)
 
+组员开展真人试用前，请先看[执行方案、空白分析表与现场材料](validation/phase3/field-trial/)。参与者按环节领取材料，整包含正式试题。真实作答、档案和填过的表格请在仓库外保管。
+
 ## 第三阶段快速运行
 
 Windows 安装 Python 3.10 或更高版本后，在项目目录双击 [start-skillpath.cmd](start-skillpath.cmd)。浏览器会打开本机服务。第一次建立独立演示库，之后使用同一个文件，方便隔天回访。关闭服务按 Ctrl+C。
