@@ -734,6 +734,7 @@ function bindQuizForm() {
     else field.value = value;
   }
   form.oninput = form.onchange = () => saveDraft(attempt,form);
+  if (window.coachUI) window.coachUI.coachRememberEditors(form);
   if (!draft) saveDraft(attempt,form);
 }
 function resetQuiz() {
@@ -891,6 +892,9 @@ function answerFormatKnown(question, raw) {
 }
 
 function quizQuestion(question,index) {
+  if (window.coachUI && question.kind && question.kind !== "predict_output") {
+    return window.coachUI.coachQuestionMarkup(question,index);
+  }
   const legend = `<legend class="q-stem">${index + 1}. ${h(question.text)}</legend>`;
   if (question.options) {
     const options = question.options.map((option,i) => `<label class="opt"><input required type="radio" name="${h(question.id)}" value="${i}"><span>${h(option)}</span></label>`).join("");
@@ -962,6 +966,9 @@ function quizView() {
     const formalNote = attempt.form_id ? [attempt.form_id, result.formal ? "纳入正式证据" : "练习记录", attempt.seen_before === true ? "本档案已发过" : attempt.seen_before === false ? "本档案此前未发过，站外接触未知" : null, attempt.hinted === true ? "有站内提示" : attempt.hinted === false ? "无站内提示" : "站内提示记录待核对"].filter(Boolean).join(" · ") : "";
     const evidence = [formalNote,QUIZ_REASON_LABELS[result.measurement_reason]].filter(Boolean).map(detail => `<p class="quiet">${h(detail)}</p>`).join("");
     active = panel("测验结果",body(`<div class="row"><p class="result-score num">${h(result.correct)} / ${h(result.total)}</p>${topicBadges(node)}</div>${signal}${evidence}${table}<div class="form-actions">${action("node","查看证据轨迹",{value:node.id})}${link("report","查看月报")}</div>`));
+    if (window.coachUI && result.results?.some(row => row.explanation !== undefined || row.tests !== undefined)) {
+      active += window.coachUI.coachFeedbackMarkup(attempt, result);
+    }
   }
   const exit = attempt ? action("quiz-reset",result ? "返回测验选择" : "暂离测验") : "";
   return heading("测验中心","提交后可查看答题结果、掌握度和独立的复习提醒。",exit) + `<div class="section-stack">${active}</div>`;
@@ -1005,6 +1012,9 @@ function settingsView() {
 
 Object.assign(VIEWS,{quiz:quizView,settings:settingsView,report:reportView});
 Object.assign(ACTIONS,{
+  "coach-run":(button,id) => { if (window.coachUI) window.coachUI.coachRun(button,id); },
+  "coach-remediation":(button,id) => { if (window.coachUI) window.coachUI.coachStartRemediation(button,id); },
+  "coach-practice":(button,id) => { if (window.coachUI && id) window.coachUI.coachStartRemediation(button,id); },
   "quiz-mode":(button,mode) => { if (!controller.pending) { resetQuiz(); controller.quizMode = mode; render(); } },
   "quiz-reset":() => { if (!controller.pending) { resetQuiz(); render(); } },
   "resume-quiz":(button,id) => perform(button,() => resumeQuiz(id)),
@@ -1098,6 +1108,11 @@ Object.assign(FORMS,{
     if (reloadingSession) return;
     controller.result = result;
     clearDraft(id);
+    if (window.coachUI && result.remediation_resolved != null && controller.remediationId) {
+      if (result.state) update(result.state, result.remediation_resolved ? "复测通过，矫正已完成。" : "复测未通过，可再来一轮。");
+      else render();
+      return;
+    }
     if (result.state) update(result.state,"测验已提交，可查看结果和证据。");
     else {
       render();

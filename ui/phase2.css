@@ -207,3 +207,15 @@ tr:last-child td{border-bottom:none}
   .account-grid .form-actions{gap:6px}
   .impact-totals > div{padding:7px 8px}
 }
+
+/* ===== SkillPath 2.0 coach mode ===== */
+.code-editor{width:100%;min-height:12rem;font-family:ui-monospace,SFMono-Regular,Consolas,"Courier New",monospace;font-size:.86rem;line-height:1.5;tab-size:4;white-space:pre;overflow:auto;resize:vertical;border:1px solid var(--line,#c9d1cb);border-radius:6px;padding:.6rem .7rem;background:#fbfdfb;color:#19211e}
+.code-editor:focus{outline:2px solid #356b55;outline-offset:1px}
+.code-tests{margin:.35rem 0 0;font-family:ui-monospace,SFMono-Regular,Consolas,"Courier New",monospace;font-size:.82rem}
+.code-tests li.pass{color:#2c5947}
+.code-tests li.fail{color:#a53a2a}
+.code-run-output{margin-top:.5rem;padding:.5rem .7rem;border:1px dashed var(--line,#c9d1cb);border-radius:6px;background:#f6f9f6}
+.coach-feedback-item{padding:.6rem 0;border-bottom:1px solid var(--line,#e2e8e3)}
+.coach-feedback-item:last-child{border-bottom:0}
+.coach-feedback-item.fail strong{color:#a53a2a}
+.coach-feedback-item.pass strong{color:#2c5947}
