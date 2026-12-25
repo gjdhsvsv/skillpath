@@ -224,18 +224,10 @@ function coachSkillPanel(report) {
   const rows = (report.skills || []).filter(row => row.attempts);
   if (!report.coach) return "";
   if (!rows.length) return panel("子技能掌握（未校准）", empty("完成一次教练模式测验后，这里会显示子技能的概率掌握度、复习时间与预测回忆。"));
-  const list = rows.sort((a,b) => a.p - b.p).map(row => `<tr>
-    <td>${h(row.id)} · ${h(row.name)}</td>
-    <td>${h(Math.round((row.p || 0) * 100))}%</td>
-    <td>${badge(row.state)}</td>
-    <td>${h(row.scaffold || "—")}</td>
-    <td>${row.next_review_at ? h(String(row.next_review_at).slice(0,10)) : "—"}</td>
-    <td>${row.predicted_recall != null ? h(Math.round(row.predicted_recall * 100)) + "%" : "—"}</td>
-    <td>${h(row.last_error_tag ? quizErrorLabel(row.last_error_tag) : "—")}</td></tr>`).join("");
+  const list = rows.sort((a,b) => a.p - b.p).map(row => `<li class="block-row"><p class="semibold">${h(row.id)} · ${h(row.name)} ${badge(row.state)}</p>
+    <p class="quiet">掌握概率 ${h(Math.round((row.p || 0) * 100))}% · 脚手架 ${h(row.scaffold || "—")} · 下次复习 ${row.next_review_at ? h(String(row.next_review_at).slice(0,10)) : "—"} · 预测回忆 ${row.predicted_recall != null ? h(Math.round(row.predicted_recall * 100)) + "%" : "—"}${row.last_error_tag ? ` · 最近错因 ${h(quizErrorLabel(row.last_error_tag))}` : ""}</p></li>`).join("");
   const note = report.uncalibrated ? '<p class="quiet">BKT 掌握概率与 FSRS-lite 复习时间为未校准的工程默认值，仅作展示，不作为解锁依据。</p>' : "";
-  return panel("子技能掌握与预测回忆", body(note + `<div class="table-wrap"><table><thead><tr>
-    <th scope="col">子技能</th><th scope="col">掌握概率</th><th scope="col">状态</th><th scope="col">脚手架</th>
-    <th scope="col">下次复习</th><th scope="col">预测回忆</th><th scope="col">最近错因</th></tr></thead><tbody>${list}</tbody></table></div>`),
+  return panel("子技能掌握与预测回忆", body(note + `<ul class="plain-list">${list}</ul>`),
     `${rows.length} 项 · 未校准`);
 }
 function coachRemediationPanel(report) {

@@ -1076,7 +1076,7 @@ Object.assign(FORMS,{
     const id = attempt.id;
     const answers = Object.fromEntries(attempt.questions
       .filter(question => form.has(question.id)).map(question => [question.id,question.options ? Number(form.get(question.id)) : form.get(question.id)]));
-    const unclear = attempt.questions.flatMap((q,index) => answerFormatKnown(q,answers[q.id]) ? [] : [index+1]);
+    const unclear = attempt.questions.flatMap((q,index) => (q.kind && q.kind !== "predict_output") || answerFormatKnown(q,answers[q.id]) ? [] : [index+1]);
     if (unclear.length && !await confirmAccountAction("请核对答案格式",
       `<p>第 ${unclear.join("、")} 题的格式可能无法自动识别。只写整数或按顺序用逗号分隔的整数，空序列写 []。</p><p>继续提交会保留原文。未识别的答案计入题数，暂不得分，需另行复核。</p>`,"仍然提交")) {
       element.elements.namedItem(attempt.questions[unclear[0]-1].id)?.focus();
