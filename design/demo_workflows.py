@@ -230,6 +230,7 @@ def expire_account(data):
     }
     data.clear()
     data.update(initial)
+    data.update(skill_state={}, issued_fingerprints={}, remediations={}, attempts={}, quiz_requests={})
 
 
 def update_journal(data, body, now, current=None):

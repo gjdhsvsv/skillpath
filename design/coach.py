@@ -718,6 +718,11 @@ def skill_detail(data, skill_id, now):
 # ---------------------------------------------------------------------------
 # state / report extensions
 # ---------------------------------------------------------------------------
+def _coach_initial(initial):
+    initial.update(skill_state={}, issued_fingerprints={}, remediations={}, attempts={}, quiz_requests={})
+    return initial
+
+
 def _aggregate_topic_state(skill_views):
     states = [row['state'] for row in skill_views if row.get('attempts')]
     if not states:
