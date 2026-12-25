@@ -191,6 +191,9 @@ def state_view(data, now, *, home=False, screen=False):
         view.update(logs=list(reversed(data['logs'])), report_history=report_history(data),
                     exports=[public_export(job) for job in data['exports'].values()],
                     report=current_report(data, now, topics, shared_projections=shared_projections, eligibility=eligible))
+    if data.get('profile_mode') == 'coach':
+        from coach import extend_state
+        extend_state(view, data, now)
     return view
 
 

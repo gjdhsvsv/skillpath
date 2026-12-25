@@ -16,7 +16,7 @@ from datetime import datetime, timedelta
 from getpass import getpass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from time import perf_counter
+from time import perf_counter, monotonic
 from urllib.parse import parse_qs, unquote, urlsplit
 from uuid import uuid4
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -27,6 +27,7 @@ from demo_lifecycle import (
     maintain_exports, next_maintenance, public_export, remove_journal_records, report_history,
     same_preview, seal_reports,
 )
+from coach import coach_route
 from demo_workflows import (
     ApiError, check_availability, create_quiz, current_report, expire_account,
     history_page, invalid, make_preview, not_found, parse_day, publish, revert_plan,
@@ -62,6 +63,9 @@ def build_archive(data, now):
         public_quizzes.append(item)
     sections = {
         'profile_context': {'profile_mode': data.get('profile_mode', 'demo'), 'admission': admission_view(data, now)},
+        **({'skill_state': data.get('skill_state', {}), 'remediations': data.get('remediations', {}),
+            'issued_fingerprints': data.get('issued_fingerprints', {}), 'attempts': data.get('attempts', {})}
+           if data.get('profile_mode') == 'coach' else {}),
         'account': account_view(data['account']), 'goals': data['goal'], 'availability': data['availability'],
         'journals': data['logs'], 'quiz_evidence': data['evidence'], 'quizzes': public_quizzes,
         'plan_versions': data['history'], 'current_tasks': data['tasks'],
@@ -92,9 +96,16 @@ def build_archive(data, now):
 
 class DemoApp:
     def __init__(self, path, clock=None, *, phase3_poc=False, multi_pilot=False, deletion_log=None,
-                 learner=False, admitted=False):
+                 learner=False, admitted=False, coach=False):
         if (learner and (phase3_poc or multi_pilot)) or (admitted and not learner):
             raise ValueError('Pilot admission is only for a new learner profile. Pick one seed mode.')
+        if coach and (phase3_poc or admitted):
+            raise ValueError('Coach mode starts a clean learner profile; pick one seed mode.')
+        self.coach = coach
+        self._run_cache = {}
+        self._run_times = {}
+        self._run_result = None
+        self._run_rate_limited = False
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.clock = clock or (lambda: datetime.now(SHANGHAI))
@@ -160,8 +171,14 @@ class DemoApp:
             else:
                 saved = db.execute('SELECT body FROM profile WHERE id=1').fetchone()
                 if not saved:
-                    initial = seed(self.now(), phase3_poc=phase3_poc, learner=learner, admitted=admitted)
+                    if coach:
+                        from coach import coach_seed
+                        initial = coach_seed(self.now())
+                    else:
+                        initial = seed(self.now(), phase3_poc=phase3_poc, learner=learner, admitted=admitted)
                     db.execute('INSERT INTO profile VALUES (1, ?)', (json_text(initial),))
+                elif coach and json.loads(saved[0]).get('profile_mode') != 'coach':
+                    raise ValueError('This file is not a coach profile. Choose a new --db path.')
                 elif learner or phase3_poc:
                     current = json.loads(saved[0])
                     if learner != (current.get('profile_mode') == 'learner') or (
@@ -195,18 +212,24 @@ class DemoApp:
                 self._profile_db = None
                 self._graded.forget()
 
-    def invite(self, username, password, *, phase3_poc=False, admitted=False):
+    def invite(self, username, password, *, phase3_poc=False, admitted=False, coach=False):
         if not self.multi_pilot:
             raise ValueError('Invitations require multi-account mode')
         if phase3_poc and admitted:
             raise ValueError('An invitation cannot combine demo data with learner admission')
+        if coach and phase3_poc:
+            raise ValueError('Coach invitations start without demo data')
         with self.write_turn(), closing(self.connection()) as db, db:
             account_id = invite_account(db, username, password)
             now = self.now()
             assignment = uuid4().hex
             db.execute('INSERT INTO pilot_assignment VALUES (?, ?)', (account_id, assignment))
             self.record_right(db, account_id, 'reserve', now, assignment=assignment)
-            data = seed(now, phase3_poc=phase3_poc, learner=not phase3_poc, admitted=admitted)
+            if coach:
+                from coach import coach_seed
+                data = coach_seed(now)
+            else:
+                data = seed(now, phase3_poc=phase3_poc, learner=not phase3_poc, admitted=admitted)
             data['account']['name'] = username
             db.execute('INSERT INTO profile(id,body,maintenance_at) VALUES (?,?,?)',
                        (account_id, json_text(data), next_maintenance(data, now)))
@@ -447,7 +470,73 @@ class DemoApp:
 
             self._run(publish_archives, account_id=account_id)
 
+    def _peek_profile(self, account_id):
+        with closing(self.connection()) as db:
+            row = db.execute('SELECT body FROM profile WHERE id = ?', (account_id,)).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def _coach_account(self, token):
+        if not self.multi_pilot:
+            data = self._peek_profile(1)
+            return 1 if data and data.get('profile_mode') == 'coach' else None
+        with closing(self.connection()) as db:
+            owner = session_owner(db, token, self.now())
+            if owner is None:
+                return None
+        data = self._peek_profile(owner[0])
+        return owner[0] if data and data.get('profile_mode') == 'coach' else None
+
+    def _precompute_runs(self, method, parts, body, token):
+        """Run the sandbox outside the SQLite write transaction for coach requests."""
+        from coach import answers_digest
+        is_run = method == 'POST' and len(parts) == 3 and parts[0] == 'quizzes' and parts[2] == 'run'
+        is_submit = method == 'POST' and len(parts) == 3 and parts[0] == 'quizzes' and parts[2] == 'submit'
+        if not (is_run or is_submit):
+            return
+        account_id = self._coach_account(token)
+        if account_id is None:
+            return
+        data = self._peek_profile(account_id)
+        quiz = data['quizzes'].get(parts[1])
+        if not quiz or 'result' in quiz or quiz.get('practice') or quiz.get('retest'):
+            return
+        if is_run:
+            item = next((q for q in quiz['questions'] if q['id'] == body.get('question_id')), None)
+            if item is None or item['kind'] == 'predict_output':
+                return
+            now_mono = monotonic()
+            last = self._run_times.get(account_id)
+            if last is not None and now_mono - last < 5.0:
+                self._run_result = None
+                self._run_rate_limited = True
+                return
+            self._run_rate_limited = False
+            self._run_times[account_id] = now_mono
+            import sandbox
+            code = body.get('code')
+            if isinstance(code, str) and len(code) <= 20000:
+                self._run_result = (account_id, parts[1], item['id'], sandbox.run_item(item, code))
+            return
+        answers = body.get('answers') or {}
+        if not isinstance(answers, dict):
+            return
+        import sandbox
+        results = {}
+        for item in quiz['questions']:
+            if item['kind'] == 'predict_output':
+                continue
+            code = answers.get(item['id'])
+            if isinstance(code, str) and len(code) <= 20000:
+                results[item['id']] = sandbox.run_item(item, code)
+        self._run_cache[(account_id, parts[1], answers_digest(answers))] = results
+
+    def _take_run_results(self, account_id, quiz_id, answers):
+        from coach import answers_digest
+        return self._run_cache.pop((account_id, quiz_id, answers_digest(answers)), {}) or {}
+
     def route(self, method, parts, params, body, *, session_token=None):
+        self._precompute_runs(method, parts, body, session_token)
+
         def requested_state(data, now):
             mode = params.get('view')
             return state_view(data, now, home=mode == ['home'], screen=mode == ['screen'])
@@ -464,6 +553,11 @@ class DemoApp:
                 return requested_state(data, now)
             if data['account']['status'] == 'deleted':
                 raise ApiError(410, 'account_deleted', '此演示账户已注销。')
+            if data.get('profile_mode') == 'coach':
+                handled = coach_route(method, parts, params, body, data, now, account_id,
+                                      self, session_token, with_state, requested_state)
+                if handled is not None:
+                    return handled
             if method == 'GET' and len(parts) == 3 and parts[0] == 'topics' and parts[2] == 'history':
                 return history_page(data, parts[1], now, params, account_id)
 
@@ -611,13 +705,28 @@ class DemoApp:
                         raise not_found('导出文件暂不可用。')
                     return row[0], 200
                 case ('POST', ('quizzes',)):
+                    if data.get('profile_mode') == 'coach':
+                        from coach import create_coach_quiz
+                        return create_coach_quiz(data, body, now), 201
                     return create_quiz(data, body, now), 201
                 case ('GET', ('quizzes', quiz_id)):
+                    if data.get('profile_mode') == 'coach':
+                        from coach import coach_quiz_view
+                        return coach_quiz_view(data['quizzes'].get(quiz_id), now)
                     return quiz_view(data['quizzes'].get(quiz_id), now)
                 case ('POST', ('quizzes', quiz_id, 'submit')):
                     quiz = data['quizzes'].get(quiz_id)
                     if quiz is None:
                         raise not_found('测验不存在。')
+                    if data.get('profile_mode') == 'coach':
+                        from coach import submit_coach_quiz, submit_practice
+                        if quiz.get('practice'):
+                            result = submit_practice(data, quiz, body.get('answers') or {}, now)
+                        else:
+                            precomputed = self._take_run_results(account_id, quiz_id, body.get('answers') or {})
+                            result = submit_coach_quiz(data, quiz, body.get('answers') or {}, now,
+                                                       body.get('confidence'), precomputed=precomputed)
+                        return with_state(data, now, result, nested=True)
                     result = submit_quiz(data, quiz, body.get('answers'), now, body.get('confidence'))
                     return with_state(data, now, result, nested=True)
                 case ('PATCH', ('tasks', task_id)):
@@ -807,6 +916,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--phase3-poc', action='store_true', help='synthetic K10/K09 demo, including sample history')
     mode.add_argument('--learner', action='store_true', help='empty single learner profile, no sample evidence')
+    mode.add_argument('--coach', action='store_true', help='SkillPath 2.0 coach mode: sub-skills, generated items, sandbox, BKT/FSRS')
     parser.add_argument('--admit-pilot', action='store_true',
                         help='operator confirms prerequisites for K09/K10 access on a new learner or invitation')
     parser.add_argument('--multi-pilot', action='store_true', help='require invited sessions and separate profile rows')
@@ -828,14 +938,19 @@ def main():
             parser.error(f'Invalid --public-origin. {error}')
     if args.admit_pilot and (args.phase3_poc or not (args.invite or args.learner)):
         parser.error('--admit-pilot requires a learner profile or a non-demo invitation')
+    if args.coach and args.learner:
+        parser.error('--coach already starts a clean learner profile; drop --learner')
+    if args.coach and args.admit_pilot:
+        parser.error('--coach does not use --admit-pilot')
     try:
         app = DemoApp(args.db, phase3_poc=args.phase3_poc, multi_pilot=args.multi_pilot,
-                      deletion_log=args.deletion_log, learner=args.learner, admitted=args.learner and args.admit_pilot)
+                      deletion_log=args.deletion_log, learner=args.learner, admitted=args.learner and args.admit_pilot,
+                      coach=args.coach)
         if args.invite:
             password = getpass('Invitation password: ')
             if getpass('Confirm password: ') != password:
                 parser.error('the passwords differ')
-            app.invite(args.invite, password, phase3_poc=args.phase3_poc, admitted=args.admit_pilot)
+            app.invite(args.invite, password, phase3_poc=args.phase3_poc, admitted=args.admit_pilot, coach=args.coach)
             print(f'Invited local account {args.invite}.')
             return
     except (ApiError, ValueError, OSError) as error:
