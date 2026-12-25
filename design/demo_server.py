@@ -707,7 +707,8 @@ class DemoApp:
                 case ('POST', ('quizzes',)):
                     if data.get('profile_mode') == 'coach':
                         from coach import create_coach_quiz
-                        return create_coach_quiz(data, body, now), 201
+                        result = create_coach_quiz(data, body, now)
+                        return result if isinstance(result, tuple) else (result, 201)
                     return create_quiz(data, body, now), 201
                 case ('GET', ('quizzes', quiz_id)):
                     if data.get('profile_mode') == 'coach':

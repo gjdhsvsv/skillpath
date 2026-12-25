@@ -890,7 +890,7 @@ def make_preview(data, body, now):
                     task = {
                         'id': uuid4().hex, 'topic_id': topic, 'type': kind, 'date': day,
                         'start': format_time(begin), 'end': format_time(begin + length), 'status': 'planned',
-                        'locked': False, 'reason': reason, 'conditional': False, 'depends_on_task_ids': [],
+                        'locked': False, 'reason': reason, 'why': reason, 'conditional': False, 'depends_on_task_ids': [],
                         'resource_id': TOPICS[topic]['resource_id'] if kind in {'study', 'review'} else None,
                     }
                     if (kind == 'study' and admission and admission['active'] and topic in admission['topics']

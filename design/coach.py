@@ -374,13 +374,13 @@ def create_coach_quiz(data, body, now):
         if previous:
             if previous['arguments'] != arguments:
                 raise ApiError(409, 'request_id_conflict', '这个请求编号已用于另一项测验，请刷新后重试。')
-            return coach_quiz_view(data['quizzes'][previous['quiz_id']], now)
+            return coach_quiz_view(data['quizzes'][previous['quiz_id']], now), 200
 
     if formal:
         gate = coach_eligibility_topic(data, topic_id, now)
         if gate and gate['action'] == 'resume':
             pending = data['quizzes'][gate['quiz_id']]
-            return coach_quiz_view(pending, now)
+            return coach_quiz_view(pending, now), 200
         if not gate:
             raise ApiError(409, 'formal_immediate_required', '请先完成关联学习并领取今日正式测验。')
         if review:
@@ -398,11 +398,12 @@ def create_coach_quiz(data, body, now):
 
     skill_ids = _pick_skills(data, topic_id, requested, count, review=review)
     questions = _generate_questions(data, topic_id, skill_ids, scaffold, count, now, formal=formal)
+    effective = scaffold or ('L3' if formal else mastery_model.scaffold_for(skill_state(data).get(skill_ids[0])))
     quiz_id = uuid4().hex
     quiz = {
         'id': quiz_id, 'topic_id': topic_id, 'skill_ids': skill_ids, 'mode': mode,
         'created_at': now.isoformat(), 'task_id': task_id, 'review_requested': review,
-        'formal': bool(formal), 'scaffold': scaffold, 'questions': questions,
+        'formal': bool(formal), 'scaffold': effective, 'questions': questions,
         'coach': True,
     }
     data['quizzes'][quiz_id] = quiz
@@ -664,6 +665,11 @@ def submit_practice(data, quiz, answers, now):
 
 
 def submit_retest(data, remediation_id, answers, now, precomputed=None):
+    """POST /remediations/{id}/retest.
+
+    Without answers: create (or return) the current round's retest quiz.
+    With answers: grade the existing retest quiz and advance the state machine.
+    """
     from demo_workflows import not_found, conflict, invalid
     now = _now(now)
     remediation = data.get('remediations', {}).get(remediation_id)
@@ -683,6 +689,11 @@ def submit_retest(data, remediation_id, answers, now, precomputed=None):
                 'questions': [item], 'coach': True, 'remediation_id': remediation_id, 'retest': True}
         data['quizzes'][quiz_id] = quiz
         remediation['retest_quiz_id'] = quiz_id
+        data['revision'] += 1
+    if not answers:
+        return {'remediation_id': remediation_id, 'status': remediation['status'],
+                'round': remediation['round'], 'retest_quiz': coach_quiz_view(quiz, now),
+                'remediation_resolved': None, 'result': None}
     result = submit_coach_quiz(data, quiz, answers, now, precomputed=precomputed)
     passed = result['correct'] == result['total']
     remediation_mod.submit_retest(data, remediation, passed, now)
