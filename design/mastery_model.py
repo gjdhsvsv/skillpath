@@ -76,7 +76,7 @@ def state_of(entry, now):
     failure = entry.get('independent_failure_at')
     days = entry.get('evidence_days') or []
     mastered = (entry.get('p_learned', 0) >= P_MASTERY and success
-                and success in days[-2:]
+                and instant(success).date().isoformat() in days[-2:]
                 and not (failure and instant(failure) > instant(success)))
     if mastered:
         return 'mastered'

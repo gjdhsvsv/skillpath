@@ -658,6 +658,18 @@ def fingerprint(template_id, seed):
     return hashlib.sha256(f'{template_id}:{seed}'.encode()).hexdigest()[:32]
 
 
+L2_STARTERS = {
+    'range_stop_pos': 'def range_list(start, stop):\n    return list(range(start, ____))\n',
+    'range_stop_neg': 'def range_list(start, stop, step=1):\n    return list(range(start, ____, step))\n',
+    'range_empty': 'def range_list(start, stop):\n    return list(range(start, ____))\n',
+    'range_config': 'def generated_ids(start, stop, step=1):\n    return list(range(start, ____, step))\n',
+    'for_values': 'def loop_values(items):\n    out = []\n    for x in items:\n        out.append(____)\n    return out\n',
+    'for_duplicates': 'def keep_duplicates(items):\n    out = []\n    for x in items:\n        out.append(____)\n    return out\n',
+    'for_nth': 'def nth_value(items, n):\n    for i, x in enumerate(items, 1):\n        if i == n:\n            return ____\n',
+    'for_empty': 'def count_iterations(items):\n    n = 0\n    for _ in items:\n        n += ____\n    return n\n',
+}
+
+
 def generate(template_id, seed, *, scaffold='L3', difficulty=None, skill_id=None):
     """Deterministic item for one (template, seed, scaffold)."""
     if template_id not in TEMPLATES:
@@ -666,6 +678,8 @@ def generate(template_id, seed, *, scaffold='L3', difficulty=None, skill_id=None
         raise ValueError(f'unknown scaffold: {scaffold}')
     rng = random.Random(seed)
     body = TEMPLATES[template_id](rng, scaffold)
+    if scaffold == 'L2' and body['kind'] != 'predict_output' and template_id in L2_STARTERS:
+        body = {**body, 'starter': L2_STARTERS[template_id]}
     item = {
         'template_id': template_id, 'seed': seed, 'fingerprint': fingerprint(template_id, seed),
         'version': VERSION, 'rubric_version': RUBRIC_VERSION, 'scaffold': scaffold,
