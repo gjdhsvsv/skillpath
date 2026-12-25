@@ -220,6 +220,34 @@ function reportParticipation(report,logs,learning) {
   const stats = `<dl class="report-process-grid">${metrics.map(([label,value,unit]) => `<div><dt>${h(label)}</dt><dd>${h(value)} <small>${h(unit)}</small></dd></div>`).join("")}</dl>`;
   return panel("学习过程参考",stats + body('<p class="quiet">计划完成、作答覆盖与自报时长用于解释学习过程。</p>'));
 }
+function coachSkillPanel(report) {
+  const rows = (report.skills || []).filter(row => row.attempts);
+  if (!report.coach) return "";
+  if (!rows.length) return panel("子技能掌握（未校准）", empty("完成一次教练模式测验后，这里会显示子技能的概率掌握度、复习时间与预测回忆。"));
+  const list = rows.sort((a,b) => a.p - b.p).map(row => `<tr>
+    <td>${h(row.id)} · ${h(row.name)}</td>
+    <td>${h(Math.round((row.p || 0) * 100))}%</td>
+    <td>${badge(row.state)}</td>
+    <td>${h(row.scaffold || "—")}</td>
+    <td>${row.next_review_at ? h(String(row.next_review_at).slice(0,10)) : "—"}</td>
+    <td>${row.predicted_recall != null ? h(Math.round(row.predicted_recall * 100)) + "%" : "—"}</td>
+    <td>${h(row.last_error_tag ? quizErrorLabel(row.last_error_tag) : "—")}</td></tr>`).join("");
+  const note = report.uncalibrated ? '<p class="quiet">BKT 掌握概率与 FSRS-lite 复习时间为未校准的工程默认值，仅作展示，不作为解锁依据。</p>' : "";
+  return panel("子技能掌握与预测回忆", body(note + `<div class="table-wrap"><table><thead><tr>
+    <th scope="col">子技能</th><th scope="col">掌握概率</th><th scope="col">状态</th><th scope="col">脚手架</th>
+    <th scope="col">下次复习</th><th scope="col">预测回忆</th><th scope="col">最近错因</th></tr></thead><tbody>${list}</tbody></table></div>`),
+    `${rows.length} 项 · 未校准`);
+}
+function coachRemediationPanel(report) {
+  if (!report.coach) return "";
+  const rows = report.remediations || [];
+  if (!rows.length) return panel("错因矫正进度", empty("正式测验出错后会在这里显示矫正进度。"));
+  const labels = {open:"进行中",resolved:"已解决",escalated:"建议人工介入"};
+  const list = rows.map(row => `<li class="block-row"><p class="semibold">${h(row.skill_id)} · ${h(quizErrorLabel(row.error_tag))} ${tag(labels[row.status] || row.status, row.status === "resolved" ? "pine" : row.status === "escalated" ? "amber" : "")}</p>
+    <p class="quiet">第 ${h(row.round)} / ${h(row.max_rounds)} 轮 · 开始 ${h(formatTime(row.opened_at))}${row.resolved_at ? ` · 解决 ${h(formatTime(row.resolved_at))}` : ""}</p>
+    <p class="quiet">${h(row.explanation || "")}</p></li>`).join("");
+  return panel("错因矫正进度", `<ul class="plain-list">${list}</ul>`, `${rows.filter(row => row.status === "open").length} 项进行中`);
+}
 function reportView() {
   const {report,logs} = controller.state;
   const {learning} = report;
@@ -229,7 +257,7 @@ function reportView() {
     '<p class="quiet report-scope">本地界面预览使用样例日程。启动服务后可查看实际作答产生的学习成效。</p>';
   const analysis = learning ?
     `<div class="report-grid learning-report-grid"><div class="section-stack">
-      ${formalEvidencePanel(learning.topics)}${panel("知识点分数趋势",`<div id="trendContent">${selectedTrend(learning,report.as_of)}</div>`)}
+      ${formalEvidencePanel(learning.topics)}${coachRemediationPanel(report)}${coachSkillPanel(report)}${panel("知识点分数趋势",`<div id="trendContent">${selectedTrend(learning,report.as_of)}</div>`)}
       ${conceptPanel(learning.topics)}${selfReportPanel(learning.topics)}
       </div><aside>${retentionPanel(learning)}</aside></div>` : "";
   return title + `<div class="section-stack">${measuredOutcomes(learning)}${scope}${analysis}${reportParticipation(report,logs,learning)}${archivedReportPanel(controller.state.report_history)}</div>`;

@@ -12,6 +12,17 @@ function pathView() {
       <div class="graph-list">${state.topics.map(node => `<button class="gl-item" type="button" data-action="node" data-value="${h(node.id)}" data-st="${h(masteryState(node))}" data-review-state="${h(reviewInfo(node).state)}"><strong>${h(node.id)}</strong><span>${h(node.name)}</span><span class="gl-st">${topicBadges(node)}</span></button>`).join("")}</div>
     </div>`;
 }
+function coachSkillsSection(node) {
+  if (controller.state.profile_mode !== "coach" || !Array.isArray(node.skills) || !node.skills.length) return "";
+  const rows = node.skills.map(skill => {
+    const pct = Math.round((skill.p || 0) * 100);
+    const due = skill.next_review_at ? String(skill.next_review_at).slice(0,10) : "—";
+    const recall = skill.predicted_recall != null ? Math.round(skill.predicted_recall * 100) + "%" : "—";
+    return `<li class="block-row"><p class="semibold">${h(skill.id)} · ${h(skill.name)}</p>
+      <p class="quiet">掌握概率 ${h(pct)}% · ${h(LABELS[skill.state] || skill.state)} · 脚手架 ${h(skill.scaffold || "—")} · 下次复习 ${h(due)} · 预测回忆 ${h(recall)}</p></li>`;
+  }).join("");
+  return `<div class="d-sec"><h2 class="d-label">子技能（未校准）</h2><ul class="plain-list">${rows}</ul></div>`;
+}
 function openNode(id, trigger) {
   const node = topic(id);
   if (!node) return;
@@ -37,6 +48,7 @@ function openNode(id, trigger) {
     action("due-quiz","进行到期复习测验",{value:id,css:"primary",write:true}) : selfQuiz;
   $("#drawerBody").innerHTML = `<div class="d-sec"><p class="d-label">${h(node.group)}</p><p class="d-text">${h(node.description)}</p></div>
     <dl class="node-status-pair"><div><dt>掌握度</dt><dd>${nodeBadge(node)}</dd></div><div><dt>复习安排</dt><dd>${reviewBadge(review.state,node.id)}${next ? `<small>${h(next)}</small>` : ""}</dd></div></dl>
+    ${coachSkillsSection(node)}
     <div class="d-sec"><h2 class="d-label">前置知识</h2>${prereqs || "无"}</div>
     <div class="d-sec"><h2 class="d-label">证据轨迹</h2><p class="d-text">${h(summary)}</p>
       ${coverageNote(id) ? `<p class="quiet">${h(coverageNote(id))}</p>` : ""}

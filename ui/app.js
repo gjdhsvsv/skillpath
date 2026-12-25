@@ -424,6 +424,7 @@ function taskRows(tasks, noTasks = "这一天没有学习任务。") {
     return `<li class="task"><div class="task-main"><p class="task-title">${h(TYPES[task.type] || task.type)} · ${h(topicName(taskTopic(task)))}</p>
       <div class="task-meta"><span>${h(task.start)}–${h(task.end)}</span><span>${duration(task)} 分钟</span><span>${h(TASK_LABELS[task.status] || task.status)}</span>${node ? topicBadges(node) : ""}</div>
       <div class="task-tags">${task.locked ? tag("已锁定") : ""}${task.conditional ? tag("前置验收后可开始","amber") : ""}${task.reason ? tag(task.reason) : ""}</div>
+      ${controller.state.profile_mode === "coach" && task.why && task.why !== task.reason ? `<p class="quiet">为什么排它：${h(task.why)}</p>` : ""}
       ${note ? `<p class="quiet">${h(note)}</p>` : ""}</div><div class="task-actions">${taskActions(task)}</div></li>`;
   }).join("")}</ul>`;
 }
