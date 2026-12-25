@@ -110,7 +110,7 @@ py -3 -B validation/check_coach_api.py       # 新增：coach 模式 HTTP 端到
 node validation/check_prototype_script.cjs   # 旧版原型脚本
 ```
 
-> `check_coach.py`、`check_sandbox.py`、`check_coach_api.py` 是 2.0 计划新增的测试脚本，详见 [test-plan.md](test-plan.md)。在实现完成前这些命令会报文件不存在。
+> `check_coach.py`、`check_sandbox.py`、`check_coach_api.py` 已实现（16 + 11 + 15 项），详见 [test-plan.md](test-plan.md)。
 
 ---
 

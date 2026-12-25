@@ -218,7 +218,7 @@ py -3 -B design/demo_server.py --multi-pilot --db "$restoredPath" --deletion-log
 | 回放 | `py -3 -B validation/phase3/replay.py` |
 | TLS 代理 | `py -3 -B validation/check_public_origin.py` |
 | 浏览器（需 Chrome） | `py -3 -B validation/check_learning_ui.py` 等 |
-| 新增 coach | `py -3 -B validation/check_coach.py`、`check_sandbox.py`、`check_coach_api.py`（实现后） |
+| 新增 coach | `py -3 -B validation/check_coach.py`、`check_sandbox.py`、`check_coach_api.py`（已实现，共 42 项） |
 
 ---
 
