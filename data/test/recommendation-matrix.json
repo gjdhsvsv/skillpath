@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "scope": "docs/10 §7.1 的 B 组规则回放。全部为合成目录、合成档案和预先标注的集合，不代表真实教材质量、人工评测或学习效果。",
+  "conventions": "每对共享目标和目录。默认中文、免费、难度 2、任意设备、12 分钟、实践、已核对、仅本地位置。每条案例的 hard 与 soft 是额外限制和偏好。required 为须安排的知识，accept 和 forbid 分别标注初始路线允许和禁止的来源。即时列表、困难支持和下架后的断言另列。",
+  "checked_on": "2026-12-21",
+  "topics": {
+    "mx.start": "运行第一段 Python 代码", "mx.list": "使用 Python 列表", "mx.loop": "遍历列表",
+    "mx.sale": "读取销售数据", "mx.filter": "筛选销售记录", "mx.group": "按门店分组求和",
+    "mx.long": "完成表格核对", "mx.short": "辨认列名", "mx.read": "理解示例", "mx.mask": "布尔索引",
+    "mx.budget": "提取月份", "mx.pc": "运行清洗脚本", "mx.mobile": "辨认异常值",
+    "mx.first": "解释聚合键", "mx.last": "解释空值处理", "mx.private": "应用切片", "mx.vote": "格式化数字"
+  },
+  "required_edges": [["mx.list","mx.loop"],["mx.sale","mx.filter"],["mx.sale","mx.group"],["mx.first","mx.last"]],
+  "materials": [
+    {"id":"mx.a-en","title":"英文第一课","kind":"tutorial","language":"en","items":[{"topic":"mx.start"}]},
+    {"id":"mx.zh","title":"中文第一课","kind":"book","items":[{"topic":"mx.start"}]},
+    {"id":"mx.python","title":"从 C 到 Python","kind":"course","items":[{"topic":"mx.list"},{"topic":"mx.loop"}]},
+    {"id":"mx.month","title":"月报练习册","kind":"book","items":[
+      {"topic":"py.files"},{"topic":"py.read"},{"topic":"py.dict","coverage":"concept"},{"topic":"py.rename"},
+      {"topic":"py.select"},{"topic":"py.concat"},{"topic":"py.check"},{"topic":"py.export"}
+    ]},
+    {"id":"mx.sales","title":"销售分析","kind":"project","items":[{"topic":"mx.sale"},{"topic":"mx.filter"},{"topic":"mx.group"}]},
+    {"id":"mx.units","title":"表格微练习","kind":"course","items":[{"topic":"mx.long","minutes":18},{"topic":"mx.short","minutes":5}]},
+    {"id":"mx.a-video","title":"视频示范","kind":"video","items":[{"topic":"mx.read"}]},
+    {"id":"mx.book","title":"纸质教材","kind":"book","items":[{"topic":"mx.read"}]},
+    {"id":"mx.free","title":"免费练习","kind":"document","items":[{"topic":"mx.budget"}]},
+    {"id":"mx.paid","title":"收费练习","kind":"book","cost":30,"items":[{"topic":"mx.budget"}]},
+    {"id":"mx.unknown","title":"费用待核实","kind":"book","cost":null,"items":[{"topic":"mx.budget"}]},
+    {"id":"mx.unchecked","title":"尚未核对","kind":"book","verified":false,"items":[{"topic":"mx.budget"}]},
+    {"id":"mx.explain","title":"逐行读布尔表达式","kind":"document","items":[{"topic":"mx.mask","coverage":"concept","minutes":10}]},
+    {"id":"mx.exercise","title":"自己写筛选条件","kind":"project","items":[{"topic":"mx.mask","minutes":8}]},
+    {"id":"mx.devices","title":"清洗与检查","kind":"course","items":[{"topic":"mx.pc","device":"computer"},{"topic":"mx.mobile","device":"any"}]},
+    {"id":"mx.current","title":"原选进阶主课","kind":"course","difficulty":5,"language":"en","items":[{"topic":"mx.first","coverage":"concept"},{"topic":"mx.last","coverage":"concept"}]},
+    {"id":"mx.better","title":"入门聚合讲义","kind":"book","items":[{"topic":"mx.first","coverage":"concept"}]},
+    {"id":"mx.a-public","title":"公共演示","kind":"video","items":[{"topic":"mx.private"}]},
+    {"id":"mx.vote-a","title":"数字格式甲","kind":"book","items":[{"topic":"mx.vote"}]},
+    {"id":"mx.vote-b","title":"数字格式乙","kind":"book","items":[{"topic":"mx.vote"}]},
+    {"id":"mx.vote-c","title":"数字格式丙","kind":"book","items":[{"topic":"mx.vote"}]}
+  ],
+  "pairs": [
+    {"profile":"P01 零基础","goal":{"title":"初学 Python","target_topic_ids":["mx.start"]},"cases":[
+      {"id":"R01","purpose":"两种语言均可，给出可执行的入门步骤","hard":{},"soft":{},"required":["mx.start"],"accept":["mx.a-en","mx.zh"],"forbid":[]},
+      {"id":"R02","purpose":"只接受中文，英文不作备选","hard":{"language":"zh-CN"},"soft":{},"required":["mx.start"],"accept":["mx.zh"],"forbid":["mx.a-en"]}
+    ]},
+    {"profile":"P02 有 C 基础","goal":{"title":"从 C 迁移到 Python","experience":"会写 C 语言循环","target_topic_ids":["mx.loop"]},"cases":[
+      {"id":"R03","purpose":"异种语言经验不能替代列表前置","hard":{},"soft":{},"required":["mx.list","mx.loop"],"accept":["mx.python"],"forbid":[],"ready":["mx.list"]},
+      {"id":"R04","purpose":"确认会用列表后直接从遍历开始","hard":{},"soft":{},"confirmed":["mx.list"],"required":["mx.loop"],"accept":["mx.python"],"forbid":[],"ready":["mx.loop"]}
+    ]},
+    {"profile":"P03 办公人员","goal":{"title":"合并 Excel 月报","kind":"project","template_id":"excel-monthly"},"cases":[
+      {"id":"R05","purpose":"保留读表、合并、核对与写出实践","hard":{"language":"zh-CN","excluded_media_types":["tutorial","reference"]},"soft":{},"required":["py.files","py.read","py.dict","py.rename","py.select","py.concat","py.check","py.export"],"accept":["mx.month"],"forbid":["pandas-api","pandas-start","openpyxl","python"]},
+      {"id":"R06","purpose":"删去已掌握的读表，仍需独立合并并核对","hard":{"language":"zh-CN","excluded_media_types":["tutorial","reference"]},"soft":{},"confirmed":["py.read"],"required":["py.files","py.dict","py.rename","py.select","py.concat","py.check","py.export"],"accept":["mx.month"],"forbid":["pandas-api","pandas-start","openpyxl","python"]}
+    ]},
+    {"profile":"P04 Python 初学后期","goal":{"title":"分析销售数据"},"cases":[
+      {"id":"R07","purpose":"复用读表基础，定位筛选章节","targets":["mx.filter"],"confirmed":["mx.sale"],"hard":{},"soft":{},"required":["mx.filter"],"accept":["mx.sales"],"forbid":[]},
+      {"id":"R08","purpose":"下一阶段定位分组章节，不重复读表","targets":["mx.group"],"confirmed":["mx.sale"],"hard":{},"soft":{},"required":["mx.group"],"accept":["mx.sales"],"forbid":[]}
+    ]},
+    {"profile":"P05 时间紧张","goal":{"title":"独立核对表格","target_topic_ids":["mx.long","mx.short"]},"cases":[
+      {"id":"R09","purpose":"按独立章节耗时判断，20 分钟内两项均可选","hard":{},"soft":{},"required":["mx.long","mx.short"],"accept":["mx.units"],"forbid":[],"fragment":{"device":"computer","available_min":20},"immediate":["mx.long","mx.short"]},
+      {"id":"R10","purpose":"5 分钟只推可独立完成的辨认练习","hard":{},"soft":{},"required":["mx.long","mx.short"],"accept":["mx.units"],"forbid":[],"fragment":{"device":"computer","available_min":5},"immediate":["mx.short"]}
+    ]},
+    {"profile":"P06 偏好阅读","goal":{"title":"阅读示例","target_topic_ids":["mx.read"]},"cases":[
+      {"id":"R11","purpose":"教材优先，仍能选视频","hard":{},"soft":{"media_types":["book"]},"required":["mx.read"],"accept":["mx.book","mx.a-video"],"forbid":[],"primary":"mx.book","switch":"mx.a-video"},
+      {"id":"R12","purpose":"明确排除视频，主课、备选、换课与补充均遵守","hard":{"excluded_media_types":["video"]},"soft":{"media_types":["book"]},"required":["mx.read"],"accept":["mx.book"],"forbid":["mx.a-video"],"primary":"mx.book","switch":"mx.a-video"}
+    ]},
+    {"profile":"P07 预算有限","goal":{"title":"从日期提取月份","target_topic_ids":["mx.budget"]},"cases":[
+      {"id":"R13","purpose":"只接受确认为免费的材料，纵使更偏好教材","hard":{"free_only":true},"soft":{"media_types":["book"]},"required":["mx.budget"],"accept":["mx.free"],"forbid":["mx.paid","mx.unknown","mx.unchecked"]},
+      {"id":"R14","purpose":"已核对免费来源全部失效，明确报告缺口","hard":{"free_only":true},"soft":{"media_types":["book"]},"withdraw_before":"mx.free","required":["mx.budget"],"accept":[],"forbid":["mx.free","mx.paid","mx.unknown","mx.unchecked"],"missing":["mx.budget"]}
+    ]},
+    {"profile":"P08 有具体困难","goal":{"title":"独立完成布尔索引","target_topic_ids":["mx.mask"]},"cases":[
+      {"id":"R15","purpose":"布尔索引看不懂，补充讲解优先","hard":{},"soft":{},"required":["mx.mask"],"accept":["mx.exercise"],"forbid":["mx.explain"],"difficulty":"knowledge","support":"mx.explain"},
+      {"id":"R16","purpose":"能看懂但不会独立写，补充实践优先","hard":{},"soft":{},"required":["mx.mask"],"accept":["mx.exercise"],"forbid":["mx.explain"],"difficulty":"practice","support":"mx.exercise"}
+    ]},
+    {"profile":"P09 设备受限","goal":{"title":"清洗数据","target_topic_ids":["mx.pc","mx.mobile"]},"cases":[
+      {"id":"R17","purpose":"电脑能做脚本练习和辨认练习","hard":{},"soft":{},"required":["mx.pc","mx.mobile"],"accept":["mx.devices"],"forbid":[],"fragment":{"device":"computer","available_min":15},"immediate":["mx.pc","mx.mobile"]},
+      {"id":"R18","purpose":"手机即时列表排除脚本练习，不删除路线中的实践","hard":{},"soft":{},"required":["mx.pc","mx.mobile"],"accept":["mx.devices"],"forbid":[],"fragment":{"device":"phone","available_min":15},"immediate":["mx.mobile"]}
+    ]},
+    {"profile":"P10 已选主课","goal":{"title":"解释聚合过程","target_topic_ids":["mx.last"],"required_level":"understood","selected_resources":{"1":"mx.current"}},"cases":[
+      {"id":"R19","purpose":"存在更合适的入门讲义，保留已选主课","hard":{},"soft":{"preferred_language":"zh-CN"},"required":["mx.first","mx.last"],"accept":["mx.current","mx.better"],"forbid":[],"primary":"mx.current","alternative":"mx.better","after_gaps":[]},
+      {"id":"R20","purpose":"主课下架后给出可用起点并指出空值处理无来源，不擅自换课","hard":{},"soft":{"preferred_language":"zh-CN"},"required":["mx.first","mx.last"],"accept":["mx.current","mx.better"],"forbid":[],"primary":"mx.current","alternative":"mx.better","withdraw_after":"mx.current","after_gaps":["mx.last"]}
+    ]}
+  ]
+}

@@ -4,9 +4,11 @@ import { Bookmark, Check, ExternalLink, Pause, Play, Square } from '@lucide/vue'
 import { isAxiosError } from 'axios'
 import { client, explain, status, type Result } from './api'
 import { useAccount } from './store'
-import { duration, timer, outcomes, useStudy, type Attempt, type Entry, type Outcome } from './study'
+import { duration, timer, needsTimerAction, outcomes, useStudy, type Attempt, type Entry, type Outcome } from './study'
 import ReportDifficulty from './ReportDifficulty.vue'
 import TimeInput from './TimeInput.vue'
+import { useWorkingDraft } from './journalDraft'
+import { useJournalApi, type Options } from './journal'
 
 const props = defineProps<{ session: Attempt }>()
 const emit = defineEmits<{ saved: [entry: Entry, conflict: boolean] }>()
@@ -25,6 +27,44 @@ const actual = ref<number | null>(null)
 const remaining = ref<number | ''>('')
 const feeling = ref('')
 const note = ref('')
+const journal = useJournalApi()
+const noteWork = useWorkingDraft<{ title: string; body: string; local_day: string; record_ids: string[] }>(
+  'note', () => 'session-' + session.value.id,
+)
+const { draft: copy, busy: savingNote, error: noteError, conflict: noteConflict } = noteWork
+const copied = ref(false)
+const noteNotice = ref('')
+let checkingNote = false
+async function checkNote() {
+  if (checkingNote || copy.value || noteWork.busy.value) return
+  checkingNote = true
+  try { await noteWork.load() }
+  finally { checkingNote = false }
+}
+function restoreNote() {
+  if (!copy.value) return
+  if (typeof copy.value.content.body !== 'string') {
+    noteError.value = '这份草稿格式有变化，请到学习日志查看。'
+    return
+  }
+  if (note.value && !window.confirm('用已保存的笔记替换本次输入？')) return
+  note.value = copy.value.content.body
+  copied.value = true
+}
+async function saveNote() {
+  if (!note.value.trim() || busy.value || savingNote.value) return
+  noteNotice.value = ''
+  try {
+    const day = copy.value?.content.local_day ?? (await journal.read<Options>('/journal-options')).today
+    if (busy.value) return
+    const saved = await noteWork.save({ title: session.value.title.slice(0, 200), body: note.value,
+      local_day: day, record_ids: [] })
+    if (saved) {
+      copied.value = true
+      noteNotice.value = '笔记草稿已保存，可从日志页找回。'
+    }
+  } catch (err) { noteNotice.value = explain(err) }
+}
 const segment = ref<number | null>(null)
 const extra = ref(0)
 let refreshed = Date.now()
@@ -32,12 +72,14 @@ const tick = window.setInterval(() => { extra.value = Math.max(0, Math.floor((Da
 onUnmounted(() => clearInterval(tick))
 
 const running = computed(() => session.value.state === 'running')
+const pending = computed(() => !running.value && needsTimerAction(session.value))
 const elapsed = computed(() => session.value.elapsed_sec + (running.value ? extra.value : 0))
-const limit = computed(() => Math.min(86400, session.value.segment_sec + extra.value))
-const recheck = computed(() => running.value && (
-  flow.live !== session.value.id + session.value.segment_started_at || limit.value > 14400))
+const span = computed(() => session.value.segment_sec + (running.value ? extra.value : 0))
+const limit = computed(() => Math.min(86400, span.value))
+const recheck = computed(() => pending.value || (running.value && (
+  flow.live !== session.value.id + session.value.segment_started_at || limit.value > 14400)))
 const allowed = computed(() => segment.value !== null && segment.value <= limit.value)
-const prior = computed(() => session.value.elapsed_sec - session.value.segment_sec)
+const prior = computed(() => session.value.elapsed_sec - (running.value ? session.value.segment_sec : 0))
 const short = computed(() => session.value.scope_kind === 'step')
 const changed = computed(() => position.value !== (session.value.position ?? ''))
 const canSave = computed(() => result.value && !busy.value &&
@@ -82,9 +124,11 @@ async function transition(action: 'pause' | 'resume' | 'position' | 'abandon', s
 }
 
 function end() {
+  void checkNote()
   finishOpen.value = true
   mode.value = recheck.value ? 'corrected' : 'measured'
   if (!recheck.value) actual.value = elapsed.value
+  else if (pending.value && allowed.value && segment.value !== null) actual.value = prior.value + segment.value
   if (short.value) result.value = 'partial'
   issue.value = notice.value = ''
 }
@@ -132,6 +176,11 @@ async function save() {
       return
     }
   }
+  if (!conflict && copied.value && typeof copy.value?.content.body === 'string'
+      && entry.note && entry.note === copy.value.content.body.trim()) {
+    // A newer copy in another tab will fail the draft ETag check and remain recoverable.
+    void noteWork.discard()
+  }
   flow.live = flow.selected = flow.switchTo = undefined
   emit('saved', entry, conflict)
 }
@@ -150,20 +199,23 @@ async function save() {
     <p v-if="short" class="saved-position">本次停止位置 · {{ session.stop_at }} 原任务仍会保留。</p>
     <p v-if="session.position" class="saved-position">上次手动记录 · {{ session.position }}</p>
     <div class="study-line">
-      <a v-if="session.material" :href="session.material.url" target="_blank" rel="noopener noreferrer" class="study-link">
+      <a v-if="session.material?.url" :href="session.material.url" target="_blank" rel="noopener noreferrer" class="study-link">
         {{ session.material.title }} <ExternalLink :size="15" />
       </a>
+      <span v-else-if="session.material">{{ session.material.resource_title }} · {{ session.material.title }}</span>
       <span v-else class="study-alert">原材料暂不可用，仍可保存本次记录。</span>
+      <span v-if="session.material?.location" class="study-note">材料位置 · {{ session.material.location }}</span>
       <RouterLink to="/exercises" class="study-link">练习素材</RouterLink>
     </div>
     <div v-if="!finishOpen && recheck" class="reconcile">
       <h3>中断前这一段学了多久？</h3>
-      <p>之前已核对 {{ duration(prior) }}。本段经过 {{ duration(session.segment_sec + extra) }}，请排除离开期间的时间。</p>
+      <p>之前已核对 {{ duration(prior) }}。本段经过 {{ duration(span) }}，请排除离开期间的时间。</p>
+      <p v-if="pending">计时已在申请注销时暂停，冷静期不计入用时。</p>
       <TimeInput label="本段实际" v-model="segment" :max="limit" />
     </div>
     <div v-if="!finishOpen" class="study-line actions">
-      <button v-if="running" class="secondary" :disabled="busy || (recheck && !allowed)" @click="transition('pause')">
-        <Pause :size="16" />{{ recheck ? '核对并暂停' : '暂停' }}
+      <button v-if="running || pending" class="secondary" :disabled="busy || (recheck && !allowed)" @click="transition('pause')">
+        <Pause :size="16" />{{ pending ? '核对后保持暂停' : recheck ? '核对并暂停' : '暂停' }}
       </button>
       <button v-if="(!running || recheck) && session.material" class="primary" :disabled="busy || (recheck && !allowed)" @click="transition('resume')">
         <Play :size="16" />{{ recheck ? '核对并继续' : '继续计时' }}
@@ -173,7 +225,7 @@ async function save() {
       </button>
       <button class="quiet" :disabled="busy" @click="transition('abandon')">放弃本次</button>
     </div>
-    <div v-if="flow.switchTo && running && !finishOpen" class="reconcile">
+    <div v-if="flow.switchTo && (running || pending) && !finishOpen" class="reconcile">
       <p>切换到「{{ flow.switchTo.title }}」前，先暂停当前学习。</p>
       <div class="study-line">
         <button class="primary" :disabled="busy || (recheck && !allowed)" @click="transition('pause', true)">暂停后切换</button>
@@ -206,17 +258,25 @@ async function save() {
           按估时记录（{{ session.estimated_min }} 分钟）</label>
       </div>
       <template v-if="mode === 'corrected'">
+        <p v-if="pending" class="study-note">之前已核对 {{ duration(prior) }}，请另加注销前最后一段的实际用时。</p>
         <p class="study-note">填写本次学习的总用时，包含之前各段，去掉暂停和离开的时间。</p>
         <TimeInput label="实际" v-model="actual" />
       </template>
-      <details>
+      <details :open="!!copy">
         <summary>补充感受或笔记（可跳过）</summary>
         <div class="study-line">
           <label v-for="m in ['很顺利','基本理解','有些困难']" :key="m">
             <input type="radio" v-model="feeling" :value="m" /> {{ m }}
           </label>
         </div>
-        <label>本次笔记<textarea v-model="note" rows="2" maxlength="1000"></textarea></label>
+        <label>本次笔记<textarea v-model="note" rows="2" maxlength="1000" @input="noteNotice = ''"></textarea></label>
+        <p v-if="noteError" role="alert" class="study-alert">{{ noteError }}</p>
+        <p v-if="noteNotice" class="study-note" role="status">{{ noteNotice }}</p>
+        <p v-if="noteConflict" class="saved-position">另一窗口的草稿 · {{ noteConflict.content.body }}</p>
+        <p v-if="note || copy" class="study-note">只保留已上传的笔记。保存草稿不结算时长。</p>
+        <button v-if="noteConflict || noteError" type="button" class="quiet" :disabled="savingNote" @click="copied = false; noteWork.load()">重新读取草稿</button>
+        <button v-else-if="copy && !copied" type="button" class="quiet" :disabled="savingNote" @click="restoreNote">恢复本次笔记草稿</button>
+        <button v-else-if="note.trim()" type="button" class="quiet" :disabled="savingNote || busy" @click="saveNote">保存笔记草稿</button>
       </details>
       <div class="study-line">
         <button class="primary" :disabled="!canSave"><Check :size="16" />保存记录</button>

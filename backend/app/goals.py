@@ -1,4 +1,4 @@
-"""One Python project template, editable before an explicit goal confirmation."""
+"""Preview a goal from a preset or an explicit selection before saving any tasks."""
 
 from datetime import date
 from typing import Annotated, Literal, Self
@@ -9,12 +9,21 @@ from psycopg.types.json import Jsonb
 from pydantic import AliasChoices, BaseModel, Field, PositiveInt, StringConstraints, model_validator
 from sqlalchemy import Connection, text
 
-from app.auth import Current
-from app.catalog import Template
+from app.auth import Current, lock_current
+from app.catalog import Code
 from app.drafts import Source, check_candidate, consume_draft, source_changed
-from app.goal_candidate import GoalInput, local_candidate
-from app.http import Database, Problem, Result, active_goal_provider
-from app.route_planner import RouteOptions, RoutePlan, plan_route
+from app.goal_candidate import conflicting_language, match_preset
+from app.http import Database, Problem, Result
+from app.profile import effective_preferences
+from app.route_planner import (
+    STARTING_POINTS,
+    RouteOptions,
+    RoutePlan,
+    plan_route,
+    preset_templates,
+    preset_topic_ids,
+    required_parents,
+)
 from app.writes import begin_write, fingerprint
 
 router = APIRouter()
@@ -22,10 +31,17 @@ Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, ma
 Criteria = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
 
+GoalKind = Literal["project", "course", "skill"]
+Priority = Annotated[int, Field(strict=True, ge=1, le=5)]
+Experience = Annotated[str, StringConstraints(strip_whitespace=True, max_length=400)]
+
+
 class GoalFields(RouteOptions):
-    kind: Literal["project"] = "project"
-    domain_id: Literal["python"] = "python"
-    template_id: Literal["excel-monthly"] | None = None
+    kind: GoalKind = "project"
+    domain_id: Code = "python"
+    priority: Priority = 3
+    experience: Experience = ""
+    template_id: Code | None = None
     criteria: Criteria | None = None
     deadline: date | None = None
 
@@ -44,8 +60,10 @@ class PreviewInput(GoalFields):
 class GoalCreate(GoalFields):
     title: Title
     analysis_id: UUID | None = None
-    known_topic_ids: list[str] = Field(
-        default_factory=list, validation_alias=AliasChoices("known_topic_ids", "starting_points")
+    known_topic_ids: list[Code] = Field(
+        default_factory=list,
+        max_length=100,
+        validation_alias=AliasChoices("known_topic_ids", "starting_points"),
     )
     source_ref: Source | None = None
     source_version: PositiveInt | None = None
@@ -62,8 +80,10 @@ class GoalCreate(GoalFields):
 class GoalInfo(BaseModel):
     title: str
     criteria: str
-    kind: Literal["project"] = "project"
-    domain_id: Literal["python"] = "python"
+    kind: GoalKind = "project"
+    domain_id: Code = "python"
+    priority: Priority = 3
+    experience: Experience = ""
     template_id: str | None
     deadline: date | None
     options: RouteOptions
@@ -74,6 +94,10 @@ class Goal(GoalInfo):
     version: int
     state: str
 
+    @property
+    def etag(self) -> str:
+        return f'"{self.id}.{self.version}"'
+
 
 class Preview(BaseModel):
     goal: GoalInfo
@@ -82,27 +106,16 @@ class Preview(BaseModel):
     input_revision: int | None
 
 
-def monthly_template(db: Connection) -> Template:
-    row = (
-        db.execute(
-            text("""
-        SELECT code, title, criteria, stages FROM goal_templates WHERE code='excel-monthly'
-    """)
-        )
-        .mappings()
-        .one_or_none()
-    )
-    if not row:
-        raise Problem(503, "SERVICE_UNAVAILABLE", "月报材料尚未初始化。")
-    return Template.model_validate(row)
-
-
 def goal_row(row) -> Goal:
     return Goal(
         id=row.public_id,
         version=row.version,
         state=row.state,
         title=row.title,
+        kind=row.kind,
+        priority=row.priority,
+        domain_id=row.domain_id,
+        experience=row.experience,
         criteria=row.criteria,
         deadline=row.deadline,
         template_id=row.template_code,
@@ -111,8 +124,9 @@ def goal_row(row) -> Goal:
 
 
 GOAL_SQL = """
-    SELECT id, public_id, title, criteria, deadline, template_code, route_options, state, version
-      FROM goals WHERE user_id=:uid
+    SELECT id, public_id, title, criteria, deadline, template_code, route_options, state, version,
+           kind, priority, domain_id, experience
+      FROM goals WHERE user_id=:uid AND state<>'trashed'
 """
 
 
@@ -124,8 +138,50 @@ def owned_goal(db: Connection, uid: int, key: UUID, *, lock: bool = False) -> tu
     return row.id, goal_row(row)
 
 
-def preview_of(db: Connection, goal: GoalInfo) -> Preview:
-    plan = plan_route(db, goal.options)
+def resolve_goal(db: Connection, body: PreviewInput | GoalCreate) -> GoalInfo:
+    description = body.description if isinstance(body, PreviewInput) else None
+    intent = description or body.title or ""
+    if not (intent or body.template_id):
+        raise Problem(422, "VALIDATION_FAILED", "请输入目标或选择预设。")
+    template = None
+    if body.target_topic_ids:
+        if not body.title or not body.criteria or body.template_id:
+            raise Problem(
+                422, "VALIDATION_FAILED", "自选知识点时，请填写标题和可核对的完成条件并取消预设。"
+            )
+    else:
+        code = body.template_id
+        if code and conflicting_language(body.title or intent):
+            raise Problem(422, "INVALID_REFERENCE", "该预设使用 Python，请核对目标语言或解除预设。")
+        # A manual edit can explicitly detach a previously suggested preset.
+        # Older title-only requests omit the field and still get local matching.
+        if not code and (description or "template_id" not in body.model_fields_set):
+            code = match_preset(intent)
+        if code:
+            template = preset_templates(db, code).get(code)
+            if body.template_id and not template:
+                raise Problem(422, "INVALID_REFERENCE", "目标预设已不可用，请重新选择。")
+    return GoalInfo(
+        title=body.title or (template.title if template else intent[:200]),
+        criteria=body.criteria or (template.criteria if template else ""),
+        kind=body.kind,
+        priority=body.priority,
+        domain_id=body.domain_id,
+        experience=body.experience,
+        deadline=body.deadline,
+        template_id=template.code if template else None,
+        options=body.options(),
+    )
+
+
+def goal_plan(db: Connection, goal: GoalInfo, uid: int) -> RoutePlan:
+    if not (goal.template_id or goal.options.target_topic_ids):
+        raise Problem(422, "INVALID_REFERENCE", "请选择目标预设或具体知识点。")
+    return plan_route(db, goal.options, uid, domain_id=goal.domain_id, template_id=goal.template_id)
+
+
+def preview_of(db: Connection, goal: GoalInfo, uid: int) -> Preview:
+    plan = goal_plan(db, goal, uid)
     # Pure preview and confirmed goal use the same revision when their content matches.
     fields = goal.model_dump(mode="json", include=set(GoalInfo.model_fields))
     # Fit the opaque revision into a JavaScript safe integer. New goals start at v1.
@@ -136,56 +192,65 @@ def preview_of(db: Connection, goal: GoalInfo) -> Preview:
 
 @router.get("/domains")
 def domains(request: Request, current: Current, db: Database) -> Result[list[dict]]:
-    template = monthly_template(db)
-    basics = (
-        db.execute(
-            text("""
-        SELECT code AS id,name,description FROM topics
-         WHERE code IN ('py.files','py.read','py.dict') ORDER BY code
+    available = db.execute(
+        text("""
+        SELECT code AS id,title FROM learning_domains WHERE active
+        ORDER BY code<>'python',code
     """)
-        )
-        .mappings()
-        .all()
-    )
-    return Result(
-        data=[
+    ).mappings()
+    topics: dict[str, list] = {}
+    for topic in db.execute(
+        text("""
+        SELECT code AS id,name,description,domain_id FROM topics WHERE active ORDER BY name,code
+    """)
+    ).mappings():
+        topics.setdefault(topic["domain_id"], []).append(dict(topic))
+    presets = []
+    active = {topic["id"] for topic in topics.get("python", [])}
+    parents = required_parents(db)
+    for template in preset_templates(db).values():
+        try:
+            ids = preset_topic_ids(template.stages, parents)
+        except Problem as exc:
+            if exc.code != "DEPENDENCY_CYCLE":
+                raise
+            continue
+        if active.issuperset(ids):
+            presets.append(
+                {
+                    "id": template.code,
+                    "title": template.title,
+                    "criteria": template.criteria,
+                    "topic_ids": ids,
+                }
+            )
+    data = []
+    defaults = effective_preferences(db, current.user_id)
+    for domain in available:
+        domain_topics = topics.get(domain["id"], [])
+        data.append(
             {
-                "id": "python",
-                "title": "Python",
-                "presets": [
-                    {"id": template.code, "title": template.title, "criteria": template.criteria}
-                ],
-                "starting_points": [dict(row) for row in basics],
+                **domain,
+                "presets": presets if domain["id"] == "python" else [],
+                "defaults": defaults,
+                "starting_points": [t for t in domain_topics if t["id"] in STARTING_POINTS],
+                "topics": domain_topics,
             }
-        ],
-        trace_id=request.state.trace_id,
-    )
+        )
+    return Result(data=data, trace_id=request.state.trace_id)
 
 
 @router.post("/goal-previews")
 def preview_goal(
     body: PreviewInput, request: Request, current: Current, db: Database
 ) -> Result[Preview]:
-    template = monthly_template(db)
-    if not (body.description or body.title or body.template_id):
-        raise Problem(422, "VALIDATION_FAILED", "请输入目标或选择月报预设。")
-    candidate = local_candidate(
-        GoalInput(description=body.description or body.title or template.title), template
-    )
-    matched = bool(body.template_id) or not candidate.missing
-    goal = GoalInfo(
-        title=body.title or candidate.title,
-        criteria=body.criteria or (template.criteria if matched else ""),
-        deadline=body.deadline,
-        template_id=template.code if matched else None,
-        options=body.options(),
-    )
+    goal = resolve_goal(db, body)
     result = (
-        preview_of(db, goal)
-        if matched
+        preview_of(db, goal, current.user_id)
+        if goal.template_id or goal.options.target_topic_ids
         else Preview(
             goal=goal,
-            missing=["你想用 Python 合并不同门店的 Excel 月报吗？目前仅支持这一练习。"],
+            missing=["你希望独立完成什么任务？也可以选择预设或手填目标并自选知识点。"],
             plan=None,
             input_revision=None,
         )
@@ -198,45 +263,51 @@ def create_goal(
     body: GoalCreate, request: Request, response: Response, current: Current, db: Database
 ) -> Result[Goal]:
     uid = current.user_id
+    lock_current(db, request, current)
     write = begin_write(request, response, db, uid, body)
     if write.replay:
         _, goal = owned_goal(db, uid, UUID(write.replay))
     else:
-        template = monthly_template(db)
-        if (
-            not body.template_id
-            and local_candidate(GoalInput(description=body.title), template).missing
-        ):
-            raise Problem(422, "VALIDATION_FAILED", "请明确选择合并 Excel 月报的目标。")
-        options = body.options()
+        info = resolve_goal(db, body)
+        if not (info.template_id or info.options.target_topic_ids):
+            raise Problem(422, "VALIDATION_FAILED", "请明确选择预设或自选知识点。")
         # Verify references before consuming the draft. Missing chapters alone
         # are a legitimate reason to keep a pending goal.
-        plan_route(db, options)
+        goal_plan(db, info, uid)
         if body.source_ref and body.source_version:
             if (
                 body.analysis_id
-                and check_candidate(db, uid, body.analysis_id, active_goal_provider(request))[0]
-                != body.source_ref.id
+                and check_candidate(db, uid, body.analysis_id, request)[0] != body.source_ref.id
             ):
                 raise source_changed()
-            if consume_draft(db, uid, body.source_ref, body.source_version) != body.analysis_id:
+            source = consume_draft(db, uid, body.source_ref, body.source_version)
+            if source.analysis_id != body.analysis_id or (
+                source.mode == "preset" and source.template_id != info.template_id
+            ):
                 raise source_changed()
         key = db.execute(
             text("""
-            INSERT INTO goals (user_id,title,criteria,deadline,template_code,route_options,state)
-            VALUES (:uid,:title,:criteria,:deadline,:code,:options,'pending') RETURNING public_id
+            INSERT INTO goals (user_id,title,criteria,deadline,template_code,route_options,state,
+                               kind,priority,domain_id,experience)
+            VALUES (:uid,:title,:criteria,:deadline,:code,:options,'pending',
+                    :kind,:priority,:domain,:experience) RETURNING public_id
         """),
             {
                 "uid": uid,
                 "title": body.title,
-                "criteria": body.criteria or template.criteria,
+                "criteria": info.criteria,
                 "deadline": body.deadline,
-                "code": template.code,
-                "options": Jsonb(options.model_dump(mode="json")),
+                "code": info.template_id,
+                "kind": body.kind,
+                "priority": body.priority,
+                "domain": body.domain_id,
+                "experience": body.experience,
+                "options": Jsonb(info.options.model_dump(mode="json")),
             },
         ).scalar_one()
         write.remember(str(key))
         _, goal = owned_goal(db, uid, key)
+    response.headers["ETag"] = goal.etag
     response.headers["Location"] = f"/api/v1/goals/{goal.id}"
     return Result(data=goal, trace_id=request.state.trace_id)
 
@@ -248,6 +319,9 @@ def list_goals(request: Request, current: Current, db: Database) -> Result[list[
 
 
 @router.get("/goals/{goal_id}")
-def get_goal(goal_id: UUID, request: Request, current: Current, db: Database) -> Result[Goal]:
+def get_goal(
+    goal_id: UUID, request: Request, response: Response, current: Current, db: Database
+) -> Result[Goal]:
     _, goal = owned_goal(db, current.user_id, goal_id)
+    response.headers["ETag"] = goal.etag
     return Result(data=goal, trace_id=request.state.trace_id)

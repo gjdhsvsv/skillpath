@@ -1,0 +1,7 @@
+[
+  {"code": "python-tutorial", "title": "Python 3.12 入门教程", "kind": "tutorial", "url": "https://docs.python.org/zh-cn/3.12/tutorial/", "language": "zh-CN", "cost": 0, "currency": "CNY", "checked_on": "2026-12-28", "status": "preview"},
+  {"code": "python-library", "title": "Python 3.12 标准库实践", "kind": "reference", "url": "https://docs.python.org/zh-cn/3.12/library/", "language": "zh-CN", "cost": 0, "currency": "CNY", "checked_on": "2026-12-28", "status": "preview"},
+  {"code": "pandas-clean", "title": "pandas 数据清洗与筛选", "kind": "tutorial", "url": "https://pandas.pydata.org/docs/user_guide/", "language": "en", "cost": 0, "currency": "CNY", "checked_on": "2026-12-28", "status": "preview"},
+  {"code": "matplotlib-chart", "title": "Matplotlib 绘图指南", "kind": "tutorial", "url": "https://matplotlib.org/stable/users/explain/quick_start.html", "language": "en", "cost": 0, "currency": "CNY", "checked_on": "2026-12-28", "status": "preview"},
+  {"code": "mdn-table", "title": "MDN 网页表格指南", "kind": "reference", "url": "https://developer.mozilla.org/zh-CN/docs/Web/HTML/Reference/Elements/table", "language": "zh-CN", "cost": 0, "currency": "CNY", "checked_on": "2026-12-28", "status": "preview"}
+]

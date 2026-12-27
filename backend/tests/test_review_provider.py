@@ -19,7 +19,7 @@ from app.review_provider import (
     validate_review,
 )
 
-CONFIG = GoalProvider(base_url="https://agi.tongji.edu.cn/test/v1", model="test-deployment")
+CONFIG = GoalProvider(base_url="https://agi.tongji.edu.cn/test/v1", model="DeepSeek-V4.1-Flash")
 DRAFT = ReviewInput(topic="Python 合并 Excel 月报", description="同义列名合并后多了一列。")
 SECRET = "synthetic-only"
 ADVICE = {
@@ -75,7 +75,6 @@ def test_only_review_fields_are_sent_once_after_recheck_and_reserved_in_bytes(co
         "model": CONFIG.model,
         "stream": False,
         "response_format": {"type": "json_object"},
-        "chat_template_kwargs": {"reasoning_effort": "off"},
         "max_tokens": 800,
     }
     assert result == Reviewed(

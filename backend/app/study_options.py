@@ -6,6 +6,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Connection, text
 
+from app.difficulty_sources import VISIBLE_SOURCE
 from app.http import Problem
 from app.route_planner import Material, reviewed_chapters
 
@@ -31,7 +32,7 @@ class Fragment(BaseModel):
     model_config = ConfigDict(extra="forbid")
     scene: Literal["fragment"]
     device: Literal["phone", "computer"]
-    available_min: int = Field(strict=True, ge=15, le=15)
+    available_min: int = Field(strict=True, ge=1, le=1440)
     goal_id: UUID | None = None
     task_id: UUID | None = None
     difficulty_id: UUID | None = None
@@ -50,6 +51,11 @@ _STEPS = {
     ("dict", "py.dict"): "写出两个同义列名和它们对应的标准列名，核对字典的键和值后停下。",
     ("rename", "py.rename"): "对照改名示例，列出两组原列名与标准列名的映射，运行代码前停下。",
     ("statistics", "py.check"): "对照统计示例，标出门店分组字段和金额汇总字段，核对列名后停下。",
+    (
+        "v1-mask",
+        "py.mask",
+    ): "在纸上写出 40、50、60 中哪些值满足大于等于 50，回到电脑再用 loc 核对。",
+    ("v1-conditions", "py.conditions"): "给三个门店记录分别标注两个条件的真假，先不运行代码。",
 }
 
 _REVIEW = {
@@ -61,42 +67,45 @@ _REVIEW = {
     "py.concat": "对照合并示例，说明如何按行拼接，以及如何避免重复索引。",
     "py.check": "对照统计示例，说明按门店分组后怎样核对行数和金额合计。",
     "py.export": "对照写表示例，指出输出文件的位置和控制行索引的参数。",
+    "py.mask": "用一个等于阈值的例子说明大于和大于等于会保留哪些行。",
+    "py.conditions": "对照同一组数据，解释两个条件用且和或会分别留下哪些行。",
 }
 
 
 # Aggregate goals first. A review is separate from the exercise even though its
 # record refers to the same task for goal statistics.
-_READY = text("""
+_READY = text(f"""
     WITH active AS (
         SELECT l.task_id, array_agg(g.public_id ORDER BY g.id) AS goal_ids,
-               max(g.importance) AS importance, min(l.ordinal) AS ordinal,
-               bool_and(g.template_code IS NULL) AS sample
+               max(g.priority) AS importance, min(l.ordinal) AS ordinal,
+               bool_and(g.template_code IS NULL) AS sample,
+               array_agg(g.route_options ORDER BY g.id) AS routes
           FROM task_goals l JOIN goals g ON (g.user_id,g.id)=(l.user_id,l.goal_id)
-         WHERE l.user_id=:uid AND g.state='active' GROUP BY l.task_id
-    ), activities AS (
+         WHERE l.user_id=:uid AND g.state='active' AND NOT l.skipped GROUP BY l.task_id
+    ), activities AS MATERIALIZED (
         SELECT id AS task_id, CAST(NULL AS uuid) AS recommendation_id, CAST(NULL AS text) AS source_item
-          FROM tasks WHERE user_id=:uid AND state='pending'
+          FROM tasks WHERE user_id=:uid AND state='pending' AND NOT needs_review
         UNION ALL
         SELECT d.task_id, d.id, origin.item_code FROM difficulties d
           JOIN study_sessions origin
             ON (origin.user_id,origin.task_id,origin.id)=(d.user_id,d.task_id,d.session_id)
          WHERE d.user_id=:uid AND d.category='knowledge' AND d.state='open'
-           AND origin.recommendation_id IS NULL
+           AND origin.recommendation_id IS NULL AND {VISIBLE_SOURCE}
            AND NOT EXISTS (SELECT 1 FROM study_records r
-               WHERE r.user_id=d.user_id AND r.recommendation_id=d.id AND r.result='completed')
+               WHERE r.user_id=d.user_id AND r.deleted_at IS NULL AND r.recommendation_id=d.id AND r.result='completed')
     ), latest AS (
         SELECT DISTINCT ON (task_id,recommendation_id)
                task_id,recommendation_id,occurred_at,result,position,item_code,remaining_min
-          FROM study_records WHERE user_id=:uid
+          FROM study_records WHERE user_id=:uid AND deleted_at IS NULL AND source='session'
          ORDER BY task_id,recommendation_id,occurred_at DESC,id DESC
     )
     SELECT t.public_id AS task_id,t.title,t.topic_code,t.item_code,t.completion_rule,t.reason,
-           t.estimated_min,a.goal_ids,a.sample,i.recommendation_id,i.source_item,
+           t.estimated_min,a.goal_ids,a.sample,a.routes,i.recommendation_id,i.source_item,
            r.item_code AS last_item,r.result,r.position,r.remaining_min,
            s.state,s.scope_kind,s.stop_at,s.item_code AS session_item,
            s.estimated_min AS session_min,s.position AS session_position,
            ARRAY(SELECT h.item_code FROM study_records h
-                  WHERE h.user_id=t.user_id AND h.task_id=t.id AND h.recommendation_id IS NULL
+                  WHERE h.user_id=t.user_id AND h.deleted_at IS NULL AND h.task_id=t.id AND h.recommendation_id IS NULL
                     AND h.scope_kind='step' AND h.result='partial') AS done_steps
       FROM activities i JOIN active a ON a.task_id=i.task_id
       JOIN tasks t ON t.id=i.task_id AND t.user_id=:uid
@@ -107,7 +116,7 @@ _READY = text("""
            AND s.state IN ('running','paused')
      WHERE NOT EXISTS (
         SELECT 1 FROM task_links l JOIN tasks p ON (p.user_id,p.id)=(l.user_id,l.before_id)
-         WHERE l.user_id=t.user_id AND l.after_id=t.id AND p.state<>'completed'
+         WHERE l.user_id=t.user_id AND l.after_id=t.id AND (p.state<>'completed' OR p.needs_review)
      )
      ORDER BY i.recommendation_id IS NOT NULL,
               CASE s.state WHEN 'running' THEN 0 WHEN 'paused' THEN 1 ELSE 2 END,
@@ -134,13 +143,20 @@ def _choice(row, chapters) -> tuple[Activity, Activity | None] | None:
     chapter = chapters.get(key) if key else None
     if not chapter or (not sample and row.completion_rule != chapter.guidance):
         return None
+    if not chapter.serves(row.routes):
+        return None
     if row.state and row.session_item != chapter.item_id:
         return None
 
     review = row.recommendation_id is not None
     if review and row.source_item != chapter.item_id:
         return None
-    rule = _REVIEW.get(chapter.topic_id) if review else chapter.guidance
+    rule = chapter.guidance
+    if review:
+        rule = _REVIEW.get(
+            chapter.topic_id,
+            "重读卡住的段落，用自己的话解释这一步要做什么。写下一个例子和预期结果，回到原练习再验证。",
+        )
     if not rule:
         return None
     minutes, source = _estimate(row, chapter.item_id)
@@ -190,9 +206,13 @@ def _choice(row, chapters) -> tuple[Activity, Activity | None] | None:
 
 
 def _choices(db: Connection, uid: int) -> list[tuple[Activity, Activity | None]]:
-    chapters = reviewed_chapters(db)
+    ready = list(db.execute(_READY, {"uid": uid}))
+    wanted = {row.item_code for row in ready if row.item_code}
+    if any(row.sample and not row.topic_code for row in ready):
+        wanted.update(item for item, _ in _D04.values())
+    chapters = reviewed_chapters(db, uid, item_ids=sorted(wanted))
     result = []
-    for row in db.execute(_READY, {"uid": uid}):
+    for row in ready:
         choice = _choice(row, chapters)
         if choice:
             result.append(choice)
@@ -238,7 +258,9 @@ def fragments(db: Connection, uid: int, body: Fragment) -> dict:
         "items": [item.model_dump(mode="json") for item in items],
         "gaps": []
         if items
-        else ["这台设备上暂时没有能在 15 分钟内完成的活动，可换设备或稍后继续。"],
+        else [
+            f"这台设备上暂时没有能在 {body.available_min} 分钟内完成的活动，可换设备或稍后继续。"
+        ],
     }
 
 

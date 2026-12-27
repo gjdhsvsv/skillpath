@@ -1,7 +1,7 @@
 [project]
 name = "skillpath-api"
-version = "0.1.0"
-description = "SkillPath local learning workspace"
+version = "1.0.0"
+description = "SkillPath learning workspace"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "alembic>=1.15,<2",
@@ -21,6 +21,7 @@ dev = [
     "pytest>=8.3,<10",
     "pyright>=1.1.400,<2",
     "ruff>=0.11,<1",
+    "cryptography>=46,<50",
 ]
 
 [tool.pytest.ini_options]

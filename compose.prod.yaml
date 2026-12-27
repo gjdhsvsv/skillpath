@@ -1,0 +1,218 @@
+name: skillpath-prod
+
+x-restricted: &restricted
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777
+  logging:
+    driver: local
+    options:
+      max-size: "5m"
+      max-file: "3"
+
+x-check: &check
+  interval: 30s
+  timeout: 8s
+  retries: 3
+  start_period: 20s
+
+x-environment: &environment
+  APP_ENV: prod
+  COMPOSE_PROJECT_NAME: "${COMPOSE_PROJECT_NAME:?use -p skillpath-prod}"
+  SITE_ORIGIN: https://learn.example.org
+  DB_HOST: db
+  DB_PORT: "5432"
+  DB_NAME: skillpath_prod
+  DB_USER: skillpath_app
+  DB_PASSWORD_FILE: /run/secrets/db_password
+  AI_MODE: rules
+
+x-app: &app
+  <<: *restricted
+  image: "${SP_BACKEND_IMAGE:-skillpath-prod-backend:m6}"
+  user: "10001:10001"
+  secrets: [db_password]
+  networks: [data]
+  depends_on:
+    db:
+      condition: service_healthy
+  restart: unless-stopped
+  init: true
+
+services:
+  # Offline first initialization only. The long-lived server never mounts the password.
+  initdb:
+    <<: *restricted
+    profiles: [ops]
+    image: &postgres registry-1.docker.io/library/postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    user: postgres
+    group_add: ["10001"]
+    network_mode: none
+    secrets: [pg_admin]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    environment:
+      PGDATA: /var/lib/postgresql/data/prod
+      COMPOSE_PROJECT_NAME: "${COMPOSE_PROJECT_NAME:?use -p skillpath-prod}"
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        test "$$COMPOSE_PROJECT_NAME" = skillpath-prod
+        test ! -e "$$PGDATA"
+        test -w /var/lib/postgresql/data
+        test -f /run/secrets/pg_admin && test ! -L /run/secrets/pg_admin || exit 1
+        test -r /run/secrets/pg_admin
+        test "$$(stat -c '%u:%g:%a' /run/secrets/pg_admin)" = '0:10001:440'
+        LC_ALL=C awk 'NR!=1 || length<16 || length>4095 || /[^!-~]/ {bad=1} END {exit (bad || NR!=1)}' /run/secrets/pg_admin
+        umask 077
+        if ! initdb -D "$$PGDATA" --username=postgres --encoding=UTF8 --locale=C --data-checksums \
+          --auth-local=peer --auth-host=scram-sha-256 --pwfile=/run/secrets/pg_admin >/dev/null 2>&1; then
+          echo 'PostgreSQL initialization failed. Check permissions and the dedicated volume.' >&2
+          exit 1
+        fi
+        printf '%s\n' 'host skillpath_prod postgres,skillpath_app samenet scram-sha-256' >> "$$PGDATA/pg_hba.conf"
+        pg_ctl -D "$$PGDATA" -o "-c listen_addresses='' -c unix_socket_directories=/tmp" -l /dev/null -w start
+        trap 'pg_ctl -D "$$PGDATA" -m fast -w stop >/dev/null' EXIT
+        createdb -h /tmp -U postgres skillpath_prod
+
+  db:
+    <<: *restricted
+    image: *postgres
+    user: postgres
+    networks: [data]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    restart: unless-stopped
+    stop_grace_period: 60s
+    entrypoint: ["postgres"]
+    command:
+      - "-D"
+      - /var/lib/postgresql/data/prod
+      - "-c"
+      - "listen_addresses=*"
+      - "-c"
+      - unix_socket_directories=/tmp
+      - "-c"
+      - log_statement=none
+      - "-c"
+      - log_min_error_statement=panic
+      - "-c"
+      - log_parameter_max_length_on_error=0
+    logging:
+      driver: none
+    healthcheck:
+      <<: *check
+      test: ["CMD", "pg_isready", "-h", "/tmp", "-U", "postgres", "-d", "skillpath_prod"]
+
+  setup:
+    <<: *app
+    profiles: [ops]
+    restart: "no"
+    secrets: [db_password, pg_admin]
+    volumes:
+      - type: bind
+        source: /var/lib/skillpath-ops/privacy
+        target: /var/lib/skillpath-ops/privacy
+        read_only: false
+        bind:
+          create_host_path: false
+    environment:
+      <<: *environment
+      SP_SERVICE: setup
+      PG_ADMIN_FILE: /run/secrets/pg_admin
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        dir=/var/lib/skillpath-ops/privacy
+        test -d "$$dir" && test ! -L "$$dir" && test -w "$$dir" &&
+          test "$$(stat -c '%u:%g:%a' "$$dir")" = '10001:10001:700' || {
+            echo 'Check the protected privacy directory before migration.' >&2
+            exit 1
+          }
+        exec python -m production setup
+
+  web:
+    <<: *app
+    build:
+      context: .
+      dockerfile: deploy/backend.Dockerfile
+    networks: [proxy, data]
+    environment:
+      <<: *environment
+      SP_SERVICE: web
+    command: ["python", "-m", "uvicorn", "production:web", "--factory", "--host", "0.0.0.0",
+              "--port", "8000", "--no-access-log", "--no-proxy-headers", "--log-level", "critical"]
+    healthcheck:
+      <<: *check
+      test: ["CMD", "python", "-m", "production", "check-web"]
+
+  worker:
+    <<: *app
+    environment:
+      <<: *environment
+      SP_SERVICE: worker
+    # Record only completed local maintenance transactions, even when the AI queue is empty.
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        while true; do
+          python -m app.worker --maintenance-only --once >/dev/null
+          touch /tmp/worker-poll
+          sleep 60
+        done
+    healthcheck:
+      <<: *check
+      test: ["CMD", "python", "-m", "production", "check-worker"]
+
+  nginx:
+    <<: *restricted
+    image: "${SP_GATEWAY_IMAGE:-skillpath-prod-gateway:m6}"
+    build:
+      context: .
+      dockerfile: deploy/gateway.Dockerfile
+    user: "10001:10001"
+    secrets: [tls_cert, tls_key, tls_ca]
+    networks: [edge, proxy]
+    ports: ["127.0.0.1:443:8443"]
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_healthy
+    healthcheck:
+      <<: *check
+      timeout: 12s
+      test:
+        - CMD-SHELL
+        - |
+          gateway_status() {
+            curl -s --noproxy '*' --max-time 3 --cacert /run/secrets/tls_ca \
+              --resolve learn.example.org:8443:127.0.0.1 \
+              -o /dev/null -w '%{http_code}' "https://learn.example.org:8443$$1"
+          }
+          test "$$(gateway_status /)" = 200 &&
+          test "$$(gateway_status /readyz)" = 204 &&
+          test "$$(gateway_status /api/v1/auth/session)" = 401
+
+networks:
+  edge: {}
+  proxy:
+    internal: true
+  data:
+    internal: true
+
+volumes:
+  pgdata: {}
+
+secrets:
+  db_password:
+    file: "${SP_PROD_ROOT:-/etc/skillpath}/secrets/db_password"
+  pg_admin:
+    file: "${SP_PROD_ROOT:-/etc/skillpath}/secrets/pg_admin"
+  tls_cert:
+    file: "${SP_PROD_ROOT:-/etc/skillpath}/tls/fullchain.pem"
+  tls_key:
+    file: "${SP_PROD_ROOT:-/etc/skillpath}/tls/privkey.pem"
+  tls_ca:
+    file: "${SP_PROD_ROOT:-/etc/skillpath}/tls/ca.pem"

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { explain } from './api'
+import { explain, status } from './api'
 import { tabs } from './store'
 import type { Candidate, Consents, Draft, Form, learning } from './learning'
 
@@ -92,10 +92,14 @@ async function parse() {
   try {
     const draft = await props.currentDraft()
     if (!draft || sent !== revision || draft.content.description !== props.form.description) return
-    const suggestion = await props.api.analyse(draft)
-    if (sent === revision) candidate.value = suggestion
+    const suggestion = await props.api.analyse(draft, tag, () => sent === revision)
+    if (sent !== revision) return
+    if (suggestion) candidate.value = suggestion
+    else error.value = '尚未取得本次建议，草稿已保存。可先使用本机预览，稍后再核对。'
   } catch (err) {
-    if (sent === revision) error.value = explain(err)
+    if (sent !== revision) return
+    if ([403, 412, 428].includes(status(err) ?? 0)) invalidate()
+    else error.value = explain(err)
   } finally {
     parsing.value = false
   }
@@ -109,16 +113,18 @@ async function parse() {
       <summary>AI 整理目标与授权</summary>
       <p v-if="consent.available" class="hint">点击“请 AI 整理”才会将上面这句话和 Python 方向发送至{{ consent.provider_name }}（{{ consent.model }}）。调用可能消耗校内额度。请勿填写个人信息或密钥。</p>
       <label class="check"><input v-model="enabled" type="checkbox" :disabled="saving" @change="clear" />启用外部 AI</label>
-      <p v-if="consent.items[1]?.allowed" class="hint">关闭总开关并保存，会同时撤回知识困难的自动分析授权。</p>
+      <p v-if="consent.ai_enabled" class="hint">关闭总开关并保存，会同时撤回全部 AI 用途的授权。</p>
       <label class="check"><input v-model="allowed" type="checkbox" :disabled="saving" @change="clear" />允许解析当前目标描述</label>
       <button v-if="changed" class="secondary" type="button" :disabled="saving" @click="sync(true)">保存授权设置</button>
       <button v-else-if="consent.available && enabled && allowed" class="secondary" type="button"
         :disabled="saving || parsing || !form.description.trim()" @click="parse">
         {{ parsing ? '正在整理…' : '请 AI 整理' }}
       </button>
+      <p v-if="parsing" class="hint" role="status">正在后台整理。可以先预览本机路线，修改描述后旧建议会失效。</p>
       <section v-if="candidate" aria-label="AI 建议">
         <strong>{{ candidate.title }}</strong>
-        <p>{{ candidate.criteria }}</p>
+        <p v-if="candidate.criteria">{{ candidate.criteria }}</p>
+        <p v-else class="hint">还没有明确的完成条件，采用后请对照原话补充。</p>
         <p v-for="(question, i) in candidate.missing" :key="i">{{ question }}</p>
         <button type="button" class="inline-link" @click="$emit('adopt', candidate)">采用并编辑</button>
         <button type="button" class="quiet" @click="clear">不用这条建议</button>

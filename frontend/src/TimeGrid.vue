@@ -5,21 +5,31 @@ import WeekMeter from './WeekMeter.vue'
 import { cells, cellsPerDay, clock, days, effective, offsetDay, ranges, shortDate, weekday,
   type Calendar, type Scope, type Slot } from './calendar'
 
-const props = defineProps<{ cal: Calendar; cancelDay?: number; busy: boolean; stale: boolean }>()
+const props = defineProps<{
+  cal: Calendar; cancelDay?: number; busy: boolean; stale: boolean
+  initial?: { scope: Scope; slots: Slot[] }
+}>()
 const emit = defineEmits<{
   save: [scope: Scope, slots: Slot[]]
+  change: [scope: Scope, slots: Slot[]]
   dirty: [pending: boolean]
   discard: []
 }>()
-const scope = ref<Scope>(props.cancelDay === undefined ? 'future' : 'once')
-const fixed = cells(props.cal.rules)
-const removed = cells(props.cal.cancelled)
+const scope = ref<Scope>(props.initial?.scope ?? (props.cancelDay === undefined ? 'future' : 'once'))
+// Dated exceptions must never become part of the next recurring template.
+const template = props.cal.rule_items.find(r => r.scope === 'future' && r.operation === 'replace' && !r.start_date)
+const fixed = cells(template?.slots ?? [])
+const allowed = cells(props.cal.rules)
+const removed = cells(props.cal.rule_items.find(r => r.scope === 'once' && !r.start_date)?.slots ?? [])
+const exceptions = cells(props.cal.cancelled)
+for (const id of removed) exceptions.delete(id)
 const once = computed(() => scope.value === 'once')
 const initial = computed(() => once.value ? removed : fixed)
-const selected = ref(new Set(initial.value))
+const selected = ref(props.initial ? cells(props.initial.slots) : new Set(initial.value))
 const changed = computed(() => selected.value.size !== initial.value.size ||
   [...selected.value].some(id => !initial.value.has(id)))
-const active = computed(() => once.value ? effective(fixed, selected.value) : effective(selected.value, removed))
+const active = computed(() => once.value ? effective(effective(allowed, exceptions), selected.value)
+  : effective(selected.value, removed))
 const affected = computed(() => props.cal.current?.items.filter(e => {
   if (!e.day || e.completed || e.start_min === null) return false
   const first = weekday(e.day) * cellsPerDay + Math.floor(e.start_min / 30)
@@ -35,8 +45,26 @@ const rows = Array.from({ length: cellsPerDay }, (_, i) => i)
 const dates = days.map((_, d) => offsetDay(props.cal.week_start, d))
 const message = ref('')
 const cellId = (day: number, row: number) => day * cellsPerDay + row
-const enabled = (id: number) => !once.value || fixed.has(id) || removed.has(id)
+const enabled = (id: number) => !props.stale && (!once.value || (allowed.has(id) && !exceptions.has(id)) || removed.has(id))
+const firstSlot = props.cal.rules[0]
+const cursor = ref(cellId((firstSlot?.weekday ?? 1) - 1, Math.floor((firstSlot?.start_min ?? 1140) / 30)))
+const entry = computed(() => enabled(cursor.value) ? cursor.value : [...allowed, ...removed].find(enabled))
 let drag: { origin: number; add: boolean; base: Set<number> } | undefined
+
+function move(event: KeyboardEvent, day: number, row: number) {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return
+  const dx = Number(event.key === 'ArrowRight') - Number(event.key === 'ArrowLeft')
+  const dy = Number(event.key === 'ArrowDown') - Number(event.key === 'ArrowUp')
+  if (!dx && !dy) return
+  event.preventDefault()
+  // Cancellation may have no overlapping hours on adjacent days. Keep those days reachable.
+  for (day += dx, row += dy; day >= 0 && day < days.length && row >= 0 && row < cellsPerDay; day += dx, row += dy) {
+    const target = enabled(cellId(day, row)) ? row : dx ? rows.find(r => enabled(cellId(day, r))) : undefined
+    if (target === undefined) continue
+    scroller.value?.querySelector<HTMLButtonElement>(`[data-cell="${cellId(day, target)}"]`)?.focus()
+    return
+  }
+}
 
 function update(ids: number[], add: boolean, base = selected.value) {
   const copy = new Set(base)
@@ -53,7 +81,10 @@ function wholeDay(day: number) {
   update(ids, ids.some(id => !selected.value.has(id)))
 }
 if (props.cancelDay !== undefined) wholeDay(props.cancelDay)
-watch(changed, value => emit('dirty', value), { immediate: true })
+watch([selected, scope], () => {
+  emit('dirty', changed.value)
+  emit('change', scope.value, ranges(selected.value))
+}, { immediate: true })
 
 function pick(next: Scope) {
   if (next === scope.value || (changed.value && !window.confirm('放弃这一页还没保存的时段？'))) return
@@ -104,7 +135,7 @@ function clickCell(event: MouseEvent, id: number) {
 onMounted(() => {
   window.addEventListener('pointerup', finish)
   window.addEventListener('pointercancel', finish)
-  const focus = props.cal.rules[0]?.start_min ?? 1140
+  const focus = firstSlot?.start_min ?? 1140
   const box = scroller.value
   if (box) {
     const row = box.children[Math.max(1, Math.floor(focus / 30) - 2)]
@@ -122,11 +153,12 @@ onUnmounted(() => {
     <div class="week-panel time-edit">
       <div class="switcher scope" aria-label="调整范围">
         <button :aria-pressed="!once" @click="pick('future')">每周固定</button>
-        <button :aria-pressed="once" :disabled="!fixed.size && !removed.size" @click="pick('once')">仅本周取消</button>
+        <button :aria-pressed="once" :disabled="!allowed.size && !removed.size" @click="pick('once')">仅本周取消</button>
       </div>
       <p class="calendar-hint" id="grid-help">{{ once
         ? '点选要取消的绿色时段，或点击星期取消整天。再次点击可恢复。'
-        : '点选或拖过空闲时段，每格 30 分钟。从所选周起每周重复。' }}</p>
+        : '点选或拖过空闲时段，每格 30 分钟。从所选周起每周重复。' }}方向键移动，空格选择。</p>
+      <p v-if="cal.rule_items.some(r => r.start_date)" class="calendar-hint">有单独生效的日期规则。时间格只编辑固定作息和本周取消，其他例外请在下方规则中调整。</p>
       <div class="cell-legend">
         <span><i class="free-cell"></i>{{ once ? '可用' : '勾选为每周固定' }}</span>
         <span><i class="cut-cell"></i>本周取消</span>
@@ -147,6 +179,8 @@ onUnmounted(() => {
           <span>{{ clock(row * 30) }}</span>
           <template v-for="(day, i) in days" :key="day">
             <button :aria-label="day + ' ' + clock(row * 30) + '–' + clock((row + 1) * 30)"
+              :data-cell="cellId(i, row)" :tabindex="entry === cellId(i, row) ? 0 : -1"
+              @focus="cursor = cellId(i, row)" @keydown="move($event, i, row)"
               :aria-pressed="selected.has(cellId(i, row))" :disabled="!enabled(cellId(i, row))"
               :class="{ 'free-cell': active.has(cellId(i, row)), 'cut-cell': (once ? selected : removed).has(cellId(i, row)) }"
               @pointerdown="begin($event, cellId(i, row))" @pointerenter="enter($event, cellId(i, row))"

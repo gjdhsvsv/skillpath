@@ -1,8 +1,70 @@
-import { onScopeDispose, ref, watch } from 'vue'
+import { computed, onScopeDispose, ref, watch, type Ref } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { explain, status } from './api'
-import type { Draft, Form, learning } from './learning'
+import { MONTHLY, type Domain, type Draft, type Form, type GoalSuggestion, type learning } from './learning'
 import { useAccount } from './store'
+
+export function useGoalPresets(form: Form, domain: Ref<Domain | undefined>) {
+  const presets = computed(() => [...(domain.value?.presets ?? [])].sort(
+    (a, b) => Number(b.id === MONTHLY) - Number(a.id === MONTHLY),
+  ))
+  const preset = computed(() => presets.value.find(item => item.id === form.template_id))
+  const startingPoints = computed(() => {
+    const current = preset.value
+    if (!current || !domain.value || form.target_topic_ids.length) return []
+    // Legacy monthly packs only supplied starting_points. Other presets need their own scope.
+    return domain.value.starting_points.filter(point =>
+      current.topic_ids?.includes(point.id) ?? (current.id === MONTHLY))
+  })
+
+  function filterKnown() {
+    const known = form.known_topic_ids.filter(id => startingPoints.value.some(point => point.id === id))
+    if (known.length !== form.known_topic_ids.length) {
+      form.known_topic_ids = known
+      form.selected_resources = {}
+    }
+  }
+
+  function changeMode(mode: Form['mode'], id = presets.value[0]?.id) {
+    const unbind = mode === 'manual' && form.mode === 'preset' && form.description.trim()
+    form.analysis_id = null
+    form.mode = mode
+    form.domain_id = 'python'
+    form.target_topic_ids = []
+    form.required_level = 'applied'
+    form.template_id = mode === 'preset' ? id : null
+    if (!unbind) {
+      form.title = preset.value?.title ?? ''
+      form.criteria = preset.value?.criteria ?? ''
+    }
+    form.selected_resources = {}
+    filterKnown()
+  }
+
+  function editSuggestion(suggestion: GoalSuggestion) {
+    const id = suggestion.source === 'local' ? suggestion.goal.template_id : null
+    if (id && presets.value.some(item => item.id === id)) changeMode('preset', id)
+    else changeMode('manual')
+    form.analysis_id = suggestion.source === 'ai' ? suggestion.goal.analysis_id : null
+    form.title = suggestion.goal.title
+    form.criteria = suggestion.goal.criteria ?? ''
+  }
+
+  function restore() {
+    form.template_id = form.mode === 'preset' ? form.template_id ?? MONTHLY : null
+    if (form.template_id && !preset.value) {
+      // Keep the edited text if this installation no longer has the original preset.
+      form.mode = 'manual'
+      form.template_id = null
+      form.selected_resources = {}
+    } else if (preset.value && form.target_topic_ids.length) {
+      form.target_topic_ids = []
+      form.selected_resources = {}
+    }
+    filterKnown()
+  }
+  return { presets, preset, startingPoints, changeMode, editSuggestion, restore }
+}
 
 /** Serialize saves so the next keystrokes always use the previous response's ETag. */
 export function useGoalDraft(api: ReturnType<typeof learning>, form: Form) {
@@ -23,7 +85,7 @@ export function useGoalDraft(api: ReturnType<typeof learning>, form: Form) {
   let timer: ReturnType<typeof setTimeout> | undefined
   let pending: Promise<void> | undefined
 
-  async function open() {
+  async function open(restore?: () => void) {
     if (existing !== undefined) {
       if (typeof existing !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(existing)) {
         throw new Error('无效草稿')
@@ -32,7 +94,8 @@ export function useGoalDraft(api: ReturnType<typeof learning>, form: Form) {
       draft.value = restored.draft
       tag = restored.tag
       Object.assign(form, restored.draft.content)
-      message.value = '草稿已恢复'
+      restore?.()
+      message.value = form.mode === restored.draft.content.mode ? '草稿已恢复' : '原预设未安装，已保留草稿供手动填写'
     }
     saved = JSON.stringify(form)
     active = true
@@ -58,6 +121,8 @@ export function useGoalDraft(api: ReturnType<typeof learning>, form: Form) {
     clearTimeout(timer)
     if (!active) return true
     if (conflict.value || account.locked || account.session !== owner) return false
+    // A missing preset may have reopened as manual. Sync the source mode before preview, never just on open.
+    if (required && draft.value && draft.value.content.mode !== form.mode) saved = ''
     if (!pending && saved === JSON.stringify(form) && (!required || draft.value)) return true
     try {
       error.value = ''

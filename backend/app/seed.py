@@ -4,14 +4,14 @@ import hashlib
 import json
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 from argon2 import PasswordHasher
 from psycopg.types.json import Jsonb
 from sqlalchemy import Connection, text
 
-from app.catalog import Catalog
+from app.catalog import Catalog, ContentPack
 from app.config import ROOT, Settings
 
 DEMO = ROOT / "data/demo/prototype.json"
@@ -47,8 +47,10 @@ def first_import(db: Connection, name: str, version: str, payload: dict[str, Any
     return True
 
 
-def insert_catalog(db: Connection, catalog: Catalog) -> bool:
-    if not first_import(db, "python", catalog.version, catalog.model_dump(mode="json")):
+def insert_catalog(
+    db: Connection, catalog: ContentPack, *, package: Literal["python", "python-v1"] = "python"
+) -> bool:
+    if not first_import(db, package, catalog.version, catalog.model_dump(mode="json")):
         return False
     # Only fixed table names and validated, flat Pydantic field names enter the SQL.
     for table, entries in (
@@ -83,15 +85,23 @@ def release_reviewed_sample(db: Connection, catalog: Catalog) -> None:
     if payload is None or not first_import(db, "local-review", catalog.version, payload):
         return
     # A matching import receipt alone cannot prove that the database rows are unchanged.
-    for table, entries in (
-        ("resources", catalog.resources),
-        ("resource_items", catalog.items),
-        ("item_topics", catalog.mappings),
+    scope = {"codes": [r.code for r in catalog.resources]}
+    for table, entries, condition in (
+        ("resources", catalog.resources, "code=ANY(:codes)"),
+        ("resource_items", catalog.items, "resource_code=ANY(:codes)"),
+        (
+            "item_topics",
+            catalog.mappings,
+            "item_code IN (SELECT code FROM resource_items WHERE resource_code=ANY(:codes))",
+        ),
     ):
         fields = list(entries[0].model_dump())
         expected = {tuple(entry.model_dump().values()) for entry in entries}
         actual = set(
-            db.execute(text(f"SELECT {', '.join(fields)} FROM {table} FOR UPDATE")).tuples()
+            db.execute(
+                text(f"SELECT {', '.join(fields)} FROM {table} WHERE {condition} FOR UPDATE"),
+                scope,
+            ).tuples()
         )
         if actual != expected:
             raise ValueError("已导入的本机材料与复核清单不符，未发布。")
@@ -203,7 +213,7 @@ def add_example_week(db: Connection, uid: int, sample: dict[str, Any]) -> None:
     )
     db.execute(
         text(
-            "UPDATE goals SET importance=2 WHERE user_id=:uid AND title=:title AND template_code IS NULL"
+            "UPDATE goals SET priority=5 WHERE user_id=:uid AND title=:title AND template_code IS NULL"
         ),
         {**params, "title": sample["goals"]["A"]["title"]},
     )

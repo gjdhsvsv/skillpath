@@ -71,9 +71,9 @@ async function sync(save = false) {
   <div v-if="error || consent && (consent.review_available || consent.items[1].allowed)" class="review-consent">
     <details v-if="consent">
       <summary>AI 困难建议与授权</summary>
-      <p v-if="consent.review_available">开启并保存后，新的知识困难会自动提交至{{ consent.provider_name }}（{{ consent.model }}），可能消耗校内额度。只发送困难描述和固定的 Python 月报主题，请勿填写个人信息或密钥。</p>
+      <p v-if="consent.review_available">开启并保存后，新的知识困难会自动提交至{{ consent.provider_name }}（{{ consent.model }}），可能消耗校内额度。只发送困难描述和通用主题「自主学习练习」或「Python 合并 Excel 月报」。请勿填写个人信息或密钥。</p>
       <p v-else>本机已停用困难分析。仍可撤回之前的授权。</p>
-      <p>可随时撤回。关闭总开关也会停用目标解析。已发出的请求无法撤回，变更授权后旧建议失效。</p>
+      <p>可随时撤回。关闭总开关并保存会撤回全部 AI 用途的授权。已发出的请求无法撤回，变更授权后旧建议失效。</p>
       <label><input type="checkbox" v-model="enabled" :disabled="saving || !consent.review_available && !consent.ai_enabled"
         @change="!enabled && (allowed = false)" />启用 AI 辅助</label>
       <label><input type="checkbox" v-model="allowed" :disabled="saving || !enabled || !consent.review_available && !consent.items[1].allowed" />允许分析知识困难</label>

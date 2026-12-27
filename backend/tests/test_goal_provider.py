@@ -65,6 +65,32 @@ def test_single_minimal_request_and_reservation(transport):
     connection.close.assert_called_once()
 
 
+def test_tongji_flash_uses_standard_json_and_counts_reasoning_only_once(transport):
+    config = GoalProvider(model="DeepSeek-V4.1-Flash")
+    response = transport.return_value.getresponse.return_value
+    response.read.return_value = reply(
+        usage={
+            "prompt_tokens": 131,
+            "completion_tokens": 307,
+            "total_tokens": 438,
+            "completion_tokens_details": {"reasoning_tokens": 200},
+        },
+        model=config.model,
+    )
+    parsed = provider.parse_goal(DRAFT, "synthetic-only", config)
+    method, path, body, _ = transport.return_value.request.call_args.args
+    request = json.loads(body)
+    assert method == "POST" and path == CONFIG.path
+    assert request["model"] == config.model
+    assert set(request) == {"model", "messages", "response_format", "stream", "max_tokens"}
+    assert request["response_format"] == {"type": "json_object"}
+    assert request["max_tokens"] == 800 and not request["stream"]
+    assert provider.reservation(DRAFT, config) == len(body) + 256 + 800
+    assert (parsed.input_tokens, parsed.output_tokens, parsed.reasoning_tokens) == (131, 307, 200)
+    assert parsed.response_model == config.model
+    assert config.scope != CONFIG.scope
+
+
 def test_request_and_reservation_use_the_same_deployment_config(transport):
     config = GoalProvider(base_url="https://agi.tongji.edu.cn/test/v1", model="test-deployment")
     provider.parse_goal(DRAFT, "synthetic-only", config)

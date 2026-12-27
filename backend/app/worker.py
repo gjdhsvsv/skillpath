@@ -1,4 +1,4 @@
-"""Consume the local difficulty queue. Run HTTP outside database transactions."""
+"""Consume optional analyses. Run HTTP outside database transactions."""
 
 import argparse
 import logging
@@ -23,6 +23,11 @@ from app.review_provider import (
     review_difficulty,
     validate_review,
 )
+from app.service_candidates import configured_adapter
+from app.service_maintenance import maintain, recover_jobs
+from app.service_policy import FLAGS
+from app.service_templates import using_template
+from app.service_worker import run_service_once, settle, start_call
 
 type Reviewer = Callable[[ReviewInput, Callable[[], None]], Reviewed]
 
@@ -35,27 +40,6 @@ def _finish(db: Connection, jid: UUID, status: str, code: str | None = None) -> 
     """),
         {"id": jid, "status": status, "code": code},
     )
-
-
-def _interrupted(db: Connection, row) -> None:
-    # A process stopped after claiming. Once a send may have begun, never retry blindly.
-    prior = db.execute(
-        text("""
-        SELECT id,state FROM ai_calls WHERE user_id=:uid AND purpose='difficulty_review'
-            AND source_id=:source AND source_version=:v FOR UPDATE
-    """),
-        {"uid": row.user_id, "source": row.source_id, "v": row.source_version},
-    ).one_or_none()
-    uncertain = bool(prior and prior.state != "reserved")
-    if prior:
-        db.execute(
-            text("""
-            UPDATE ai_calls SET state=:state,error_code='WORKER_INTERRUPTED',
-                finished_at=CASE WHEN state='reserved' THEN clock_timestamp() END WHERE id=:id
-        """),
-            {"id": prior.id, "state": "uncertain" if uncertain else "cancelled"},
-        )
-    _finish(db, row.id, "needs_review" if uncertain else "failed", "WORKER_INTERRUPTED")
 
 
 def _locked(db: Connection, jid: UUID):
@@ -82,27 +66,24 @@ def run_once(
         except (OSError, ValueError):
             return None
 
-    # An old process must wait for a restart instead of cancelling a queue it
-    # can no longer serve, for example after the operator lowers the budget.
-    if active() is None:
-        return False
-
     with engine.begin() as db:
+        if any(recover_jobs(db, reviews=True, limit=1)):
+            return True
+        # An outdated worker must leave unclaimed jobs for the new deployment.
+        if active() is None:
+            return False
         row = db.execute(
             text("""
             SELECT * FROM review_jobs
-            WHERE status='queued' OR (status='running' AND started_at < now()-interval '90 seconds')
+            WHERE status='queued'
             ORDER BY created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED
         """)
         ).one_or_none()
         if not row:
             return False
-        if row.status == "running":
-            _interrupted(db, row)
-            return True
         jid = row.id
         try:
-            _, draft, _ = verify(db, row, active())
+            _, draft, _, policy = verify(db, row, active())
         except Problem as e:
             _finish(db, jid, invalid_state(e), e.code)
             return True
@@ -114,10 +95,12 @@ def run_once(
             "base_url": config.base_url,
             "model": config.model,
             "purpose": "difficulty_review",
-            "template": "difficulty-1",
+            "epoch": policy.epoch,
         }
         try:
-            call = reserve(db, params, reservation(draft, config), config.monthly_tokens)
+            call = reserve(
+                db, params, reservation(draft, config, policy.template), config.monthly_tokens
+            )
         except Problem as e:
             if e.code == "AI_BUSY":
                 return False
@@ -141,21 +124,15 @@ def run_once(
             claimed = _locked(db, jid)
             if not claimed or verify(db, claimed, active())[1] != draft:
                 raise Problem(409, "SOURCE_CHANGED", "学习反馈已变化。")
-            if not db.scalar(
-                text("""
-                UPDATE ai_calls SET state='running',started_at=clock_timestamp()
-                WHERE id=:call AND state='reserved' RETURNING id
-            """),
-                {"call": call},
-            ):
-                raise ProviderFailure("AI_NOT_SENT")
+            start_call(db, call)
         sent = True
 
     reply = None
     candidate = None
     error = None
     try:
-        reply = reviewer(draft, before_post)
+        with using_template(policy.template):
+            reply = reviewer(draft, before_post)
         if not sent:
             raise ProviderFailure("AI_NOT_SENT")
         candidate = validate_review(reply.candidate)
@@ -177,45 +154,14 @@ def run_once(
                 stale = Problem(409, "SOURCE_CHANGED", "学习反馈已变化。")
         except Problem as exc:
             stale = exc
-        if error:
-            if not sent or error.code == "AI_NOT_SENT":
-                state, status = "cancelled", "failed"
-            elif error.code == "AI_INVALID_OUTPUT":
-                state, status = "invalid", "failed"
-            else:
-                state, status = "uncertain", "needs_review"
-        elif stale or candidate is None:
-            state, status = "stale", "stale"
-        else:
-            state, status = "succeeded", "succeeded"
+        status, code = settle(db, call, sent, reply, error, stale)
+        if status == "succeeded" and candidate is not None:
             db.execute(
                 text("""
                 UPDATE difficulties SET suggestion=:result WHERE user_id=:uid AND id=:source
             """),
                 {**params, "result": Jsonb(candidate.model_dump(mode="json"))},
             )
-        if stale:
-            status = invalid_state(stale)
-        code = stale.code if stale else error.code if error else None
-        usage = reply or error
-        db.execute(
-            text("""
-            UPDATE ai_calls SET state=:state,error_code=:code,input_tokens=:i,output_tokens=:o,
-                response_model=:model,reasoning_tokens=:reasoning,reasoning_present=:thinking,
-                finished_at=CASE WHEN CAST(:state AS text)<>'uncertain' THEN clock_timestamp() END
-            WHERE id=:call
-        """),
-            {
-                "call": call,
-                "state": state,
-                "code": code,
-                "i": usage.input_tokens if usage else None,
-                "o": usage.output_tokens if usage else None,
-                "model": reply.response_model if reply else None,
-                "reasoning": reply.reasoning_tokens if reply else None,
-                "thinking": reply.reasoning_present if reply else None,
-            },
-        )
         _finish(db, jid, status, code)
     return True
 
@@ -239,24 +185,54 @@ def configured_reviewer(settings: Settings, config: GoalProvider) -> Reviewer | 
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="SkillPath 困难分析 Worker")
+    parser = argparse.ArgumentParser(description="SkillPath 可选分析 Worker")
     parser.add_argument("--once", action="store_true", help="至多处理一项并退出")
+    parser.add_argument(
+        "--maintenance-only",
+        action="store_true",
+        help="每分钟清理过期文本，回收中断的目标解析和后台任务，不启用模型",
+    )
     args = parser.parse_args()
     settings = Settings.load()
     try:
-        config = settings.goal_provider()
+        config = None if args.maintenance_only else settings.goal_provider()
     except ValueError:
-        print("本机服务配置无效，未启用困难分析。")
+        print("本机服务配置无效，未启用外部分析。")
         return 1
-    reviewer = configured_reviewer(settings, config)
-    if reviewer is None:
-        print("困难分析未开启或未就绪。未读取队列，学习记录和规则建议仍可用。")
-        return 0
+    reviewer = configured_reviewer(settings, config) if config else None
+    adapters = {
+        purpose: adapter
+        for purpose in FLAGS
+        if config and (adapter := configured_adapter(settings, config, purpose)) is not None
+    }
+    if config and reviewer is None and not adapters:
+        print("未启用后台分析，仅执行本地维护。")
+        config = None
     engine = settings.engine()
+    next_maintenance = 0.0
     try:
         while True:
             try:
-                advanced = run_once(engine, config, reviewer, current_config=settings.goal_provider)
+                if time.monotonic() >= next_maintenance:
+                    with engine.begin() as db:
+                        maintain(db)
+                    next_maintenance = time.monotonic() + 60
+                if config is None:
+                    if args.once:
+                        print("已完成本地维护。")
+                        return 0
+                    time.sleep(60)
+                    continue
+                advanced = reviewer is not None and run_once(
+                    engine, config, reviewer, current_config=settings.goal_provider
+                )
+                if adapters and not (advanced and args.once):
+                    advanced = (
+                        run_service_once(
+                            engine, config, adapters, current_config=settings.goal_provider
+                        )
+                        or advanced
+                    )
             except SQLAlchemyError:
                 logging.error("后台数据库暂时不可用。")
                 if args.once:

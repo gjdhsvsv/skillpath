@@ -2,7 +2,7 @@ import { beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { effectScope, reactive } from 'vue'
 import { api, type Session, type Workspace } from './api'
-import { learning, type Form } from './learning'
+import { learning, optionsOf, type Form } from './learning'
 import { useAccount } from './store'
 import { useGoalDraft } from './useGoalDraft'
 
@@ -47,6 +47,9 @@ async function editDraft() {
     vi.unstubAllGlobals()
   })
   const form = reactive<Form>({
+    kind: 'project', priority: 3, domain_id: 'python', experience: '',
+    target_topic_ids: [], required_level: 'applied', reuse_confirmed: true,
+    media_types: [], excluded_media_types: [],
     mode: 'manual', analysis_id: null, title: '', criteria: '', description: '', deadline: null,
     known_topic_ids: [], language: 'any', free_only: true, preferred_language: null,
     session_min: null, selected_resources: {},
@@ -63,6 +66,16 @@ async function editDraft() {
   form.title = '合并月报'
   return { store, save, form, editor }
 }
+
+test('草稿与路线请求分别保留教材软偏好和视频排除条件', async () => {
+  const { form, save } = await editDraft()
+  form.media_types = ['book']
+  form.excluded_media_types = ['video']
+  const filters = { media_types: ['book'], excluded_media_types: ['video'] }
+  expect(optionsOf(form)).toMatchObject(filters)
+  await vi.advanceTimersByTimeAsync(550)
+  expect(save).toHaveBeenCalledWith(expect.any(String), expect.objectContaining(filters), '*')
+})
 
 test('切换账号后迟到的旧工作台响应会被丢弃', async () => {
   const store = useAccount()

@@ -23,6 +23,27 @@
   font-variant-numeric: tabular-nums;
 }
 
+:root[data-theme=dark] {
+  color-scheme: dark;
+  --ink: #edf1e9;
+  --muted: #bdc9bf;
+  --green: #a5d7b7;
+  --pine-hover: #bdeacb;
+  --soft: #30483c;
+  --paper: #19211e;
+  --surface: #243029;
+  --subtle: #1e2923;
+  --line: #435549;
+  --border: #738679;
+  --amber: #f1c97e;
+  --amber-soft: #483b26;
+  --danger: #ffb3a4;
+  --nav: #111b16;
+}
+:root[data-theme=dark] .hills, :root[data-theme=dark] .empty img { filter: brightness(.65) saturate(.7); mix-blend-mode: luminosity; opacity: .45; }
+:root[data-theme=dark] :is(input, textarea)::placeholder { color: var(--muted); opacity: 1; }
+:root[data-theme=dark] .tagline h1 span { color: var(--amber); }
+:root[data-theme=dark] .privacy-page .pr-delete:hover { background: #ffd6cd; }
 * { box-sizing: border-box; }
 body, h1, h2, h3, p { margin: 0; }
 h1, h2, h3 { line-height: 1.35; }
@@ -59,13 +80,13 @@ svg { flex-shrink: 0; }
   transition: background-color .16s, border-color .16s;
 }
 
-.primary { color: white; background: var(--green); }
+.primary { color: var(--surface); background: var(--green); }
 .primary:hover { background: var(--pine-hover); }
-.secondary { color: var(--ink); border: 1px solid var(--border); background: #fff; }
+.secondary { color: var(--ink); border: 1px solid var(--border); background: var(--surface); }
 .secondary:hover { background: var(--subtle); border-color: #9da699; }
 .quiet:hover { color: var(--ink); background: var(--soft); }
 .quiet { padding: 8px; font-weight: 500; color: var(--muted); }
-.login { display: grid; grid-template-columns: 51% 49%; min-height: 100svh; background: white; }
+.login { display: grid; grid-template-columns: 51% 49%; min-height: 100svh; background: var(--surface); }
 
 .landscape {
   position: relative;
@@ -119,7 +140,7 @@ form label { display: block; font-weight: 600; font-size: 15px; margin: 21px 0 8
   border: 1px solid var(--border);
   padding-left: 16px;
   color: var(--muted);
-  background: white;
+  background: var(--surface);
 }
 .input:focus-within { border-color: var(--green); box-shadow: 0 0 0 3px var(--soft); color: var(--green); }
 .input input {

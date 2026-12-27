@@ -36,14 +36,22 @@ class GoalSummary(BaseModel):
 class RecentRecord(BaseModel):
     title: str
     local_day: date
-    duration_sec: int
+    duration_sec: int | None
     goal_count: int
+
+
+class TodayTask(BaseModel):
+    task_id: UUID
+    title: str
+    start_min: int | None
+    completed: bool
 
 
 class Study(BaseModel):
     week_start: date
     duration_sec: int
     record_count: int
+    today: list[TodayTask]
     tasks: list[Activity]
     sessions: list[Session]
     difficulties: list[Difficulty]
@@ -66,11 +74,11 @@ def workspace(
     rows = db.execute(
         text("""
         SELECT g.public_id AS id, g.title, g.criteria, g.state, g.version,
-               g.template_code IS NULL AS is_sample,
+               g.template_code IS NULL AND NOT (g.route_options ? 'target_topic_ids') AS is_sample,
                count(t.id) AS task_count,
-               count(t.id) FILTER (WHERE t.state = 'completed') AS completed_count
+               count(t.id) FILTER (WHERE t.state = 'completed' AND NOT t.needs_review) AS completed_count
           FROM goals g LEFT JOIN task_goals link
-            ON (link.user_id, link.goal_id) = (g.user_id, g.id)
+            ON (link.user_id, link.goal_id) = (g.user_id, g.id) AND NOT link.skipped
           LEFT JOIN tasks t ON (t.user_id, t.id) = (link.user_id, link.task_id)
          WHERE g.user_id = :uid AND g.state IN ('active','pending')
          GROUP BY g.id ORDER BY g.id
@@ -83,10 +91,10 @@ def workspace(
         db.execute(
             text("""
         SELECT coalesce(r.title,t.title) AS title, r.local_day, r.duration_sec,
-               (SELECT count(*) FROM task_goals
-                 WHERE user_id = r.user_id AND task_id = r.task_id) AS goal_count
-          FROM study_records r JOIN tasks t ON (t.user_id, t.id) = (r.user_id, r.task_id)
-         WHERE r.user_id = :uid AND r.local_day <= :day
+               (SELECT count(*) FROM record_goals
+                 WHERE user_id = r.user_id AND record_id = r.id) AS goal_count
+          FROM study_records r LEFT JOIN tasks t ON (t.user_id, t.id) = (r.user_id, r.task_id)
+         WHERE r.user_id = :uid AND r.local_day <= :day AND r.deleted_at IS NULL
          ORDER BY r.occurred_at DESC, r.id DESC LIMIT 1
     """),
             params,
@@ -94,6 +102,24 @@ def workspace(
         .mappings()
         .one_or_none()
     )
+    today = db.execute(
+        text("""
+        SELECT t.public_id AS task_id,t.title,min(e.start_min) AS start_min,
+               t.state='completed' AND NOT t.needs_review AS completed
+        FROM tasks t LEFT JOIN plan_entries e ON (e.user_id,e.task_id)=(t.user_id,t.id)
+          AND e.day=:today AND e.recommendation_id IS NULL
+          AND EXISTS (SELECT 1 FROM weekly_plans p WHERE p.user_id=:uid AND p.status='current'
+                      AND p.id=e.plan_id AND p.week_start=:monday)
+        WHERE t.user_id=:uid
+          AND EXISTS (SELECT 1 FROM task_goals l JOIN goals g ON (g.user_id,g.id)=(l.user_id,l.goal_id)
+                      WHERE l.user_id=:uid AND l.task_id=t.id AND NOT l.skipped AND g.state='active')
+          AND (e.task_id IS NOT NULL OR EXISTS (
+                SELECT 1 FROM study_records r WHERE r.user_id=:uid AND r.task_id=t.id
+                AND r.deleted_at IS NULL AND r.local_day=:today AND r.recommendation_id IS NULL))
+        GROUP BY t.id ORDER BY min(e.start_min),t.id
+    """),
+        {"uid": ctx.uid, "today": ctx.now.date(), "monday": ctx.monday},
+    ).mappings()
     data = Workspace(
         account_id=current.session.account.id,
         goals=goals,
@@ -102,8 +128,9 @@ def workspace(
             week_start=ctx.monday,
             duration_sec=week.duration_sec,
             record_count=week.record_count,
+            today=[TodayTask.model_validate(t) for t in today],
             tasks=options(db, ctx.uid) if goals else [],
-            sessions=open_sessions(db, ctx.uid),
+            sessions=open_sessions(db, ctx.uid, workspace=True),
             difficulties=reports(db, ctx.uid, "open"),
         ),
     )

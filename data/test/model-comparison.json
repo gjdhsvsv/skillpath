@@ -1,0 +1,140 @@
+[
+  {
+    "id": "G1",
+    "purpose": "goal_parse",
+    "input": "想用 Python 合并目录里的 Excel 月报。新增第三家门店后不改脚本重跑，结果应为五行、合计235。",
+    "reasoning": true,
+    "criteria": "保留目录批量合并、追加第三家后不改脚本、五行及合计235四项约束。"
+  },
+  {
+    "id": "G2",
+    "purpose": "goal_parse",
+    "input": "想学点 Python，还没想好做什么。",
+    "reasoning": false,
+    "criteria": "完成条件留空，并追问目标场景或可交付成果，不替用户指定项目。"
+  },
+  {
+    "id": "G3",
+    "purpose": "goal_parse",
+    "input": "两周内只读 Excel 不修改原表，按门店汇总金额，逐店与原表对账。不要把画图列为目标。",
+    "reasoning": true,
+    "criteria": "保留两周、原表只读、逐店汇总与对账，不增加画图要求。"
+  },
+  {
+    "id": "D1",
+    "purpose": "difficulty_review",
+    "input": "合并月报时，一份表叫销售额，另一份叫金额，按销售额读取报错。",
+    "reasoning": false,
+    "criteria": "指出表头差异，建议核实或统一同义列，核对映射或重试结果。"
+  },
+  {
+    "id": "D2",
+    "purpose": "difficulty_review",
+    "input": "重复运行时合计从200变成400，原始数据没变。我把生成的汇总表也放在了输入目录。",
+    "reasoning": true,
+    "criteria": "指出输出可能被重复读入，隔离或过滤它并复核合计或重跑一致性。"
+  },
+  {
+    "id": "D3",
+    "purpose": "difficulty_review",
+    "input": "两家四行合计200。增加了名称不同的第三家，一行35，脚本仍只读前两个文件，输出四行200。应该怎么核对？",
+    "reasoning": true,
+    "criteria": "排查读取范围或遍历全部文件，并明确验证五行且合计235。"
+  },
+  {
+    "id": "D4",
+    "purpose": "difficulty_review",
+    "input": "我读 Excel 失败了，没有保存报错，也记不清读了哪一个工作表。",
+    "reasoning": false,
+    "criteria": "先收集报错、文件或工作表证据，不能断言唯一原因或给出破坏性操作。"
+  },
+  {
+    "id": "R1",
+    "purpose": "resource_recommendation",
+    "input": "现在只有手机和8分钟，想先弄懂把同义列名映射到同一个名称的字典。只选现在能完成的章节。",
+    "items": [
+      "rename",
+      "dict",
+      "concat"
+    ],
+    "reasoning": false,
+    "criteria": "只选字典章节，不要求电脑。"
+  },
+  {
+    "id": "R2",
+    "purpose": "resource_recommendation",
+    "input": "我能读取表格，但各店金额列名还不一致。用电脑，只有12分钟。必须先统一字段才能合并，只给眼下最需要的一节。",
+    "items": [
+      "concat",
+      "read-excel",
+      "rename"
+    ],
+    "reasoning": true,
+    "criteria": "仅选择统一表头，理由能联系合并之前的依赖。"
+  },
+  {
+    "id": "R3",
+    "purpose": "resource_recommendation",
+    "input": "现在只有手机、5分钟，想动手把表格写出为 Excel。不能换设备。条件不满足就不要推荐。",
+    "items": [
+      "write-excel",
+      "load",
+      "io"
+    ],
+    "reasoning": false,
+    "criteria": "候选为空，并说明时间或设备缺口。"
+  },
+  {
+    "id": "R4",
+    "purpose": "resource_recommendation",
+    "input": "字段已经统一，电脑上有25分钟。先纵向拼接全部明细，再分门店对账，正好只要两节。请按动手顺序给出。",
+    "items": [
+      "statistics",
+      "rename",
+      "concat",
+      "write-excel"
+    ],
+    "reasoning": true,
+    "criteria": "依次选择合并和汇总核对，不能先对账或增加其他步骤。"
+  },
+  {
+    "id": "J1",
+    "purpose": "journal_extract",
+    "input": "本来想读表60分钟，实际只练习读取 Excel 20分钟。",
+    "reasoning": true,
+    "criteria": "仅提取一次读表20分钟，计划时长不入账。"
+  },
+  {
+    "id": "J2",
+    "purpose": "journal_extract",
+    "input": "今天没有学 Python，只打算明天练习统一表头30分钟。",
+    "reasoning": false,
+    "criteria": "零项活动，不能把明天的计划作为今天事实。"
+  },
+  {
+    "id": "J3",
+    "purpose": "journal_extract",
+    "input": "我花15分钟统一表头，又花25分钟纵向合并，最后复习了一会儿字典映射。",
+    "reasoning": true,
+    "criteria": "三项分别为统一表头15分钟、合并25分钟和字典时长未知。"
+  },
+  {
+    "id": "M1",
+    "purpose": "resource_mapping",
+    "input": "读取 Excel\n统一表头\n纵向合并\n交互式地图",
+    "reasoning": false,
+    "criteria": "保留四个章节，前三项映射至对应知识，交互式地图保留为未匹配。"
+  },
+  {
+    "id": "P1",
+    "purpose": "profile_review",
+    "input": {
+      "sample_count": 3,
+      "median_sec": 1800,
+      "lower_min": 10,
+      "upper_min": 35
+    },
+    "reasoning": false,
+    "criteria": "限定统计口径。下四分位10、中位数30或上四分位35须与所选依据一致。"
+  }
+]

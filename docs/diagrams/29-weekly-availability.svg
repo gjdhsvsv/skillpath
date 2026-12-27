@@ -2,221 +2,224 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1440" height="976" viewBox="0 0 1440 976" role="img" aria-labelledby="title desc" xml:lang="zh-CN">
 <title id="title">SkillPath · 每周时间设置</title>
 <desc id="desc">按半小时选择周一至周五晚七点至八点。右侧显示五小时可用、默认安排四小时。可改填预算或调整具体日期。</desc>
-<g font-family="Segoe UI, Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
-<rect x="0" y="0" width="1440" height="976" rx="0" fill="#f4f8f7" stroke="none" stroke-width="1.3"/>
-<rect x="0" y="0" width="228" height="976" rx="0" fill="#ffffff" stroke="none" stroke-width="1.3"/>
-<path d="M228 0 L228 976" fill="none" stroke="#d7e4e3" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
-<rect x="25" y="25" width="39" height="39" rx="12" fill="#096c60" stroke="none" stroke-width="1.3"/>
-<path d="M34 51H41V45H48V38H55" fill="none" stroke="#b9f0d9" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
-<circle cx="34" cy="51" r="2.4" fill="#ffffff" stroke="none" stroke-width="1.4"/>
-<circle cx="55" cy="38" r="2.4" fill="#ffffff" stroke="none" stroke-width="1.4"/>
-<text x="77" y="54" font-size="28" fill="#163b3d" font-weight="700" text-anchor="start">SkillPath</text>
-<text x="30" y="119" font-size="16" fill="#4b656a" font-weight="500" text-anchor="start">学习工作台</text>
+<g font-family="PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif">
+<rect x="0" y="0" width="1440" height="976" rx="0" fill="#f3f4f0" stroke="none" stroke-width="1.3"/>
+<rect x="0" y="0" width="228" height="976" rx="0" fill="#19211e" stroke="none" stroke-width="1.3"/>
+<path d="M228 0 L228 976" fill="none" stroke="#3a453e" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+<g transform="translate(25 25) scale(1.21875)">
+<rect width="32" height="32" rx="3" fill="#243029"/>
+<path d="M16 12v3M14 16.4l-4 3M18 16.4l4 3" stroke="#e9eee6" stroke-width="1.2" fill="none"/>
+<circle cx="16" cy="9" r="3.1" fill="#e9eee6"/>
+<circle cx="8.5" cy="22" r="3.1" fill="#488266"/>
+<circle cx="23.5" cy="22" r="3.1" fill="#bf8a32"/>
+</g>
+<text x="77" y="54" font-size="28" fill="#f0f3ea" font-weight="500" text-anchor="start" font-family="Georgia, Times New Roman, serif">SkillPath</text>
+<text x="30" y="119" font-size="16" fill="#a5afa6" font-weight="500" text-anchor="start">学习工作台</text>
 <g transform="translate(176 102) scale(0.875)">
-<path d="M4 5H20V19H4ZM10 5V19" fill="none" stroke="#4b656a" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M4 5H20V19H4ZM10 5V19" fill="none" stroke="#a5afa6" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
 <g transform="translate(34 156) scale(0.9583333333333334)">
-<path d="M3 10 12 3 21 10V21H15V14H9V21H3Z" fill="none" stroke="#4b656a" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M3 10 12 3 21 10V21H15V14H9V21H3Z" fill="none" stroke="#a5afa6" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
-<text x="75" y="175" font-size="19" fill="#163b3d" font-weight="500" text-anchor="start">学习首页</text>
+<text x="75" y="175" font-size="19" fill="#c8d0c6" font-weight="500" text-anchor="start">学习首页</text>
 <g transform="translate(34 216) scale(0.9583333333333334)">
-<path d="M21 12A9 9 0 1 1 12 3M16 12A4 4 0 1 1 12 8M12 12 21 3M17 3V7H21" fill="none" stroke="#4b656a" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M21 12A9 9 0 1 1 12 3M16 12A4 4 0 1 1 12 8M12 12 21 3M17 3V7H21" fill="none" stroke="#a5afa6" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
-<text x="75" y="235" font-size="19" fill="#163b3d" font-weight="500" text-anchor="start">学习目标</text>
-<rect x="16" y="263" width="196" height="50" rx="11" fill="#e0f3ec" stroke="none" stroke-width="1.3"/>
-<rect x="16" y="275" width="4" height="26" rx="2" fill="#096c60" stroke="none" stroke-width="1.3"/>
+<text x="75" y="235" font-size="19" fill="#c8d0c6" font-weight="500" text-anchor="start">学习目标</text>
+<rect x="16" y="263" width="196" height="50" rx="3" fill="#2b3530" stroke="none" stroke-width="1.3"/>
+<rect x="16" y="275" width="4" height="26" rx="1" fill="#d9e3d6" stroke="none" stroke-width="1.3"/>
 <g transform="translate(34 276) scale(0.9583333333333334)">
-<path d="M3 6Q3 5 5 5H19Q21 5 21 7V20H3ZM3 10H21M8 3V7M16 3V7M8 14H9M13 14H14M8 17H9" fill="none" stroke="#096c60" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M3 6Q3 5 5 5H19Q21 5 21 7V20H3ZM3 10H21M8 3V7M16 3V7M8 14H9M13 14H14M8 17H9" fill="none" stroke="#f0f3ea" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
-<text x="75" y="295" font-size="19" fill="#096c60" font-weight="700" text-anchor="start">学习日历</text>
+<text x="75" y="295" font-size="19" fill="#f0f3ea" font-weight="700" text-anchor="start">学习日历</text>
 <g transform="translate(34 336) scale(0.9583333333333334)">
-<path d="M10 5A2 2 0 1 0 14 5A2 2 0 1 0 10 5M3 18A2 2 0 1 0 7 18A2 2 0 1 0 3 18M17 18A2 2 0 1 0 21 18A2 2 0 1 0 17 18M11 7 6 16M13 7 18 16M7 18H17" fill="none" stroke="#4b656a" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M10 5A2 2 0 1 0 14 5A2 2 0 1 0 10 5M3 18A2 2 0 1 0 7 18A2 2 0 1 0 3 18M17 18A2 2 0 1 0 21 18A2 2 0 1 0 17 18M11 7 6 16M13 7 18 16M7 18H17" fill="none" stroke="#a5afa6" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
-<text x="75" y="355" font-size="19" fill="#163b3d" font-weight="500" text-anchor="start">知识图谱</text>
+<text x="75" y="355" font-size="19" fill="#c8d0c6" font-weight="500" text-anchor="start">知识图谱</text>
 <g transform="translate(34 396) scale(0.9583333333333334)">
-<path d="M3 5Q8 3 12 6Q16 3 21 5V20Q17 18 12 21Q7 18 3 20ZM12 6V21" fill="none" stroke="#4b656a" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M3 5Q8 3 12 6Q16 3 21 5V20Q17 18 12 21Q7 18 3 20ZM12 6V21" fill="none" stroke="#a5afa6" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
-<text x="75" y="415" font-size="19" fill="#163b3d" font-weight="500" text-anchor="start">资源库</text>
+<text x="75" y="415" font-size="19" fill="#c8d0c6" font-weight="500" text-anchor="start">资源库</text>
 <g transform="translate(34 456) scale(0.9583333333333334)">
-<path d="M5 3H16L20 7V21H5ZM9 11H16M9 15H14M15 3V8H20" fill="none" stroke="#4b656a" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M5 3H16L20 7V21H5ZM9 11H16M9 15H14M15 3V8H20" fill="none" stroke="#a5afa6" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
-<text x="75" y="475" font-size="19" fill="#163b3d" font-weight="500" text-anchor="start">学习档案</text>
+<text x="75" y="475" font-size="19" fill="#c8d0c6" font-weight="500" text-anchor="start">学习档案</text>
 <g transform="translate(34 516) scale(0.9583333333333334)">
-<path d="M4 3V21H21M9 16V11M14 16V5M19 16V8" fill="none" stroke="#4b656a" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M4 3V21H21M9 16V11M14 16V5M19 16V8" fill="none" stroke="#a5afa6" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
-<text x="75" y="535" font-size="19" fill="#163b3d" font-weight="500" text-anchor="start">学习分析</text>
-<path d="M25 873 L202 873" fill="none" stroke="#d7e4e3" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="75" y="535" font-size="19" fill="#c8d0c6" font-weight="500" text-anchor="start">学习分析</text>
+<path d="M25 873 L202 873" fill="none" stroke="#3a453e" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
 <g transform="translate(34 908) scale(0.9166666666666666)">
-<path d="M3 7H7M12 7H21M3 17H12M17 17H21M7 7A2.5 2.5 0 1 1 12 7A2.5 2.5 0 1 1 7 7M12 17A2.5 2.5 0 1 1 17 17A2.5 2.5 0 1 1 12 17" fill="none" stroke="#4b656a" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M3 7H7M12 7H21M3 17H12M17 17H21M7 7A2.5 2.5 0 1 1 12 7A2.5 2.5 0 1 1 7 7M12 17A2.5 2.5 0 1 1 17 17A2.5 2.5 0 1 1 12 17" fill="none" stroke="#a5afa6" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
-<text x="75" y="927" font-size="19" fill="#163b3d" font-weight="400" text-anchor="start">个人设置</text>
+<text x="75" y="927" font-size="19" fill="#c8d0c6" font-weight="400" text-anchor="start">个人设置</text>
 <rect x="229" y="0" width="1211" height="84" rx="0" fill="#ffffff" stroke="none" stroke-width="1.3"/>
-<path d="M229 84 L1440 84" fill="none" stroke="#d7e4e3" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
-<text x="272" y="50" font-size="19" fill="#163b3d" font-weight="600" text-anchor="start">学习日历</text>
-<rect x="781" y="21" width="304" height="43" rx="10" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1.3"/>
+<path d="M229 84 L1440 84" fill="none" stroke="#dddfd6" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="272" y="50" font-size="19" fill="#1b221e" font-weight="600" text-anchor="start">学习日历</text>
+<rect x="781" y="21" width="304" height="43" rx="4" fill="#f3f4f0" stroke="#dddfd6" stroke-width="1.3"/>
 <g transform="translate(796 32) scale(0.875)">
-<path d="M3 10A7 7 0 1 0 17 10A7 7 0 1 0 3 10M15 15 21 21" fill="none" stroke="#4b656a" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M3 10A7 7 0 1 0 17 10A7 7 0 1 0 3 10M15 15 21 21" fill="none" stroke="#606b63" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
-<text x="830" y="49" font-size="16" fill="#4b656a" font-weight="400" text-anchor="start">搜索目标、知识或资源</text>
-<text x="1060" y="49" font-size="17" fill="#4b656a" font-weight="400" text-anchor="start">/</text>
+<text x="830" y="49" font-size="16" fill="#606b63" font-weight="400" text-anchor="start">搜索目标、知识或资源</text>
+<text x="1060" y="49" font-size="17" fill="#606b63" font-weight="400" text-anchor="start">/</text>
 <g transform="translate(1115 30) scale(1.0416666666666667)">
-<path d="M5 11Q5 4 12 4Q19 4 19 11V14L21 17H3L5 14ZM10 20Q12 23 14 20M12 2V4" fill="none" stroke="#163b3d" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M5 11Q5 4 12 4Q19 4 19 11V14L21 17H3L5 14ZM10 20Q12 23 14 20M12 2V4" fill="none" stroke="#1b221e" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
-<circle cx="1137" cy="32" r="4" fill="#096c60" stroke="#ffffff" stroke-width="1.4"/>
-<rect x="1164" y="21" width="132" height="43" rx="10" fill="#e0f3ec" stroke="none" stroke-width="1.3"/>
+<circle cx="1137" cy="32" r="4" fill="#2c5947" stroke="#ffffff" stroke-width="1.4"/>
+<rect x="1164" y="21" width="132" height="43" rx="4" fill="#e5ede6" stroke="none" stroke-width="1.3"/>
 <g transform="translate(1178 32.5) scale(0.8333333333333334)">
-<path d="M10 3Q9 11 2 12Q9 13 10 21Q11 13 18 12Q11 11 10 3ZM19 2V8M16 5H22" fill="none" stroke="#096c60" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M10 3Q9 11 2 12Q9 13 10 21Q11 13 18 12Q11 11 10 3ZM19 2V8M16 5H22" fill="none" stroke="#2c5947" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
-<text x="1242" y="48.45" font-size="17" fill="#096c60" font-weight="600" text-anchor="middle">AI 助手</text>
-<circle cx="1351" cy="42" r="21" fill="#133f3e" stroke="none" stroke-width="1.4"/>
+<text x="1242" y="48.45" font-size="17" fill="#2c5947" font-weight="600" text-anchor="middle">AI 助手</text>
+<circle cx="1351" cy="42" r="21" fill="#356b55" stroke="none" stroke-width="1.4"/>
 <text x="1351" y="49" font-size="18" fill="#ffffff" font-weight="600" text-anchor="middle">林</text>
 <g transform="translate(1380 33) scale(0.75)">
-<path d="M6 9 12 15 18 9" fill="none" stroke="#4b656a" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M6 9 12 15 18 9" fill="none" stroke="#606b63" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
-<text x="272" y="151" font-size="34" fill="#163b3d" font-weight="700" text-anchor="start">学习日历</text>
-<rect x="466" y="116" width="122" height="44" rx="10" fill="#ffffff" stroke="#c4d5d5" stroke-width="1.3"/>
-<text x="527" y="143.95" font-size="17" fill="#163b3d" font-weight="600" text-anchor="middle">学习计划</text>
-<rect x="596" y="116" width="122" height="44" rx="10" fill="#096c60" stroke="none" stroke-width="1.3"/>
+<text x="272" y="151" font-size="34" fill="#1b221e" font-weight="700" text-anchor="start" font-family="Noto Serif SC, Songti SC, SimSun, serif">学习日历</text>
+<rect x="466" y="116" width="122" height="44" rx="4" fill="#ffffff" stroke="#c9ccc2" stroke-width="1.3"/>
+<text x="527" y="143.95" font-size="17" fill="#1b221e" font-weight="600" text-anchor="middle">学习计划</text>
+<rect x="596" y="116" width="122" height="44" rx="4" fill="#2c5947" stroke="none" stroke-width="1.3"/>
 <text x="657" y="143.95" font-size="17" fill="#ffffff" font-weight="600" text-anchor="middle">时间设置</text>
-<rect x="1198" y="116" width="194" height="44" rx="10" fill="#ffffff" stroke="#c4d5d5" stroke-width="1.3"/>
+<rect x="1198" y="116" width="194" height="44" rx="4" fill="#ffffff" stroke="#c9ccc2" stroke-width="1.3"/>
 <g transform="translate(1212 128) scale(0.8333333333333334)">
-<path d="M2 12A10 10 0 1 0 22 12A10 10 0 1 0 2 12M12 6V12L16 14" fill="none" stroke="#163b3d" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M2 12A10 10 0 1 0 22 12A10 10 0 1 0 2 12M12 6V12L16 14" fill="none" stroke="#1b221e" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
-<text x="1307" y="143.95" font-size="17" fill="#163b3d" font-weight="600" text-anchor="middle">只填学习时长</text>
-<path d="M272 241 L1392 241" fill="none" stroke="#d7e4e3" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
-<text x="272" y="223" font-size="19" fill="#096c60" font-weight="700" text-anchor="start">每周固定作息</text>
-<rect x="272" y="238" width="114" height="4" rx="2" fill="#096c60" stroke="none" stroke-width="1.3"/>
-<text x="428" y="223" font-size="19" fill="#4b656a" font-weight="500" text-anchor="start">指定日期调整</text>
-<rect x="272" y="265" width="733" height="659" rx="17" fill="#ffffff" stroke="#d7e4e3" stroke-width="1.3"/>
-<text x="300" y="312" font-size="22" fill="#163b3d" font-weight="700" text-anchor="start">选择愿意用来学习的时段</text>
-<text x="971" y="313" font-size="17" fill="#096c60" font-weight="600" text-anchor="end">复制上周</text>
-<text x="300" y="352" font-size="17" fill="#4b656a" font-weight="400" text-anchor="start">点击或拖动选择，每格 30 分钟。重复点击可以取消。</text>
-<text x="416" y="408" font-size="17" fill="#4b656a" font-weight="600" text-anchor="middle">周一</text>
-<text x="502" y="408" font-size="17" fill="#4b656a" font-weight="600" text-anchor="middle">周二</text>
-<text x="588" y="408" font-size="17" fill="#4b656a" font-weight="600" text-anchor="middle">周三</text>
-<text x="674" y="408" font-size="17" fill="#4b656a" font-weight="600" text-anchor="middle">周四</text>
-<text x="760" y="408" font-size="17" fill="#4b656a" font-weight="600" text-anchor="middle">周五</text>
-<text x="846" y="408" font-size="17" fill="#4b656a" font-weight="600" text-anchor="middle">周六</text>
-<text x="932" y="408" font-size="17" fill="#4b656a" font-weight="600" text-anchor="middle">周日</text>
-<text x="355" y="461" font-size="16" fill="#4b656a" font-weight="500" text-anchor="end">18:00</text>
-<rect x="375" y="431" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<rect x="461" y="431" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<rect x="547" y="431" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<rect x="633" y="431" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<rect x="719" y="431" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<rect x="805" y="431" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<rect x="891" y="431" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<text x="355" y="510" font-size="16" fill="#4b656a" font-weight="500" text-anchor="end">18:30</text>
-<rect x="375" y="480" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<rect x="461" y="480" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<rect x="547" y="480" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<rect x="633" y="480" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<rect x="719" y="480" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<rect x="805" y="480" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<rect x="891" y="480" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<text x="355" y="559" font-size="16" fill="#4b656a" font-weight="500" text-anchor="end">19:00</text>
-<rect x="375" y="529" width="81" height="44" rx="7" fill="#e0f3ec" stroke="#70a799" stroke-width="1"/>
+<text x="1307" y="143.95" font-size="17" fill="#1b221e" font-weight="600" text-anchor="middle">只填学习时长</text>
+<path d="M272 241 L1392 241" fill="none" stroke="#dddfd6" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="272" y="223" font-size="19" fill="#2c5947" font-weight="700" text-anchor="start">每周固定作息</text>
+<rect x="272" y="238" width="114" height="4" rx="2" fill="#2c5947" stroke="none" stroke-width="1.3"/>
+<text x="428" y="223" font-size="19" fill="#606b63" font-weight="500" text-anchor="start">指定日期调整</text>
+<rect x="272" y="265" width="733" height="659" rx="4" fill="#ffffff" stroke="#dddfd6" stroke-width="1.3"/>
+<text x="300" y="312" font-size="22" fill="#1b221e" font-weight="700" text-anchor="start" font-family="Noto Serif SC, Songti SC, SimSun, serif">选择愿意用来学习的时段</text>
+<text x="971" y="313" font-size="17" fill="#2c5947" font-weight="600" text-anchor="end">复制上周</text>
+<text x="300" y="352" font-size="17" fill="#606b63" font-weight="400" text-anchor="start">点击或拖动选择，每格 30 分钟。重复点击可以取消。</text>
+<text x="416" y="408" font-size="17" fill="#606b63" font-weight="600" text-anchor="middle">周一</text>
+<text x="502" y="408" font-size="17" fill="#606b63" font-weight="600" text-anchor="middle">周二</text>
+<text x="588" y="408" font-size="17" fill="#606b63" font-weight="600" text-anchor="middle">周三</text>
+<text x="674" y="408" font-size="17" fill="#606b63" font-weight="600" text-anchor="middle">周四</text>
+<text x="760" y="408" font-size="17" fill="#606b63" font-weight="600" text-anchor="middle">周五</text>
+<text x="846" y="408" font-size="17" fill="#606b63" font-weight="600" text-anchor="middle">周六</text>
+<text x="932" y="408" font-size="17" fill="#606b63" font-weight="600" text-anchor="middle">周日</text>
+<text x="355" y="461" font-size="16" fill="#606b63" font-weight="500" text-anchor="end">18:00</text>
+<rect x="375" y="431" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<rect x="461" y="431" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<rect x="547" y="431" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<rect x="633" y="431" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<rect x="719" y="431" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<rect x="805" y="431" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<rect x="891" y="431" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<text x="355" y="510" font-size="16" fill="#606b63" font-weight="500" text-anchor="end">18:30</text>
+<rect x="375" y="480" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<rect x="461" y="480" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<rect x="547" y="480" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<rect x="633" y="480" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<rect x="719" y="480" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<rect x="805" y="480" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<rect x="891" y="480" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<text x="355" y="559" font-size="16" fill="#606b63" font-weight="500" text-anchor="end">19:00</text>
+<rect x="375" y="529" width="81" height="44" rx="4" fill="#e5ede6" stroke="#699177" stroke-width="1"/>
 <g transform="translate(405 540) scale(0.875)">
-<path d="M4 12 9 17 20 6" fill="none" stroke="#096c60" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M4 12 9 17 20 6" fill="none" stroke="#2c5947" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
-<rect x="461" y="529" width="81" height="44" rx="7" fill="#e0f3ec" stroke="#70a799" stroke-width="1"/>
+<rect x="461" y="529" width="81" height="44" rx="4" fill="#e5ede6" stroke="#699177" stroke-width="1"/>
 <g transform="translate(491 540) scale(0.875)">
-<path d="M4 12 9 17 20 6" fill="none" stroke="#096c60" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M4 12 9 17 20 6" fill="none" stroke="#2c5947" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
-<rect x="547" y="529" width="81" height="44" rx="7" fill="#e0f3ec" stroke="#70a799" stroke-width="1"/>
+<rect x="547" y="529" width="81" height="44" rx="4" fill="#e5ede6" stroke="#699177" stroke-width="1"/>
 <g transform="translate(577 540) scale(0.875)">
-<path d="M4 12 9 17 20 6" fill="none" stroke="#096c60" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M4 12 9 17 20 6" fill="none" stroke="#2c5947" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
-<rect x="633" y="529" width="81" height="44" rx="7" fill="#e0f3ec" stroke="#70a799" stroke-width="1"/>
+<rect x="633" y="529" width="81" height="44" rx="4" fill="#e5ede6" stroke="#699177" stroke-width="1"/>
 <g transform="translate(663 540) scale(0.875)">
-<path d="M4 12 9 17 20 6" fill="none" stroke="#096c60" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M4 12 9 17 20 6" fill="none" stroke="#2c5947" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
-<rect x="719" y="529" width="81" height="44" rx="7" fill="#e0f3ec" stroke="#70a799" stroke-width="1"/>
+<rect x="719" y="529" width="81" height="44" rx="4" fill="#e5ede6" stroke="#699177" stroke-width="1"/>
 <g transform="translate(749 540) scale(0.875)">
-<path d="M4 12 9 17 20 6" fill="none" stroke="#096c60" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M4 12 9 17 20 6" fill="none" stroke="#2c5947" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
-<rect x="805" y="529" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<rect x="891" y="529" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<text x="355" y="608" font-size="16" fill="#4b656a" font-weight="500" text-anchor="end">19:30</text>
-<rect x="375" y="578" width="81" height="44" rx="7" fill="#e0f3ec" stroke="#70a799" stroke-width="1"/>
+<rect x="805" y="529" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<rect x="891" y="529" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<text x="355" y="608" font-size="16" fill="#606b63" font-weight="500" text-anchor="end">19:30</text>
+<rect x="375" y="578" width="81" height="44" rx="4" fill="#e5ede6" stroke="#699177" stroke-width="1"/>
 <g transform="translate(405 589) scale(0.875)">
-<path d="M4 12 9 17 20 6" fill="none" stroke="#096c60" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M4 12 9 17 20 6" fill="none" stroke="#2c5947" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
-<rect x="461" y="578" width="81" height="44" rx="7" fill="#e0f3ec" stroke="#70a799" stroke-width="1"/>
+<rect x="461" y="578" width="81" height="44" rx="4" fill="#e5ede6" stroke="#699177" stroke-width="1"/>
 <g transform="translate(491 589) scale(0.875)">
-<path d="M4 12 9 17 20 6" fill="none" stroke="#096c60" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M4 12 9 17 20 6" fill="none" stroke="#2c5947" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
-<rect x="547" y="578" width="81" height="44" rx="7" fill="#e0f3ec" stroke="#70a799" stroke-width="1"/>
+<rect x="547" y="578" width="81" height="44" rx="4" fill="#e5ede6" stroke="#699177" stroke-width="1"/>
 <g transform="translate(577 589) scale(0.875)">
-<path d="M4 12 9 17 20 6" fill="none" stroke="#096c60" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M4 12 9 17 20 6" fill="none" stroke="#2c5947" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
-<rect x="633" y="578" width="81" height="44" rx="7" fill="#e0f3ec" stroke="#70a799" stroke-width="1"/>
+<rect x="633" y="578" width="81" height="44" rx="4" fill="#e5ede6" stroke="#699177" stroke-width="1"/>
 <g transform="translate(663 589) scale(0.875)">
-<path d="M4 12 9 17 20 6" fill="none" stroke="#096c60" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M4 12 9 17 20 6" fill="none" stroke="#2c5947" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
-<rect x="719" y="578" width="81" height="44" rx="7" fill="#e0f3ec" stroke="#70a799" stroke-width="1"/>
+<rect x="719" y="578" width="81" height="44" rx="4" fill="#e5ede6" stroke="#699177" stroke-width="1"/>
 <g transform="translate(749 589) scale(0.875)">
-<path d="M4 12 9 17 20 6" fill="none" stroke="#096c60" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M4 12 9 17 20 6" fill="none" stroke="#2c5947" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
-<rect x="805" y="578" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<rect x="891" y="578" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<text x="355" y="657" font-size="16" fill="#4b656a" font-weight="500" text-anchor="end">20:00</text>
-<rect x="375" y="627" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<rect x="461" y="627" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<rect x="547" y="627" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<rect x="633" y="627" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<rect x="719" y="627" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<rect x="805" y="627" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<rect x="891" y="627" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<text x="355" y="706" font-size="16" fill="#4b656a" font-weight="500" text-anchor="end">20:30</text>
-<rect x="375" y="676" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<rect x="461" y="676" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<rect x="547" y="676" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<rect x="633" y="676" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<rect x="719" y="676" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<rect x="805" y="676" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<rect x="891" y="676" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<text x="355" y="755" font-size="16" fill="#4b656a" font-weight="500" text-anchor="end">21:00</text>
-<rect x="375" y="725" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<rect x="461" y="725" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<rect x="547" y="725" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<rect x="633" y="725" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<rect x="719" y="725" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<rect x="805" y="725" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<rect x="891" y="725" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<text x="355" y="804" font-size="16" fill="#4b656a" font-weight="500" text-anchor="end">21:30</text>
-<rect x="375" y="774" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<rect x="461" y="774" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<rect x="547" y="774" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<rect x="633" y="774" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<rect x="719" y="774" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<rect x="805" y="774" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<rect x="891" y="774" width="81" height="44" rx="7" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1"/>
-<rect x="303" y="860" width="24" height="24" rx="6" fill="#e0f3ec" stroke="#096c60" stroke-width="1.3"/>
+<rect x="805" y="578" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<rect x="891" y="578" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<text x="355" y="657" font-size="16" fill="#606b63" font-weight="500" text-anchor="end">20:00</text>
+<rect x="375" y="627" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<rect x="461" y="627" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<rect x="547" y="627" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<rect x="633" y="627" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<rect x="719" y="627" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<rect x="805" y="627" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<rect x="891" y="627" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<text x="355" y="706" font-size="16" fill="#606b63" font-weight="500" text-anchor="end">20:30</text>
+<rect x="375" y="676" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<rect x="461" y="676" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<rect x="547" y="676" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<rect x="633" y="676" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<rect x="719" y="676" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<rect x="805" y="676" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<rect x="891" y="676" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<text x="355" y="755" font-size="16" fill="#606b63" font-weight="500" text-anchor="end">21:00</text>
+<rect x="375" y="725" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<rect x="461" y="725" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<rect x="547" y="725" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<rect x="633" y="725" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<rect x="719" y="725" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<rect x="805" y="725" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<rect x="891" y="725" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<text x="355" y="804" font-size="16" fill="#606b63" font-weight="500" text-anchor="end">21:30</text>
+<rect x="375" y="774" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<rect x="461" y="774" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<rect x="547" y="774" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<rect x="633" y="774" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<rect x="719" y="774" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<rect x="805" y="774" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<rect x="891" y="774" width="81" height="44" rx="4" fill="#f3f4f0" stroke="#b6beb2" stroke-width="1"/>
+<rect x="303" y="860" width="24" height="24" rx="4" fill="#e5ede6" stroke="#2c5947" stroke-width="1.3"/>
 <g transform="translate(306 863) scale(0.75)">
-<path d="M4 12 9 17 20 6" fill="none" stroke="#096c60" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M4 12 9 17 20 6" fill="none" stroke="#2c5947" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
-<text x="339" y="879" font-size="17" fill="#4b656a" font-weight="400" text-anchor="start">愿意学习</text>
-<rect x="469" y="860" width="24" height="24" rx="6" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1.3"/>
-<text x="506" y="879" font-size="17" fill="#4b656a" font-weight="400" text-anchor="start">未选择</text>
-<text x="968" y="879" font-size="17" fill="#096c60" font-weight="600" text-anchor="end">编辑起止时间</text>
-<rect x="1027" y="265" width="365" height="659" rx="17" fill="#ffffff" stroke="#d7e4e3" stroke-width="1.3"/>
-<text x="1056" y="312" font-size="22" fill="#163b3d" font-weight="700" text-anchor="start">每周可用时间</text>
-<text x="1056" y="383" font-size="39" fill="#096c60" font-weight="700" text-anchor="start">5 小时</text>
-<text x="1056" y="427" font-size="18" fill="#4b656a" font-weight="400" text-anchor="start">周一至周五   19:00 – 20:00</text>
-<path d="M1056 467 L1362 467" fill="none" stroke="#d7e4e3" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
-<text x="1056" y="517" font-size="18" fill="#4b656a" font-weight="400" text-anchor="start">建议安排</text>
-<text x="1362" y="517" font-size="19" fill="#163b3d" font-weight="600" text-anchor="end">4 小时</text>
-<text x="1056" y="562" font-size="18" fill="#4b656a" font-weight="400" text-anchor="start">留作缓冲</text>
-<text x="1362" y="562" font-size="19" fill="#163b3d" font-weight="600" text-anchor="end">1 小时</text>
-<rect x="1056" y="595" width="306" height="9" rx="4.5" fill="#e3edea" stroke="none" stroke-width="1.3"/>
-<rect x="1056" y="595" width="244.8" height="9" rx="4.5" fill="#096c60" stroke="none" stroke-width="1.3"/>
-<rect x="1054" y="642" width="312" height="139" rx="12" fill="#f4f8f7" stroke="none" stroke-width="1.3"/>
-<text x="1072" y="680" font-size="19" fill="#163b3d" font-weight="650" text-anchor="start">临时有事？</text>
-<text x="1072" y="718" font-size="17" fill="#4b656a" font-weight="400" text-anchor="start">到「指定日期调整」取消一次，</text>
-<text x="1072" y="748" font-size="17" fill="#4b656a" font-weight="400" text-anchor="start">其他周仍使用这里的时间。</text>
-<rect x="1055" y="810" width="310" height="51" rx="10" fill="#096c60" stroke="none" stroke-width="1.3"/>
+<text x="339" y="879" font-size="17" fill="#606b63" font-weight="400" text-anchor="start">愿意学习</text>
+<rect x="469" y="860" width="24" height="24" rx="4" fill="#f3f4f0" stroke="#dddfd6" stroke-width="1.3"/>
+<text x="506" y="879" font-size="17" fill="#606b63" font-weight="400" text-anchor="start">未选择</text>
+<text x="968" y="879" font-size="17" fill="#2c5947" font-weight="600" text-anchor="end">编辑起止时间</text>
+<rect x="1027" y="265" width="365" height="659" rx="4" fill="#ffffff" stroke="#dddfd6" stroke-width="1.3"/>
+<text x="1056" y="312" font-size="22" fill="#1b221e" font-weight="700" text-anchor="start" font-family="Noto Serif SC, Songti SC, SimSun, serif">每周可用时间</text>
+<text x="1056" y="383" font-size="39" fill="#2c5947" font-weight="700" text-anchor="start" font-family="Noto Serif SC, Songti SC, SimSun, serif">5 小时</text>
+<text x="1056" y="427" font-size="18" fill="#606b63" font-weight="400" text-anchor="start">周一至周五   19:00 – 20:00</text>
+<path d="M1056 467 L1362 467" fill="none" stroke="#dddfd6" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="1056" y="517" font-size="18" fill="#606b63" font-weight="400" text-anchor="start">建议安排</text>
+<text x="1362" y="517" font-size="19" fill="#1b221e" font-weight="600" text-anchor="end">4 小时</text>
+<text x="1056" y="562" font-size="18" fill="#606b63" font-weight="400" text-anchor="start">留作缓冲</text>
+<text x="1362" y="562" font-size="19" fill="#1b221e" font-weight="600" text-anchor="end">1 小时</text>
+<rect x="1056" y="595" width="306" height="9" rx="4.5" fill="#e8eae2" stroke="none" stroke-width="1.3"/>
+<rect x="1056" y="595" width="244.8" height="9" rx="4.5" fill="#2c5947" stroke="none" stroke-width="1.3"/>
+<rect x="1054" y="642" width="312" height="139" rx="4" fill="#f3f4f0" stroke="none" stroke-width="1.3"/>
+<text x="1072" y="680" font-size="19" fill="#1b221e" font-weight="650" text-anchor="start">临时有事？</text>
+<text x="1072" y="718" font-size="17" fill="#606b63" font-weight="400" text-anchor="start">到「指定日期调整」取消一次，</text>
+<text x="1072" y="748" font-size="17" fill="#606b63" font-weight="400" text-anchor="start">其他周仍使用这里的时间。</text>
+<rect x="1055" y="810" width="310" height="51" rx="4" fill="#2c5947" stroke="none" stroke-width="1.3"/>
 <text x="1210" y="841.45" font-size="17" fill="#ffffff" font-weight="600" text-anchor="middle">保存时间并预览计划</text>
-<text x="1211" y="898" font-size="17" fill="#4b656a" font-weight="600" text-anchor="middle">放弃本次修改</text>
+<text x="1211" y="898" font-size="17" fill="#606b63" font-weight="600" text-anchor="middle">放弃本次修改</text>
 </g>
 </svg>

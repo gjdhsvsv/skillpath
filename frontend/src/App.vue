@@ -3,6 +3,7 @@ import { onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { LogOut, RefreshCw } from '@lucide/vue'
 import Brand from './Brand.vue'
+import AccountMenu from './AccountMenu.vue'
 import { tabs, useAccount } from './store'
 import { useStudy } from './study'
 
@@ -52,7 +53,7 @@ onUnmounted(() => {
 watch(() => router.currentRoute.value.path, (path) => {
   const name = path === '/login' ? '登录' : path === '/exercises' ? '练习素材'
     : path === '/calendar' ? '学习日历' : path === '/records' ? '学习记录' : path.startsWith('/goals/') ? '学习路线' : '我的工作台'
-  document.title = name + ' · SkillPath'
+  document.title = (router.currentRoute.value.meta.title || name) + ' · SkillPath'
 })
 </script>
 
@@ -79,8 +80,7 @@ watch(() => router.currentRoute.value.path, (path) => {
           <RouterLink to="/exercises">练习素材</RouterLink>
         </nav>
         <div class="account">
-          <span class="avatar" aria-hidden="true">{{ account.session.account.username[0].toUpperCase() }}</span>
-          <span>{{ account.session.account.username }}</span>
+          <AccountMenu />
           <button class="quiet" @click="signOut" aria-label="退出登录" title="退出登录">
             <LogOut :size="18" /> <span>退出</span>
           </button>

@@ -1,12 +1,25 @@
 import { isAxiosError } from 'axios'
-import { client, type Result } from './api'
+import { client, type Result, type Workspace } from './api'
 
+export interface TopicOption { id: string; name: string; description: string }
+export const MONTHLY = 'excel-monthly'
+export interface Preset { id: string; title: string; criteria: string; topic_ids?: string[] }
 export interface Domain {
+  defaults?: { foundation?: string; preferred_language?: 'en' | 'zh-CN'; media_types?: string[]; session_min?: number; free_only?: boolean }
   id: string
-  presets: { id: string; title: string; criteria: string }[]
-  starting_points: { id: string; name: string; description: string }[]
+  title: string
+  topics: TopicOption[]
+  presets: Preset[]
+  starting_points: TopicOption[]
 }
+export type GoalKind = 'course' | 'skill' | 'project'
+export type GoalState = 'pending' | 'active' | 'paused' | 'completed' | 'archived'
 export interface Options {
+  media_types?: string[]
+  excluded_media_types: string[]
+  target_topic_ids: string[]
+  required_level: 'understood' | 'applied'
+  reuse_confirmed: boolean
   known_topic_ids: string[]
   language: 'any' | 'zh-CN' | 'en'
   preferred_language: 'zh-CN' | 'en' | null
@@ -15,7 +28,12 @@ export interface Options {
   selected_resources: Record<string, string>
 }
 export interface Form extends Options {
+  kind: GoalKind
+  domain_id: string
+  priority: number
+  experience: string
   mode: 'preset' | 'manual' | 'sentence'
+  template_id?: string | null
   analysis_id: string | null
   title: string
   criteria: string
@@ -34,6 +52,9 @@ export interface Candidate {
   criteria: string | null
   missing: string[]
 }
+type GoalAnalysis = { analysis_id: string } & (
+  { candidate: Omit<Candidate, 'analysis_id'> } | { status: 'pending' }
+)
 export interface Consents {
   provider_name: string
   model: string | null
@@ -47,6 +68,10 @@ export interface Consents {
   ]
 }
 interface GoalInfo {
+  kind: GoalKind
+  domain_id: string
+  priority: number
+  experience: string
   title: string
   criteria: string
   template_id: string | null
@@ -56,19 +81,19 @@ interface GoalInfo {
 export interface Goal extends GoalInfo {
   id: string
   version: number
-  state: 'pending' | 'active'
+  state: GoalState
 }
-interface Pick { resource_id: string; title: string; reason: string }
+interface ResourcePick { resource_id: string; title: string; reason: string }
 export interface Step {
   task_id?: string
-  state?: 'pending' | 'completed'
+  state?: 'pending' | 'completed' | 'skipped' | 'review'
   topic_id: string
   title: string
   minutes: number
   device: string
   completion_rule: string
   reason: string
-  material: { title: string; resource_title: string; url: string; language: string } | null
+  material: { item_id: string; title: string; resource_title: string; url: string | null; location?: string | null; language: string } | null
 }
 interface Stage {
   ordinal: number
@@ -77,8 +102,8 @@ interface Stage {
   steps: Step[]
 }
 export interface PreviewStage extends Stage {
-  primary: Pick | null
-  alternatives: Pick[]
+  primary: ResourcePick | null
+  alternatives: ResourcePick[]
   skipped: string[]
   gaps: string[]
 }
@@ -88,9 +113,24 @@ export interface Preview {
   missing: string[]
   input_revision: number | null
 }
+export type GoalSuggestion =
+  | { source: 'local'; goal: Pick<GoalInfo, 'template_id' | 'title' | 'criteria'> }
+  | { source: 'ai'; goal: Candidate }
+
 export interface Route {
   goal_id: string
   stages: (Stage & { primary_title: string | null })[]
+}
+
+export function completedPractice(goals: (Workspace['goals'][number] & { template_id?: string | null })[]) {
+  const active = goals.filter(goal => goal.state === 'active')
+  if (!active.length || active.some(goal => !goal.task_count || goal.completed_count !== goal.task_count)) return
+  const single = active.length === 1 ? active[0] : undefined
+  return {
+    goals: active,
+    monthly: active.every(goal => goal.template_id === MONTHLY),
+    lookupGoalId: single && !single.is_sample && single.template_id === undefined ? single.id : undefined,
+  }
 }
 
 export async function listDrafts(cursor?: string) {
@@ -101,6 +141,11 @@ export async function listDrafts(cursor?: string) {
 
 export function optionsOf(form: Options): Options {
   return {
+    target_topic_ids: form.target_topic_ids,
+    required_level: form.required_level,
+    reuse_confirmed: form.reuse_confirmed,
+    media_types: form.media_types ?? [],
+    excluded_media_types: form.excluded_media_types ?? [],
     known_topic_ids: form.known_topic_ids,
     language: form.language,
     preferred_language: form.preferred_language,
@@ -108,6 +153,13 @@ export function optionsOf(form: Options): Options {
     session_min: form.session_min || null,
     selected_resources: form.selected_resources,
   }
+}
+
+function templateOf(form: Form) {
+  if (form.mode === 'preset') return form.template_id ?? MONTHLY
+  // Explicit null prevents the server from binding edited or AI-proposed text by title.
+  if (form.mode === 'manual' && (form.analysis_id || form.description.trim())) return null
+  return undefined
 }
 
 export function requestWriter(token: string) {
@@ -122,7 +174,10 @@ export function requestWriter(token: string) {
     requests.set(url, { input, key })
     try {
       const response = await client.request<Result<T>>({
-        method, url, data, headers: { ...csrf, ...version, 'Idempotency-Key': key },
+        method, url, data, headers: {
+          ...csrf, ...version, 'Idempotency-Key': key,
+          ...(url === '/analyses' ? { Prefer: 'respond-async' } : {}),
+        },
         timeout: url === '/analyses' ? 20000 : 10000,
       })
       requests.delete(url)
@@ -146,7 +201,7 @@ export function learning(token: string) {
     return (await client.post<Result<Preview>>(path, data, { headers: csrf })).data.data
   }
   return {
-    domain: async () => (await read<Domain[]>('/domains'))[0],
+    domains: () => read<Domain[]>('/domains'),
     goal: (id: string) => read<Goal>(`/goals/${id}`),
     route: (id: string) => read<Route>(`/goals/${id}/route`),
     async draft(key: string) {
@@ -154,16 +209,19 @@ export function learning(token: string) {
       return { draft: res.data.data, tag: String(res.headers.etag) }
     },
     async save(key: string, content: Form, tag: string) {
-      const res = await write<Draft>('put', '/drafts/goal/' + key, { content, base_version: null }, tag)
+      const res = await write<Draft>('put', '/drafts/goal/' + key, {
+        content: { ...content, template_id: templateOf(content) }, base_version: null,
+      }, tag)
       return { draft: res.data.data, tag: String(res.headers.etag) }
     },
     discard: (key: string, tag: string) => write('delete', '/drafts/goal/' + key, undefined, tag),
-    preview(form: Form, template: string) {
+    preview(form: Form) {
       return preview('/goal-previews', {
-        ...optionsOf(form), deadline: form.deadline || null,
+        ...optionsOf(form), deadline: form.deadline || null, kind: form.kind,
+        priority: form.priority, experience: form.experience, domain_id: form.domain_id,
         title: form.title.trim() || undefined, criteria: form.criteria.trim() || undefined,
         description: form.mode === 'sentence' ? form.description.trim() : undefined,
-        template_id: form.mode === 'preset' ? template : undefined,
+        template_id: templateOf(form),
       })
     },
     async create(info: GoalInfo, draft: Draft) {
@@ -194,12 +252,21 @@ export function learning(token: string) {
       }, { headers: { ...csrf, 'If-Match': tag } })
       return { value: res.data.data, tag: String(res.headers.etag) }
     },
-    async analyse(draft: Draft) {
-      const res = await write<{ analysis_id: string; candidate: Omit<Candidate, 'analysis_id'> }>('post', '/analyses', {
+    async analyse(draft: Pick<Draft, 'source_ref' | 'source_version'>, consentTag: string, current: () => boolean) {
+      const res = await write<GoalAnalysis>('post', '/analyses', {
         purpose: 'goal_parse', source_ref: draft.source_ref, source_version: draft.source_version,
-      })
-      const { candidate, analysis_id } = res.data.data
-      return { ...candidate, analysis_id }
+      }, consentTag)
+      const { analysis_id } = res.data.data
+      let result = res.data.data
+      // Poll only the existing call. Never repeat a chargeable POST on a timeout.
+      for (let i = 0; i < 20 && !('candidate' in result) && current(); i++) {
+        await new Promise(resolve => setTimeout(resolve, 1000))
+        if (!current()) return
+        const next = await client.get<Result<GoalAnalysis>>('/analyses/' + encodeURIComponent(analysis_id), { headers: csrf })
+        result = next.data.data
+        if (result.analysis_id !== analysis_id) return
+      }
+      if (current() && 'candidate' in result) return { ...result.candidate, analysis_id }
     },
   }
 }

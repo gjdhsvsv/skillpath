@@ -10,16 +10,25 @@ from starlette.exceptions import HTTPException
 from starlette.middleware.base import RequestResponseEndpoint
 
 from app import (
+    accounts,
     analyses,
     auth,
     difficulties,
     drafts,
+    goal_management,
     goals,
+    journals,
+    knowledge,
+    knowledge_admin,
+    library,
     plans,
+    privacy,
     records,
     review_jobs,
     routes,
+    services,
     study_sessions,
+    task_edits,
     workspace,
 )
 from app.config import Settings
@@ -46,24 +55,25 @@ def failure(request: Request, error: Problem) -> JSONResponse:
 
 
 def create_app(settings: Settings) -> FastAPI:
-    engine = settings.engine()
+    engine = settings.engine(web=True)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         yield
         engine.dispose()
 
+    production = settings.environment == "prod"
     api = FastAPI(
         title="SkillPath",
-        version="0.1.0",
+        version="1.0.0",
         lifespan=lifespan,
-        docs_url="/api/v1/docs",
+        docs_url=None if production else "/api/v1/docs",
         redoc_url=None,
-        openapi_url="/api/v1/openapi.json",
+        openapi_url=None if production else "/api/v1/openapi.json",
     )
     api.state.settings = settings
     api.state.engine = engine
-    api.state.cookie = f"skillpath_{settings.environment}"
+    api.state.cookie = settings.cookie_name
     api.state.login_limit = auth.LoginLimit()
     try:
         api.state.goal_provider = settings.goal_provider()
@@ -77,12 +87,21 @@ def create_app(settings: Settings) -> FastAPI:
     api.include_router(review_jobs.router, prefix="/api/v1")
     for module in (
         auth,
+        accounts,
         workspace,
+        goal_management,
+        knowledge,
+        knowledge_admin,
+        journals,
+        services,
+        library,
+        task_edits,
         drafts,
         goals,
         routes,
         analyses,
         plans,
+        privacy,
         study_sessions,
         records,
         difficulties,

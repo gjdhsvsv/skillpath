@@ -8,6 +8,7 @@ import { useAccount } from './store'
 
 export interface Target {
   task_id: string
+  material?: { item_id: string } | null
   recommendation_id?: string | null
   stop_at?: string | null
   title: string
@@ -36,15 +37,24 @@ export interface Attempt extends Content {
   elapsed_sec: number
   record_id: string | null
 }
+// A restored pause can have a frozen, uncredited segment awaiting confirmation.
+export function needsTimerAction(session: Attempt) {
+  return session.state === 'running' || (session.state === 'paused' && session.segment_sec > 0)
+}
 export type Outcome = 'completed' | 'partial' | 'unfinished'
 export const outcomes = { completed: '已完成', partial: '部分完成', unfinished: '未完成' }
-export interface Entry extends Target {
+export interface RecordEntry extends Omit<Target, 'task_id'> {
   id: string
   etag: string
+  task_id: string | null
   session_id: string | null
+  source: 'session' | 'manual' | 'journal'
+  goal_ids: string[]
+  topic_ids: string[]
+  item_id: string | null
   goal_count: number
   result: Outcome
-  duration_sec: number
+  duration_sec: number | null
   duration_mode: 'measured' | 'corrected' | 'estimated'
   position: string | null
   remaining_min: number | null
@@ -53,31 +63,52 @@ export interface Entry extends Target {
   note: string | null
   feeling: string | null
 }
-export interface Difficulty {
+// A confirmed session always has an actual duration and a task, including a short step.
+export interface Entry extends RecordEntry {
+  source: 'session'
+  task_id: string
+  duration_sec: number
+}
+export type Category = 'knowledge' | 'environment' | 'practice' | 'prerequisite' | 'resource' |
+  'time' | 'condition' | 'motivation' | 'other'
+export interface ReportDetails {
   id: string
   job_id: string | null
   source_version: number
-  task_id: string
+  task_id: string | null
   title: string
-  category: 'knowledge' | 'environment'
+  category: Category
+  categories: Category[]
+  topic_id: string | null
+  item_id: string | null
+  item_title: string | null
+  actions: { action: string | null; result: string | null; created_at: string }[]
+  resolution: string | null
+  advice_rejected: boolean
   description: string
   advice: string | null
   reviewed: boolean
   state: 'open' | 'resolved'
   etag: string
-  session_id: string
+  session_id: string | null
   record_id: string | null
 }
+export interface Difficulty extends ReportDetails {
+  task_id: string
+  session_id: string
+}
 export interface Study {
+  today?: { task_id: string; title: string; start_min: number | null; completed: boolean }[]
   week_start: string
   record_count: number
   duration_sec: number
   tasks: Activity[]
   sessions: Attempt[]
-  difficulties: Difficulty[]
+  difficulties: ReportDetails[]
 }
 export interface Feedback {
   category: Difficulty['category']
+  categories?: Category[]
   description: string
   review_auth_rev: number
   session_id?: string
@@ -87,6 +118,7 @@ export interface Feedback {
 export function reportRequest(body: Feedback, previous?: { body: Feedback; key: string }) {
   const prior = previous?.body
   if (!previous || !prior || body.category !== prior.category || body.description !== prior.description ||
+    JSON.stringify(body.categories) !== JSON.stringify(prior.categories) ||
     body.session_id !== prior.session_id || body.record_id !== prior.record_id) {
     return { body, key: crypto.randomUUID() }
   }
@@ -95,7 +127,8 @@ export function reportRequest(body: Feedback, previous?: { body: Feedback; key: 
     ? previous : { key: previous.key, body: { ...prior, review_auth_rev: 0 } }
 }
 
-export function duration(sec: number) {
+export function duration(sec: number | null) {
+  if (sec === null) return '时长未知'
   const mins = Math.floor(sec / 60)
   return (mins ? mins + ' 分钟' : '') + (sec % 60 || !mins ? (mins ? ' ' : '') + sec % 60 + ' 秒' : '')
 }
@@ -113,6 +146,7 @@ export function startBody(target: Target) {
   return {
     ...(target.recommendation_id ? { recommendation_id: target.recommendation_id } : { task_id: target.task_id }),
     ...(target.stop_at ? { stop_at: target.stop_at } : {}),
+    ...(target.material ? { item_id: target.material.item_id } : {}),
   }
 }
 
@@ -123,8 +157,8 @@ export function studyApi(token: string) {
     async list<T>(path: string, params?: object) {
       return (await client.get<Result<{items: T[]}>>(path, { params })).data.data.items
     },
-    async link(d: Difficulty, record: Entry) {
-      return (await write<Difficulty>('patch', '/difficulties/' + d.id, { record_id: record.id }, d.etag)).data.data
+    async link(d: ReportDetails, record: RecordEntry) {
+      return (await write<ReportDetails>('patch', '/difficulties/' + d.id, { record_id: record.id }, d.etag)).data.data
     },
   }
 }
@@ -143,7 +177,7 @@ export const useStudy = defineStore('study', () => {
   const selected = ref<string>()
   const live = ref<string>()
   const unsent = ref<Record<string, { body: Feedback; key: string }>>({})
-  const active = computed(() => study.value?.sessions.find(s => s.state === 'running') ??
+  const active = computed(() => study.value?.sessions.find(needsTimerAction) ??
     study.value?.sessions.find(s => s.id === selected.value) ?? study.value?.sessions[0])
   function mark(session: Attempt) {
     live.value = session.state === 'running' ? session.id + session.segment_started_at : undefined
@@ -162,7 +196,7 @@ export const useStudy = defineStore('study', () => {
     const { body, key } = reportRequest(input, unsent.value[id])
     const token = account.session?.csrf_token
     try {
-      const response = await api.value.write<Difficulty>('post', '/difficulties', body, undefined, key)
+      const response = await api.value.write<ReportDetails>('post', '/difficulties', body, undefined, key)
       if (token === account.session?.csrf_token) delete unsent.value[id]
       return response.data.data
     } catch (err) {
@@ -177,7 +211,7 @@ export const useStudy = defineStore('study', () => {
     message.value = ''
     const token = account.session.csrf_token
     try {
-      if (active.value?.state === 'running' && !sameTask(active.value, target)) {
+      if (active.value && needsTimerAction(active.value) && !sameTask(active.value, target)) {
         switchTo.value = target
       } else {
         const response = await api.value.write<Attempt>('post', '/study-sessions', startBody(target))

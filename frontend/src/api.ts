@@ -22,7 +22,7 @@ export interface Workspace {
   recent: {
     title: string
     local_day: string
-    duration_sec: number
+    duration_sec: number | null
     goal_count: number
   } | null
 }

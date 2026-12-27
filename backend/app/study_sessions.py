@@ -9,7 +9,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Connection, text
 
-from app.auth import Current
+from app.auth import Current, lock_current
 from app.http import Database, Problem, Result
 from app.plans import advance
 from app.records import Minutes, Mode, Outcome, Position, Record, Seconds, read_record
@@ -94,9 +94,14 @@ _QUERY = """
 
 
 def segment(row, now: datetime) -> int:
-    return (
-        max(0, int((now - row.segment_started_at).total_seconds())) if row.segment_started_at else 0
-    )
+    start = row.segment_started_at
+    if row.state == "paused" and row.pauses:
+        # An account closure freezes the unchecked segment at the request, even after reversal.
+        pause = row.pauses[-1]
+        if pending := pause.get("pending_start"):
+            start = datetime.fromisoformat(pending)
+            now = datetime.fromisoformat(pause["start"])
+    return max(0, int((now - start).total_seconds())) if start else 0
 
 
 def _scope(row, activities: list[Activity]) -> Activity | None:
@@ -120,7 +125,7 @@ def _estimate(row, activity: Activity | None) -> int | None:
 
 
 def _present(row, activities: list[Activity], now: datetime) -> Session:
-    running = segment(row, now)
+    seconds = segment(row, now)
     activity = _scope(row, activities)
     return Session.model_validate(
         {
@@ -129,8 +134,8 @@ def _present(row, activities: list[Activity], now: datetime) -> Session:
             "record_id": row.record_ref,
             "material": activity.material if activity else None,
             "estimated_min": _estimate(row, activity),
-            "segment_sec": running,
-            "elapsed_sec": row.elapsed_sec + running,
+            "segment_sec": seconds,
+            "elapsed_sec": row.elapsed_sec + (seconds if row.state == "running" else 0),
         }
     )
 
@@ -142,15 +147,20 @@ def _row(db: Connection, uid: int, sid: UUID):
     return row
 
 
-def open_sessions(db: Connection, uid: int) -> list[Session]:
+def open_sessions(db: Connection, uid: int, *, workspace: bool = False) -> list[Session]:
     rows = db.execute(
         text(
             _QUERY
             + """
-        AND s.state IN ('running','paused') ORDER BY (s.state='running') DESC,s.started_at DESC
+          AND s.state IN ('running','paused')
+          AND (NOT :workspace OR s.state='running'
+               OR s.pauses -> -1 ->> 'pending_start' IS NOT NULL OR EXISTS (
+              SELECT 1 FROM task_goals l JOIN goals g ON (l.user_id,l.goal_id)=(g.user_id,g.id)
+              WHERE l.user_id=:uid AND l.task_id=s.task_id AND NOT l.skipped AND g.state='active'))
+          ORDER BY (s.state='running') DESC,s.started_at DESC
     """
         ),
-        {"uid": uid},
+        {"uid": uid, "workspace": workspace},
     ).all()
     if not rows:
         return []
@@ -159,15 +169,20 @@ def open_sessions(db: Connection, uid: int) -> list[Session]:
     return [_present(r, activities, now) for r in rows]
 
 
-def _require_free(db: Connection, uid: int) -> None:
+def require_timer_stopped(db: Connection, uid: int, *, resuming: UUID | None = None) -> None:
     running = db.scalar(
-        text("SELECT id FROM study_sessions WHERE user_id=:uid AND state='running'"), {"uid": uid}
+        text("""
+        SELECT id FROM study_sessions WHERE user_id=:uid AND (
+            state='running' OR (state='paused' AND pauses -> -1 ->> 'pending_start' IS NOT NULL
+                AND id IS DISTINCT FROM CAST(:resuming AS uuid)))
+    """),
+        {"uid": uid, "resuming": resuming},
     )
     if running:
         raise Problem(
             409,
             "SESSION_RUNNING",
-            "请先核对并暂停正在计时的学习。",
+            "请先回到工作台核对用时，暂停或结束本次学习后再操作。",
             details={"session_id": str(running)},
         )
 
@@ -187,6 +202,8 @@ def _mutable(row, version: int) -> None:
 
 
 def _needs_check(row, ctx: Context, now: datetime, login: int) -> bool:
+    if row.state == "paused":
+        return segment(row, now) > 0
     return row.state == "running" and (
         row.segment_login_id != login
         or segment(row, now) > 4 * 3600
@@ -219,26 +236,30 @@ def start(
     if bool(body.task_id) == bool(body.recommendation_id):
         raise Problem(422, "VALIDATION_FAILED", "请选择一项练习或复习建议。")
     uid = current.user_id
+    lock_current(db, request, current)
     write = begin_write(request, response, db, uid, body)
     planning_context(db, uid, write=True)
     if write.replay:
         response.status_code = 200
         return detail(UUID(write.replay), request, current, db)
-    sid = db.scalar(
+    existing = db.execute(
         text("""
-        SELECT s.id FROM study_sessions s JOIN tasks t ON (t.user_id,t.id)=(s.user_id,s.task_id)
+        SELECT s.id,s.item_code FROM study_sessions s JOIN tasks t ON (t.user_id,t.id)=(s.user_id,s.task_id)
         WHERE s.user_id=:uid
         AND s.state IN ('running','paused') AND (
             (t.public_id=:task AND s.recommendation_id IS NULL) OR s.recommendation_id=:review)
     """),
         {"uid": uid, "task": body.task_id, "review": body.recommendation_id},
-    )
-    if sid:
+    ).one_or_none()
+    if existing:
+        sid = existing.id
+        if body.item_id is not None and body.item_id != existing.item_code:
+            raise Problem(422, "INVALID_REFERENCE", "材料已变化，请刷新后重新核对。")
         if body.recommendation_id:
             choose(db, uid, None, body.recommendation_id, body.stop_at)
         response.status_code = 200
     else:
-        _require_free(db, uid)
+        require_timer_stopped(db, uid)
         choice = choose(db, uid, body.task_id, body.recommendation_id, body.stop_at)
         item = choice.material.item_id if choice.material else None
         if body.item_id is not None and body.item_id != item:
@@ -274,28 +295,36 @@ def _check(condition: bool, message: str) -> None:
         raise Problem(422, "VALIDATION_FAILED", message)
 
 
+def _end_pause(pauses: list[dict], now: datetime) -> None:
+    pauses[-1] = {"start": pauses[-1]["start"], "end": now.isoformat()}
+
+
 def _reconcile(
     row, body: Transition, ctx: Context, now: datetime, login: int
 ) -> tuple[str, int, list[dict]]:
     """Return state, credited whole seconds, and a log of excluded intervals."""
     pauses = list(row.pauses)
     elapsed = row.elapsed_sec
-    if row.state == "paused":
+    passed = segment(row, now)
+    if row.state == "paused" and not passed:
         _check(
             body.action == "resume" and body.segment_sec is None,
             "暂停后请直接继续，不需要补计时间。",
         )
-        pauses[-1]["end"] = now.isoformat()
+        _end_pause(pauses, now)
         return "running", elapsed, pauses
     seconds = body.segment_sec
     if body.action == "resume" or _needs_check(row, ctx, now, login):
         _check(seconds is not None, "请先核对本段实际学习时间。")
-    passed = segment(row, now)
     count = seconds if seconds is not None else passed
     _check(count <= passed, "实际学习时间不能超过这段经过的时间。")
     resume = body.action == "resume"
-    if not resume or count < passed:
-        cut = row.segment_started_at + timedelta(seconds=count) if count < passed else now
+    if row.state == "paused" or not resume or count < passed:
+        if row.state == "paused":
+            # Replace the open hold with the whole excluded interval, including cooling-off.
+            cut = datetime.fromisoformat(pauses.pop()["pending_start"]) + timedelta(seconds=count)
+        else:
+            cut = row.segment_started_at + timedelta(seconds=count) if count < passed else now
         pauses.append({"start": cut.isoformat(), "end": now.isoformat() if resume else None})
     return ("running" if resume else "paused"), elapsed + count, pauses
 
@@ -310,6 +339,7 @@ def transition(
     db: Database,
 ) -> Result[Session]:
     uid = current.user_id
+    lock_current(db, request, current)
     write = begin_write(request, response, db, uid, body)
     ctx = planning_context(db, uid, write=True)
     if write.replay:
@@ -325,10 +355,10 @@ def transition(
         else:
             state, started = "abandoned", None
             if row.state == "paused":
-                pauses[-1]["end"] = now.isoformat()
+                _end_pause(pauses, now)
     else:
         if body.action == "resume" and row.state == "paused":
-            _require_free(db, uid)
+            require_timer_stopped(db, uid, resuming=sid)
         if body.action == "resume" and not _scope(row, options(db, uid)):
             raise Problem(409, "STATE_CONFLICT", "原活动不再适用，可按实际用时保存或放弃。")
         state, elapsed, pauses = _reconcile(row, body, ctx, now, current.session_id)
@@ -380,6 +410,7 @@ def finish(
     sid: UUID, body: Finish, request: Request, response: Response, current: Current, db: Database
 ) -> Result[Record]:
     uid = current.user_id
+    lock_current(db, request, current)
     write = begin_write(request, response, db, uid, body)
     ctx = planning_context(db, uid, write=True)
     if write.replay:
@@ -401,7 +432,7 @@ def finish(
         position = row.position if body.position is None else body.position
         pauses = list(row.pauses)
         if row.state == "paused":
-            pauses[-1]["end"] = now.isoformat()
+            _end_pause(pauses, now)
         # Durations are credited exactly once, to the local day of settlement.
         day = ctx.now.date() if ctx.sample else now.astimezone(ctx.now.tzinfo).date()
         params = {

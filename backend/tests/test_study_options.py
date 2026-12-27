@@ -21,6 +21,7 @@ def row(**changes):
     fields = dict(
         task_id=TASK,
         goal_ids=[GOAL, OTHER],
+        routes=[{}, {}],
         sample=True,
         title="分组汇总",
         item_code=None,
@@ -72,7 +73,7 @@ def catalog(monkeypatch):
             coverage="practice",
             device="any" if item == "dict" else "computer",
         )
-    monkeypatch.setattr("app.study_options.reviewed_chapters", lambda _: chapters)
+    monkeypatch.setattr("app.study_options.reviewed_chapters", lambda _, uid, **kw: chapters)
     return chapters
 
 
@@ -97,12 +98,14 @@ def search(db, device: Literal["phone", "computer"] = "phone", **filters):
         {"available_min": "15"},
         {"available_min": 15.0},
         {"available_min": True},
-        {"available_min": 30},
+        {"available_min": 0},
+        {"available_min": -5},
+        {"available_min": 1441},
         {"user_id": 2},
         {"difficulty_id": "bad-id"},
     ],
 )
-def test_fragment_accepts_only_the_prototype_request(invalid):
+def test_fragment_rejects_invalid_requests(invalid):
     with pytest.raises(ValidationError):
         Fragment.model_validate(
             {"scene": "fragment", "device": "phone", "available_min": 15} | invalid

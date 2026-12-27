@@ -6,7 +6,7 @@
 | 验收对象 | V0.1 核心原型、V1.0 受邀多用户首版。首个学习领域为 Python |
 | 依据 | [产品问题](01-product-design.md) · [SRS 验收场景](02-SRS.md#acceptance) · [架构验证](03-architecture.md#verification) · [需求与模块](04-module-design.md#trace) |
 | 详细规则 | [数据库验证](05-database-design.md#validation) · [接口验收](06-api-design.md#verification) · [AI 服务](07-ai-design.md#tests) · [算法](08-algorithm-design.md#checks) · [UI 交互](09-ui-design.md#checks) |
-| 执行状态 | 下文是验收目标与预期。已执行范围和实测结果分别见 [M1](m1-verification.md)、[M2](m2-verification.md)、[M3](m3-verification.md)、[M4](m4-verification.md)和 [M5](m5-verification.md)。[四项实验](v0.1-experiments.md)区分程序回放与真人观察，未覆盖项仍待验证 |
+| 执行状态 | 下文是验收目标与预期。已执行范围分别见 [M1](m1-verification.md)、[M2](m2-verification.md)、[M3](m3-verification.md)、[M4](m4-verification.md)、[M5](m5-verification.md)、[M6](m6-verification.md)及 [V1.0 本地功能验证](v1-verification.md)。[四项实验](v0.1-experiments.md)区分程序回放与真人观察，未覆盖项仍待验证 |
 
 **阅读索引**　[验收策略](#strategy) · [环境与数据](#fixtures) · [端到端流程](#e2e) · [功能需求矩阵](#functional) · [接口和事务](#integration) · [算法](#rules) · [AI 与学习效果](#ai) · [性能](#performance) · [安全与恢复](#safety) · [可用性与扩展](#experience) · [验收场景追踪](#trace) · [版本结论与证据](#release)
 
@@ -343,6 +343,8 @@ H01～H08 依次覆盖理解、前置、实践、资源、时间、环境、状�
 
 ## 8. 性能与容量 <a id="performance"></a>
 
+**执行顺序调整。** M6 先验证开始学习、续学和记录恢复。性能优化、慢响应对照和后续压力测试留到性能专项，保留以下目标和[已测结果](m6-performance.md)。本轮功能验收独立记录，延后的项目不计为通过。
+
 ### 8.1 可复现的负载
 
 沿用 [SRS 非功能指标](02-SRS.md#quality)。以下硬件、操作比例、采样与轮次是本计划给出的起始测量配置，不代表已部署规模。执行前冻结配置并记录处理器型号、系统、镜像版本、数据库参数、服务进程数、缓存状态、网络实测往返延迟与资源曲线。若硬件不同，另标环境编号，不能把不同环境的结果混算。
@@ -368,6 +370,8 @@ H01～H08 依次覆盖理解、前置、实践、资源、时间、环境、状�
 | 合计 | 20 | 1,000 | 各项分别判断 |
 
 ### 8.2 测量与判读
+
+**当前可复跑的环境。** [M6 测量入口](m6-operations.md#load)区分同机直连 HTTP、隔离的 Compose HTTPS 和 Chrome 加 19 个 HTTP 客户端。各自独立报告，保留第 8.1 节的异机验收指标。完整一轮要求写入数、作业状态、峰值并发和各项耗时都可核对，快测仅验证工具。
 
 - **请求耗时。** 每轮、每种操作独立排序，P95 取第 ceil(0.95 × n) 个样本，n 为有有效成功耗时的请求数。报成功、失败、超时、未发出、错误原因和吞吐量。超时及错误不按零毫秒处理。无样本、负载未达或出现未解释错误时不能仅靠成功请求 P95 判定通过。
 - **浏览器。** 在相同负载下用目标账号替代同批的一个操作用户，单独跑首页及个人图谱，每页冷、热缓存各 30 次。冷缓存使用已登录但无页面资源缓存的隔离上下文。起点为发起导航，终点为首页首个活动可操作或图谱首个节点可展开。普通页首次加载与个人图谱 P95 各 ≤ 2 秒。分别报告浏览器、网络和缓存条件，不混入 HTTP 请求分布。

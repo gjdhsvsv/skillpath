@@ -5,7 +5,7 @@ const session = '/api/v1/auth/session'
 const chapter = 'https://docs.python.org/zh-cn/3.12/library/pathlib.html#pathlib.Path.glob'
 const goalURL = /\/goals\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
 const titles = ['读取工作表', '统一字段', '合并与核对', '写出与复用']
-type Scenario = 'route' | 'draft' | 'expired' | 'logout' | 'minutes' | 'language' | 'conflict'
+type Scenario = 'route' | 'draft' | 'expired' | 'logout' | 'minutes' | 'language' | 'conflict' | 'm6-async'
 
 if (process.env.SP_BROWSER_TEST !== '1' || !process.env.SP_BROWSER_USERS) {
   throw new Error('请使用 backend/tests/browser_run.py 创建临时测试账号。')
@@ -266,6 +266,47 @@ test.describe('目标编辑回归', { tag: '@regression' }, () => {
     await expect(page.getByLabel('想学什么')).toHaveValue(latest)
   })
 
+  test('异步整理只提交一次，等待时能预览，采纳后保留原话供补全验收条件', async ({ page }) => {
+    const endpoint = origin + '/api/v1/analyses'
+    const description = '想用 Python 合并 Excel 月报，新增第三家应为五行，合计235。'
+    let posts = 0
+    // Only the loopback test server is allowed. Its parser is a fixed in-memory fixture.
+    await page.route(endpoint + '**', route => {
+      if (route.request().method() === 'POST') posts++
+      return route.continue()
+    })
+    await startGoal(page, 'm6-async')
+    await saveSentence(page, description)
+    await page.getByText('AI 整理目标与授权').click()
+    await page.getByRole('checkbox', { name: '启用外部 AI' }).check()
+    await page.getByRole('checkbox', { name: '允许解析当前目标描述' }).check()
+    await page.getByRole('button', { name: '保存授权设置' }).click()
+    const submission = page.waitForResponse(r => r.url() === endpoint && r.request().method() === 'POST')
+    await page.getByRole('button', { name: '请 AI 整理', exact: true }).click()
+    const response = await submission
+    expect(response.status()).toBe(202)
+    expect(response.request().headers().prefer).toBe('respond-async')
+    expect(response.request().headers()['if-match']).toBeTruthy()
+    const { data } = await response.json()
+    expect(data.status).toBe('pending')
+    const completed = page.waitForResponse(r => r.url() === endpoint + '/' + data.analysis_id &&
+      r.request().method() === 'GET' && r.status() === 200)
+    await expect(page.getByText(/正在后台整理/)).toBeVisible()
+    await page.getByRole('button', { name: '预览学习路线' }).click()
+    await expect(page.getByRole('button', { name: '编辑建议' })).toBeVisible()
+    await completed
+    await expect(page.getByRole('region', { name: 'AI 建议' })).toContainText('怎么核对结果？')
+    await page.getByRole('button', { name: '采用并编辑' }).click()
+    const original = page.getByRole('complementary', { name: '原始目标描述' })
+    await expect(original).toContainText(description)
+    await page.getByLabel('怎样算完成').fill('核对五行和合计235。')
+    await expect(page.getByText('草稿已保存', { exact: true })).toBeVisible()
+    await page.reload()
+    await expect(original).toContainText(description)
+    await expect(page.getByLabel('怎样算完成')).toHaveValue('核对五行和合计235。')
+    expect(posts).toBe(1)
+  })
+
   test('同济授权明确展示模型和校内额度，勾选、预览和保存均不触发解析', async ({ page }) => {
     const scope = { purpose: 'goal_parse', category: 'goal_draft' }
     const writes: unknown[] = []
@@ -319,6 +360,17 @@ test.describe('目标编辑回归', { tag: '@regression' }, () => {
     await expect(save).toBeEnabled()
     await expect(parse).toHaveCount(0)
     expect(writes).toHaveLength(1)
+    expect(attempts).toBe(0)
+
+    // A rule-based candidate can omit details too. Check the original survives an edit and reload.
+    await page.getByRole('button', { name: '编辑建议' }).click()
+    const original = page.getByRole('complementary', { name: '原始目标描述' })
+    await expect(original).toContainText('我想用 Python 合并门店的 Excel 月报。')
+    await page.getByLabel('怎样算完成').fill('新增第三家，核对五行和合计235。')
+    await expect(page.getByText('草稿已保存', { exact: true })).toBeVisible()
+    await page.reload()
+    await expect(original).toContainText('我想用 Python 合并门店的 Excel 月报。')
+    await expect(page.getByLabel('怎样算完成')).toHaveValue('新增第三家，核对五行和合计235。')
     expect(attempts).toBe(0)
   })
 })

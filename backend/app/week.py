@@ -13,6 +13,9 @@ from sqlalchemy import Connection, text
 from app.http import Problem
 
 DAY = 1440
+Mode = Literal["slots", "daily", "weekly"]
+Scope = Literal["once", "range", "future"]
+Operation = Literal["replace", "add", "cancel"]
 
 
 class Slot(BaseModel):
@@ -51,8 +54,44 @@ def merged(rules: list[Slot], cancelled: list[Slot] | None = None) -> list[Slot]
     return result
 
 
+class Rule(BaseModel):
+    id: UUID
+    version: int
+    week_start: date
+    scope: Scope
+    start_date: date | None
+    end_date: date | None
+    operation: Operation
+    slots: list[Slot]
+    daily_min: list[int] | None
+    weekly_min: int | None
+    timezone: str
+
+    @property
+    def mode(self) -> Mode:
+        if self.weekly_min is not None:
+            return "weekly"
+        return "daily" if self.daily_min is not None else "slots"
+
+    @property
+    def first(self) -> date:
+        return self.start_date or self.week_start
+
+    @property
+    def last(self) -> date:
+        if self.scope == "future":
+            return date.max
+        return self.end_date or self.week_start + timedelta(days=6)
+
+    @property
+    def etag(self) -> str:
+        return f'"calendar-{self.id}-{self.version}"'
+
+
 class Entry(BaseModel):
     task_id: UUID
+    recommendation_id: UUID | None = None
+    priority: int | None = None
     title: str
     goal_titles: list[str]
     day: date | None
@@ -60,11 +99,21 @@ class Entry(BaseModel):
     minutes: int
     old_day: date | None
     old_start_min: int | None
+    list_order: int | None = None
+    old_list_order: int | None = None
     completed: bool
     locked: bool
     change: Literal["added", "retained", "moved", "unplaced"]
     reason: str
     deadline_impact: str | None
+
+    @property
+    def key(self) -> str:
+        return str(self.recommendation_id or self.task_id)
+
+    @property
+    def placed(self) -> bool:
+        return self.change != "unplaced"
 
     @property
     def start(self) -> int | None:
@@ -81,6 +130,9 @@ class Plan(BaseModel):
     input_revision: int
     status: Literal["candidate", "current", "history", "rejected"]
     strategy: str
+    mode: Mode = "slots"
+    source: str = "原周计划"
+    restore_from_id: UUID | None = None
     available_min: int
     cap_min: int
     scheduled_min: int
@@ -88,21 +140,37 @@ class Plan(BaseModel):
     items: list[Entry]
 
 
-class Calendar(BaseModel):
+class Availability(BaseModel):
+    mode: Mode = "slots"
+    daily_min: list[int] | None = None
+    weekly_min: int | None = None
+    rule_items: list[Rule]
+    rules: list[Slot]
+    cancelled: list[Slot]
+    slots: list[Slot]
+    available_min: int
+    cap_min: int
+
+
+class Review(BaseModel):
+    task_id: UUID
+    recommendation_id: UUID
+    title: str
+    estimated_min: int
+
+
+class Calendar(Availability):
     week_start: date
     today: date
     now_min: int
     sample_clock: bool
     timezone: str
     input_revision: int
-    rules: list[Slot]
-    cancelled: list[Slot]
-    slots: list[Slot]
-    available_min: int
-    cap_min: int
     current: Plan | None
     conflicts: list[str]
     active_tasks: int
+    reviews: list[Review] = Field(default_factory=list)
+    unavailable: list[UUID] = Field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -148,8 +216,12 @@ _PLAN = """
     SELECT p.*, coalesce((
         SELECT jsonb_agg((to_jsonb(e)-'user_id'-'plan_id') || jsonb_build_object(
                          'task_id',t.public_id,'completed',
-                         CASE WHEN p.status='current' THEN t.state='completed' ELSE e.completed END)
-                         ORDER BY e.day,e.start_min,e.task_id)
+                         CASE WHEN p.status<>'current' THEN e.completed
+                              WHEN e.recommendation_id IS NULL THEN t.state='completed' AND NOT t.needs_review
+                              ELSE EXISTS (SELECT FROM study_records r WHERE r.user_id=e.user_id
+                                AND r.deleted_at IS NULL AND r.recommendation_id=e.recommendation_id AND r.result='completed')
+                         END)
+                         ORDER BY e.change='unplaced',e.day,e.start_min,e.list_order,e.task_id,e.recommendation_id)
         FROM plan_entries e JOIN tasks t ON (t.user_id,t.id)=(e.user_id,e.task_id)
         WHERE e.user_id=p.user_id AND e.plan_id=p.id
     ),'[]'::jsonb) AS items FROM weekly_plans p WHERE p.user_id=:uid
@@ -176,41 +248,141 @@ def read_versions(db: Connection, ctx: Context, week: date, view: str) -> list[P
     return [Plan.model_validate(row) for row in rows]
 
 
-def current_conflicts(plan: Plan | None, slots: list[Slot], cap: int, now: int) -> list[str]:
+def load_rules(db: Connection, ctx: Context, week: date | None = None) -> list[Rule]:
+    where = ""
+    if week:
+        where = """AND week_start<=:week AND (scope='future'
+                   OR coalesce(end_date,week_start+6)>=:week)"""
+    rows = db.execute(
+        text(
+            "SELECT * FROM time_rules WHERE user_id=:uid "
+            + where
+            + " ORDER BY version,week_start,id"
+        ),
+        {"uid": ctx.uid, "week": week},
+    ).mappings()
+    return [Rule.model_validate(dict(r, timezone=str(ctx.now.tzinfo))) for r in rows]
+
+
+def expand(rules: list[Rule], week: date) -> Availability:
+    """Resolve each local date once. Temporary overlays never change the recurring rule."""
+    active = [r for r in rules if r.first <= week + timedelta(days=6) and r.last >= week]
+    allowed: list[Slot] = []
+    cancelled: list[Slot] = []
+    daily = [0] * 7
+    used: set[UUID] = set()
+    modes: set[Mode] = set()
+    weekly = None
+    for i in range(7):
+        day = week + timedelta(days=i)
+        applicable = [r for r in active if r.first <= day <= r.last]
+        # Later effective dates delimit recurring templates. A subsequent explicit
+        # save for this week can replace a copied week or a temporary budget.
+        bases = [r for r in applicable if r.operation == "replace"]
+        recurring = max(
+            (r for r in bases if r.scope == "future"),
+            key=lambda r: (r.first, r.version),
+            default=None,
+        )
+        base = max(
+            (r for r in bases if r.scope != "future" or r is recurring),
+            key=lambda r: r.version,
+            default=None,
+        )
+        if base:
+            used.add(base.id)
+            modes.add(base.mode)
+            if base.daily_min is not None:
+                daily[i] = base.daily_min[i]
+            elif base.weekly_min is not None:
+                weekly = base.weekly_min
+            else:
+                allowed.extend(s for s in base.slots if s.weekday == i + 1)
+        for r in applicable:
+            if r.operation == "replace":
+                continue
+            # A replacement contains its own complete time source. Do not apply
+            # older cancellations a second time to a copied week or a budget.
+            if (
+                base
+                and (base.mode != "slots" or base.scope != "future")
+                and r.version < base.version
+            ):
+                continue
+            used.add(r.id)
+            cells = [s for s in r.slots if s.weekday == i + 1]
+            if cells:
+                modes.add("slots")
+                (cancelled if r.operation == "cancel" else allowed).extend(cells)
+    if len(modes) > 1:
+        raise Problem(
+            422,
+            "VALIDATION_FAILED",
+            "同一周不能混用时段、日预算和周预算，请按完整周切换或先移除例外。",
+        )
+    mode: Mode = next(iter(modes)) if modes else "slots"
+    slots = merged(allowed, cancelled)
+    available = sum(s.end_min - s.start_min for s in slots)
+    if mode == "daily":
+        available = sum(daily)
+    elif weekly is not None:
+        available = weekly
+    return Availability(
+        mode=mode,
+        daily_min=daily if mode == "daily" else None,
+        weekly_min=weekly,
+        rule_items=[r for r in active if r.id in used],
+        rules=merged(allowed),
+        cancelled=merged(cancelled),
+        slots=slots,
+        available_min=available,
+        cap_min=available * 4 // 5,
+    )
+
+
+def weekly_excess(times: Availability, scheduled_min: int) -> int:
+    return max(0, scheduled_min - times.cap_min)
+
+
+def current_conflicts(plan: Plan | None, times: Availability, now: int) -> list[str]:
     if not plan:
         return []
     problems = []
-    if plan.scheduled_min > cap:
-        problems.append(f"原计划超过本周安排上限 {plan.scheduled_min - cap} 分钟。")
+    if excess := weekly_excess(times, plan.scheduled_min):
+        problems.append(f"原计划超过本周安排上限 {excess} 分钟。")
+    spent = [0] * 7
     for item in plan.items:
-        begin = item.start
-        if item.completed or begin is None:
+        if not item.placed:
+            continue
+        if item.day and times.daily_min is not None:
+            spent[item.day.weekday()] += item.minutes
+        if item.completed:
             continue
         name = ("已锁定的" if item.locked else "") + "「" + item.title + "」"
-        if not any(s.span[0] <= begin and begin + item.minutes <= s.span[1] for s in slots):
-            problems.append(name + "不在可用时段内。")
-        elif begin < now and now < DAY * 7:
-            problems.append(name + "的原定开始时间已过。")
+        begin = item.start
+        if plan.mode != times.mode:
+            problems.append(name + "的安排方式已变，请重新预览。")
+        elif begin is not None:
+            if not any(
+                s.span[0] <= begin and begin + item.minutes <= s.span[1] for s in times.slots
+            ):
+                problems.append(name + "不在可用时段内。")
+            elif begin < now and now < DAY * 7:
+                problems.append(name + "的原定开始时间已过。")
+        elif item.day and item.day.weekday() < now // DAY < 7:
+            problems.append(name + "的原定日期已过。")
+    if times.daily_min is not None:
+        for index, (used, limit) in enumerate(zip(spent, times.daily_min, strict=True)):
+            if used > limit:
+                problems.append(
+                    f"周{'一二三四五六日'[index]}原计划超出日预算 {used - limit} 分钟。"
+                )
     return problems
-
-
-def rules_for(db: Connection, uid: int, week: date) -> tuple[list[Slot], list[Slot]]:
-    rows = db.execute(
-        text("""SELECT DISTINCT ON (scope) scope, slots FROM time_rules
-                WHERE user_id=:uid AND week_start<=:week AND (scope='future' OR week_start=:week)
-                ORDER BY scope, week_start DESC"""),
-        {"uid": uid, "week": week},
-    )
-    sets = {r.scope: [Slot.model_validate(s) for s in r.slots] for r in rows}
-    return sets.get("future", []), sets.get("once", [])
 
 
 def read_calendar(db: Connection, ctx: Context, week: date) -> Calendar:
     ctx.check_week(week)
-    rules, cancelled = rules_for(db, ctx.uid, week)
-    slots = merged(rules, cancelled)
-    available = sum(s.end_min - s.start_min for s in slots)
-    cap = available * 4 // 5
+    times = expand(load_rules(db, ctx, week), week)
     today = ctx.now.date()
     now = ctx.minute(week)
     versions = read_versions(db, ctx, week, "current")
@@ -219,7 +391,8 @@ def read_calendar(db: Connection, ctx: Context, week: date) -> Calendar:
         text("""
         SELECT count(DISTINCT t.id) FROM tasks t JOIN task_goals l ON (l.user_id,l.task_id)=(t.user_id,t.id)
         JOIN goals g ON (g.user_id,g.id)=(l.user_id,l.goal_id)
-        WHERE t.user_id=:uid AND t.state='pending' AND g.state='active'
+        WHERE t.user_id=:uid AND t.state='pending' AND NOT t.needs_review AND g.state='active'
+          AND g.deleted_at IS NULL AND NOT l.skipped
     """),
         {"uid": ctx.uid},
     ).scalar_one()
@@ -230,12 +403,8 @@ def read_calendar(db: Connection, ctx: Context, week: date) -> Calendar:
         sample_clock=ctx.sample,
         timezone=str(ctx.now.tzinfo),
         input_revision=ctx.revision,
-        rules=rules,
-        cancelled=cancelled,
-        slots=slots,
-        available_min=available,
-        cap_min=cap,
+        **times.model_dump(),
         current=current,
-        conflicts=current_conflicts(current, slots, cap, now),
+        conflicts=current_conflicts(current, times, now),
         active_tasks=active,
     )

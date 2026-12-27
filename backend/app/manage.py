@@ -30,6 +30,11 @@ def grant_runtime(db: Connection, settings: Settings) -> None:
             END IF;
         END $grant$;
         GRANT USAGE ON SCHEMA public TO skillpath_app;
+        -- New column grants alone cannot narrow an older table-wide INSERT grant.
+        -- Restore the current allowlists in library.grant and journals.grant below.
+        REVOKE INSERT ON difficulty_actions,journals,outcomes,working_drafts,
+            library_changes,library_positions,library_versions,material_reviews,
+            resources,resource_items FROM skillpath_app;
         GRANT SELECT ON users, goals, tasks, task_goals, task_links, study_records,
                         topics, topic_edges, resources, resource_items, item_topics,
                         goal_templates TO skillpath_app;
@@ -61,11 +66,37 @@ def grant_runtime(db: Connection, settings: Settings) -> None:
     """)
     )
 
+    from app import (
+        accounts,
+        config,
+        goal_management,
+        journals,
+        knowledge_admin,
+        library,
+        plans,
+        privacy,
+        services,
+    )
+
+    for module in (
+        accounts,
+        config,
+        goal_management,
+        knowledge_admin,
+        plans,
+        library,
+        journals,
+        services,
+        privacy,
+    ):
+        module.grant(db)
+
 
 def bootstrap(settings: Settings, sample: str | None = None) -> dict[str, int]:
     if sample is not None and (settings.environment != "demo" or sample != "prototype"):
         raise ValueError("--sample prototype 只用于独立 demo 环境。")
     catalog = Catalog.load()
+    additions = catalog.additions()
     admin = settings.engine(admin=True)
     try:
         with admin.begin() as db:
@@ -79,6 +110,8 @@ def bootstrap(settings: Settings, sample: str | None = None) -> dict[str, int]:
             insert_catalog(db, catalog)
             if settings.environment == "test" or sample == "prototype":
                 release_reviewed_sample(db, catalog)
+            # A separate receipt preserves the reviewed monthly catalog and local edits.
+            insert_catalog(db, additions, package="python-v1")
             if sample:
                 insert_demo(db, settings)
             counts = {
@@ -117,7 +150,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     if args.action == "check-seed":
         pack = Catalog.load()
         print(pack.version, "· 资源包清单，发布状态以所在环境数据库为准")
-        for item in pack.items:
+        for item in [*pack.items, *pack.additions().items]:
             print(f"{item.title} ({item.minutes} min) {item.url}")
         return
     if args.action == "exercises":

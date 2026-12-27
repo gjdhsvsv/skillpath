@@ -7,8 +7,10 @@ import {
 } from '@lucide/vue'
 import { useAccount } from './store'
 import { explain, status } from './api'
-import { learning, optionsOf, type Domain, type Form, type Goal, type Preview, type Route } from './learning'
-import { useGoalDraft } from './useGoalDraft'
+import {
+  learning, MONTHLY, optionsOf, type Domain, type Form, type Goal, type GoalSuggestion, type Preview, type Route,
+} from './learning'
+import { useGoalDraft, useGoalPresets } from './useGoalDraft'
 import LearningStages from './LearningStages.vue'
 import GoalAssistant from './GoalAssistant.vue'
 import StartStudy from './StartStudy.vue'
@@ -19,7 +21,9 @@ const route = useRoute()
 const router = useRouter()
 const sessionToken = account.session!.csrf_token
 const api = learning(sessionToken)
-const domain = ref<Domain>()
+const domains = ref<Domain[]>([])
+const domain = computed(() => domains.value.find(d => d.id === 'python'))
+const selectedDomain = computed(() => domains.value.find(d => d.id === form.domain_id))
 const goal = ref<Goal>()
 const preview = ref<Preview>()
 const confirmed = ref<Route>()
@@ -28,7 +32,10 @@ const busy = ref(false)
 const committing = ref(false)
 const issue = ref('')
 const result = ref<HTMLElement>()
-const preset = computed(() => domain.value?.presets[0])
+const mediaLabels = {
+  course: '课程', video: '视频', book: '教材', document: '文档',
+  project: '项目', tutorial: '教程', reference: '参考资料',
+}
 const modes = [
   { label: '使用预设', value: 'preset' },
   { label: '一句话描述', value: 'sentence' },
@@ -36,12 +43,16 @@ const modes = [
 ] as const
 
 const form = reactive<Form>({
-  mode: 'preset', analysis_id: null, description: '', title: '', criteria: '', deadline: null,
+  kind: 'project', domain_id: 'python', priority: 3, experience: '', target_topic_ids: [],
+  media_types: [], excluded_media_types: [],
+  required_level: 'applied', reuse_confirmed: true,
+  mode: 'preset', template_id: null, analysis_id: null, description: '', title: '', criteria: '', deadline: null,
   known_topic_ids: [], language: 'any', free_only: true, preferred_language: null,
   session_min: null, selected_resources: {},
 })
 onBeforeRouteLeave(to => !committing.value || !account.session || to.path === '/login')
 const editor = useGoalDraft(api, form)
+const { presets, preset, startingPoints, changeMode, editSuggestion, restore } = useGoalPresets(form, domain)
 const sessionMinutes = computed({
   get: () => form.session_min ?? '',
   set: (value: string | number) => { form.session_min = value === '' ? null : Number(value) },
@@ -49,36 +60,55 @@ const sessionMinutes = computed({
 const { message, error, conflict } = editor
 const plan = computed(() => preview.value?.plan)
 const steps = computed(() => (confirmed.value?.stages ?? plan.value?.stages ?? []).flatMap(s => s.steps))
-const first = computed(() => steps.value.find(s => s.state !== 'completed'))
-const minutes = computed(() => steps.value.reduce((sum, step) => sum + step.minutes, 0))
+const first = computed(() => steps.value.find(s => s.state !== 'completed' && s.state !== 'skipped'))
+const minutes = computed(() => steps.value.reduce((sum, step) => sum + (step.state === 'skipped' ? 0 : step.minutes), 0))
 
-function mode(value: Form['mode']) {
-  form.analysis_id = null
-  form.mode = value
-  form.title = value === 'preset' ? preset.value!.title : ''
-  form.criteria = value === 'preset' ? preset.value!.criteria : ''
+function mode(value: Form['mode'], id?: string) {
+  changeMode(value, id)
   issue.value = ''
 }
 watch(form, () => { preview.value = undefined }, { flush: 'sync' })
-watch(() => [form.language, ...form.known_topic_ids], () => {
+watch(() => form.domain_id, () => {
+  if (!ready.value) return
+  form.target_topic_ids = []
+  form.known_topic_ids = []
+}, { flush: 'sync' })
+watch(() => [form.language, form.free_only, ...form.excluded_media_types, ...form.known_topic_ids,
+  ...form.target_topic_ids, form.required_level, form.reuse_confirmed], () => {
+  // Restore the entire draft first. JSON field order must not invalidate saved choices.
+  if (!ready.value) return
   form.selected_resources = {}
+  form.media_types = form.media_types?.filter(code => !form.excluded_media_types.includes(code))
   if (form.language !== 'any') form.preferred_language = null
 }, { flush: 'sync' })
 
 onMounted(async () => {
   try {
-    domain.value = await api.domain()
+    domains.value = await api.domains()
     if (route.params.id) {
       const current = await api.goal(String(route.params.id))
       goal.value = current
-      if (current.state === 'active') confirmed.value = await api.route(current.id)
+      form.domain_id = current.domain_id
+      form.kind = current.kind
+      if (current.state !== 'pending') confirmed.value = await api.route(current.id)
       else {
+        form.mode = current.template_id ? 'preset' : 'manual'
+        form.template_id = current.template_id
         Object.assign(form, current.options)
+        restore()
         await showPreview(false)
       }
     } else {
       mode('preset')
-      await editor.open()
+      const defaults = domain.value?.defaults
+      if (!route.query.draft && defaults) {
+        form.preferred_language = defaults.preferred_language ?? null
+        form.free_only = defaults.free_only ?? true
+        form.media_types = defaults.media_types ?? []
+        form.session_min = defaults.session_min ?? null
+        form.experience = defaults.foundation ?? ''
+      }
+      await editor.open(restore)
     }
     ready.value = true
   } catch (err) {
@@ -94,7 +124,7 @@ async function showPreview(focus = true) {
     if (!goal.value && !(await editor.flush(true))) return
     preview.value = goal.value
       ? await api.previewSaved(goal.value, optionsOf(form))
-      : await api.preview(form, preset.value!.id)
+      : await api.preview(form)
     if (focus) {
       await nextTick()
       result.value?.focus({ preventScroll: true })
@@ -114,11 +144,9 @@ async function choose(ordinal: number, id: string) {
   await showPreview(false)
 }
 
-function editCandidate({ title, criteria, analysis_id }: { title: string; criteria: string | null; analysis_id?: string }) {
-  mode('manual')
-  form.analysis_id = analysis_id ?? null
-  form.title = title
-  form.criteria = criteria ?? ''
+function editCandidate(suggestion: GoalSuggestion) {
+  editSuggestion(suggestion)
+  issue.value = ''
   window.scrollTo(0, 0)
 }
 
@@ -141,6 +169,7 @@ async function accept(saveOnly: boolean) {
     if (!saveOnly && account.session?.csrf_token === sessionToken) {
       const routeData = await api.confirm(goal.value.id, shown.input_revision, shown.goal.options)
       if (route.params.id === goal.value.id) {
+        goal.value = await api.goal(goal.value.id)
         confirmed.value = routeData
         window.scrollTo(0, 0)
       }
@@ -184,30 +213,38 @@ async function discard() {
     <p v-if="issue" class="issue" role="alert">{{ issue }}</p>
     <p v-if="!ready && !issue" role="status">正在准备学习材料…</p>
     <div v-if="ready && confirmed && goal" class="route-read">
-      <p class="caption">Python · 已确认路线</p>
+      <p class="caption">{{ selectedDomain?.title }} · 已确认路线</p>
       <h1>{{ goal.title }}</h1>
       <p>{{ goal.criteria }}</p>
-      <section v-if="first" class="first-step">
+      <div class="study-line goal-tools">
+        <RouterLink :to="{path: '/goals', query: {id: goal.id}}" class="study-link">管理目标与任务</RouterLink>
+        <RouterLink :to="{path: '/knowledge', query: {goal_id: goal.id}}" class="study-link">查看知识图谱</RouterLink>
+        <RouterLink :to="{path: '/resources', query: {goal_id: goal.id}}" class="study-link">查看或更换材料</RouterLink>
+      </div>
+      <section v-if="first && goal.state === 'active'" class="first-step">
         <div>
           <span class="caption">{{ first === steps[0] ? '从这里开始' : '接下来' }} · {{ first.minutes }} 分钟</span>
           <h2>{{ first.title }}</h2>
           <p>{{ first.completion_rule }}</p>
         </div>
         <div class="actions">
-          <a v-if="first.material" class="primary" :href="first.material.url" target="_blank" rel="noopener noreferrer">
+          <span v-if="first.material && !first.material.url">{{ first.material.title }} · {{ first.material.location || '线下材料' }}</span>
+          <a v-if="first.material?.url" class="primary" :href="first.material.url" target="_blank" rel="noopener noreferrer">
             {{ first === steps[0] ? '打开第一节' : '打开下一节' }} <ExternalLink :size="16" />
           </a>
-          <StartStudy v-if="first.task_id" :title="first.title" :task-id="first.task_id" />
-          <RouterLink to="/exercises" class="secondary">查看练习素材</RouterLink>
+          <RouterLink v-if="first.state === 'review'" to="/privacy?tab=bin" class="secondary">复核完成依据</RouterLink>
+          <StartStudy v-else-if="first.task_id && first.material" :title="first.title" :task-id="first.task_id" :material="first.material" />
+          <RouterLink v-else class="secondary" :to="{path: '/resources', query: {goal_id: goal.id}}">重新选材</RouterLink>
+          <RouterLink v-if="goal.template_id === MONTHLY" to="/exercises" class="secondary">查看练习素材</RouterLink>
           <RouterLink to="/calendar" class="secondary">安排学习时间</RouterLink>
         </div>
       </section>
       <h2>学习路线 <small>{{ steps.length }} 步 · 约 {{ minutes }} 分钟</small></h2>
       <LearningStages :stages="confirmed.stages" :busy="false" />
     </div>
-    <div v-else-if="ready && domain && preset" class="editor-grid">
+    <div v-else-if="ready && domain" class="editor-grid">
       <form class="goal-form" @submit.prevent="showPreview()">
-        <p class="caption">Python · 项目练习</p>
+        <p class="caption">{{ selectedDomain?.title }} · {{ form.kind === 'project' ? '项目练习' : form.kind === 'course' ? '课程学习' : '技能学习' }}</p>
         <h1>{{ goal ? '继续选材' : '新建学习目标' }}</h1>
         <fieldset :disabled="busy">
           <template v-if="!goal">
@@ -220,22 +257,56 @@ async function discard() {
             <template v-if="form.mode === 'sentence'">
               <label>想学什么
                 <textarea v-model="form.description" rows="4" maxlength="1000" required
-                  placeholder="我想用 Python 把门店的 Excel 月报合并到一起。"></textarea>
+                  placeholder="我想用 Python 做什么？希望最后能独立完成什么？"></textarea>
               </label>
-              <p class="hint">预览只在本机匹配月报练习。你可以修改建议，或直接使用预设。</p>
+              <p class="hint">预览时会在本机尝试匹配已安装的目标。你可以修改建议，或直接使用预设。</p>
               <GoalAssistant :api="api" :form="form" :current-draft="currentDraft"
-                @adopt="editCandidate" />
+                @adopt="editCandidate({ source: 'ai', goal: $event })" />
             </template>
             <template v-else>
+              <label v-if="form.mode === 'preset' && presets.length > 1">预设目标
+                <select :value="form.template_id" @change="mode('preset', ($event.target as HTMLSelectElement).value)">
+                  <option v-for="item in presets" :key="item.id" :value="item.id">{{ item.title }}</option>
+                </select>
+              </label>
+              <aside v-if="form.description.trim()" class="hint original-goal" aria-label="原始目标描述">
+                <strong>对照原话核对完成条件</strong>
+                <p>{{ form.description }}</p>
+                请核对完成条件和时间要求。目标日期可在「已会内容与选材偏好」中设置。
+                <button v-if="preset" class="inline-link" type="button" @click="mode('manual')">解除预设绑定</button>
+              </aside>
               <button v-if="form.analysis_id" class="inline-link" type="button" @click="mode('manual')">
                 放弃 AI 建议，重新手填
               </button>
               <label>学习目标
-                <input v-model="form.title" maxlength="200" placeholder="例如，合并不同门店的月报" required />
+                <input v-model="form.title" maxlength="200" placeholder="想独立完成什么？" required />
               </label>
               <label>怎样算完成
-                <textarea v-model="form.criteria" rows="3" maxlength="1000" placeholder="留空沿用月报练习的完成条件"></textarea>
+                <textarea v-model="form.criteria" rows="3" maxlength="1000" :required="!!form.target_topic_ids.length"
+                  :placeholder="form.mode === 'preset' ? '留空沿用预设的完成条件' : '怎样检查自己的成果？'"></textarea>
               </label>
+              <template v-if="form.mode === 'manual'">
+                <label>目标类型
+                  <select v-model="form.kind" @change="form.required_level = form.kind === 'course' ? 'understood' : 'applied'">
+                    <option value="project">成果型</option><option value="skill">技能型</option><option value="course">课程型</option>
+                  </select>
+                </label>
+                <label v-if="domains.length > 1">学习领域
+                  <select v-model="form.domain_id"><option v-for="d in domains" :key="d.id" :value="d.id">{{ d.title }}</option></select>
+                </label>
+                <fieldset class="topic-picks">
+                  <legend>想学的知识点</legend>
+                  <p class="hint">只选目标即可，系统会补上必需的前置知识。<template v-if="!form.description.trim() && !form.analysis_id">不选时会尝试匹配已安装的目标。</template></p>
+                  <label v-for="topic in selectedDomain?.topics" :key="topic.id" class="check">
+                    <input v-model="form.target_topic_ids" type="checkbox" :value="topic.id" />{{ topic.name }}
+                  </label>
+                </fieldset>
+                <label v-if="form.target_topic_ids.length">学习要求
+                  <select v-model="form.required_level">
+                    <option value="understood">能理解并解释</option><option value="applied">能独立应用</option>
+                  </select>
+                </label>
+              </template>
             </template>
           </template>
           <template v-else>
@@ -245,8 +316,16 @@ async function discard() {
           <details class="constraints">
             <summary><SlidersHorizontal :size="16" />已会内容与选材偏好 <small>选填</small></summary>
             <div class="constraints-body">
-              <p>已会的基础可以跳过</p>
-              <label v-for="topic in domain.starting_points" :key="topic.id" class="check">
+              <label v-if="!goal">已有基础
+                <textarea v-model="form.experience" rows="2" maxlength="400" placeholder="例如，学过 C，第一次使用 Python"></textarea>
+                <span class="hint">仅作背景记录。其他语言的经验不会自动转成已掌握的知识点。</span>
+              </label>
+              <label v-if="!goal">优先级
+                <select v-model="form.priority"><option v-for="v in [5,4,3,2,1]" :key="v" :value="v">{{ v }}{{ v === 3 ? ' · 默认' : v === 5 ? ' · 最高' : '' }}</option></select>
+              </label>
+              <label class="check"><input v-model="form.reuse_confirmed" type="checkbox" />复用已确认的能力</label>
+              <p v-if="startingPoints.length">已会的基础可以跳过，最后的练习会保留。</p>
+              <label v-for="topic in startingPoints" :key="topic.id" class="check">
                 <input v-model="form.known_topic_ids" type="checkbox" :value="topic.id" />
                 {{ topic.name }}
               </label>
@@ -266,7 +345,22 @@ async function discard() {
               <label v-if="!goal">目标日期
                 <input v-model="form.deadline" type="date" />
               </label>
-              <p class="hint">本次仅推荐已复核的免费材料。</p>
+              <label class="check"><input v-model="form.free_only" type="checkbox" />只看已注明免费的材料</label>
+              <details>
+                <summary>优先考虑的材料形式</summary>
+                <p>偏好的形式缺少合适章节时，仍可推荐其他形式。</p>
+                <label v-for="(title, code) in mediaLabels" :key="code" class="check">
+                  <input type="checkbox" v-model="form.media_types" :value="code"
+                         :disabled="form.excluded_media_types.includes(code)" />{{ title }}
+                </label>
+              </details>
+              <details>
+                <summary>排除的材料形式（已选 {{ form.excluded_media_types.length }} 项）</summary>
+                <p>主课、补充材料和换课都排除这些形式。没有合适的章节时会标明缺口。</p>
+                <label v-for="(title, code) in mediaLabels" :key="code" class="check">
+                  <input type="checkbox" v-model="form.excluded_media_types" :value="code" />{{ title }}
+                </label>
+              </details>
             </div>
           </details>
           <button class="primary preview-btn" :disabled="conflict">
@@ -284,9 +378,11 @@ async function discard() {
           <p class="caption">{{ plan.stages.length }} 个阶段 · {{ steps.length }} 步 · 约 {{ minutes }} 分钟</p>
           <h2>{{ preview.goal.title }}</h2>
           <p>{{ preview.goal.criteria }}</p>
-          <button v-if="!goal && form.mode === 'sentence'" class="inline-link" @click="editCandidate(preview.goal)">编辑建议</button>
+          <button v-if="!goal && form.mode === 'sentence'" class="inline-link"
+            @click="editCandidate({ source: 'local', goal: preview.goal })">编辑建议</button>
           <div v-if="plan.gaps.length" class="issue" role="status">
-            有 {{ plan.gaps.length }} 项缺少合适的材料。可以调整语言限制，或先保存目标。
+            有 {{ plan.gaps.length }} 项缺少合适的材料。请核对语言、费用和排除的材料形式，或导入自己的材料。
+            <RouterLink class="study-link" to="/resources">导入材料</RouterLink>
           </div>
           <div class="actions">
             <button v-if="!plan.gaps.length" class="primary" :disabled="busy" @click="accept(false)">
@@ -294,28 +390,43 @@ async function discard() {
             </button>
             <button v-if="!goal" class="secondary" :disabled="busy" @click="accept(true)">只保存目标</button>
           </div>
-          <p class="hint">确认后即可打开第一节。你可以稍后再安排学习时间。</p>
+          <p v-if="!plan.gaps.length" class="hint">确认后即可打开第一节。你可以稍后再安排学习时间。</p>
           <LearningStages :stages="plan.stages" :busy="busy" @select="choose" />
         </template>
         <template v-else-if="preview?.missing.length">
           <h2>还需要确认一下</h2>
           <p v-for="(question, i) in preview.missing" :key="i">{{ question }}</p>
-          <button class="secondary" @click="mode('preset')">使用月报预设</button>
+          <button v-if="presets.length" class="secondary" @click="mode('preset')">
+            {{ presets.length === 1 && presets[0].id === MONTHLY ? '使用月报预设' : '选择预设目标' }}
+          </button>
         </template>
+        <div v-else-if="form.mode === 'manual' && form.target_topic_ids.length" class="route-intro">
+          <p class="caption">自选路线 · {{ selectedDomain?.title }}</p>
+          <h2>{{ goal?.title || form.title || '为自己定一个可检验的目标' }}</h2>
+          <p>已选 {{ form.target_topic_ids.length }} 个知识点。预览会列出需要的基础、可用材料和练习顺序。</p>
+        </div>
         <div v-else class="route-intro">
-          <div class="file-art" aria-hidden="true">
+          <div v-if="preset?.id === MONTHLY" class="file-art" aria-hidden="true">
             <div><FileSpreadsheet :size="26" />门店甲</div>
             <div><FileSpreadsheet :size="26" />门店乙</div>
             <ArrowRight :size="22" />
             <div><ListChecks :size="26" />汇总表</div>
           </div>
           <p class="caption">本次练习</p>
-          <h2>{{ preset.title }}</h2>
-          <p>从几份列名不同的表格出发，用 Python 得到一份能核对、下个月还能复用的汇总表。</p>
-          <RouterLink class="inline-link" to="/exercises">查看练习素材 <ArrowRight :size="15" /></RouterLink>
+          <h2>{{ goal?.title || form.title || preset?.title || '为自己定一个可检验的目标' }}</h2>
+          <template v-if="preset?.id === MONTHLY">
+            <p>从几份列名不同的表格出发，用 Python 得到一份能核对、下个月还能复用的汇总表。</p>
+            <RouterLink class="inline-link" to="/exercises">查看练习素材 <ArrowRight :size="15" /></RouterLink>
+          </template>
+          <p v-else>{{ goal?.criteria || form.criteria || preset?.criteria || '想一想学完后要做出什么成果，以及怎样检查它。' }}</p>
           <p class="hint">预览会列出每一步的章节、用时和练习要求。确认前不会生成正式任务。</p>
         </div>
       </section>
     </div>
   </section>
 </template>
+
+<style scoped>
+.original-goal { overflow-wrap: anywhere; }
+.original-goal p { color: var(--ink); white-space: pre-wrap; margin: 6px 0; }
+</style>

@@ -2,6 +2,9 @@ import { client, type Result } from './api'
 import { requestWriter } from './learning'
 
 export type Scope = 'future' | 'once'
+export type Mode = 'slots' | 'daily' | 'weekly'
+export type RangeScope = Scope | 'range'
+export const modeName = { slots: '弹性时段', daily: '日预算清单', weekly: '周预算清单' }
 export type Decision = 'confirm' | 'reject'
 export interface Slot {
   weekday: number
@@ -11,6 +14,9 @@ export interface Slot {
 
 export interface Entry {
   task_id: string
+  recommendation_id: string | null
+  list_order: number | null
+  old_list_order: number | null
   title: string
   goal_titles: string[]
   day: string | null
@@ -27,6 +33,9 @@ export interface Entry {
 
 export interface Plan {
   id: string
+  mode: Mode
+  source: string
+  restore_from_id: string | null
   version_no: number
   base_plan_id: string | null
   input_revision: number
@@ -40,7 +49,65 @@ export interface Plan {
   items: Entry[]
 }
 
+export interface TimeChange {
+  scope: RangeScope
+  operation?: 'add' | 'cancel' | 'replace'
+  start_date?: string | null
+  end_date?: string | null
+  slots?: Slot[]
+  daily_min?: number[] | null
+  weekly_min?: number | null
+  copy_from_week?: string
+}
+
+export interface Rule extends TimeChange {
+  id: string
+  version: number
+  week_start: string
+  slots: Slot[]
+}
+
+export interface EditRef {
+  id: string
+  etag: string
+}
+
+export interface CalendarDraft {
+  panel: 'grid' | 'daily' | 'weekly' | 'exception' | 'copy'
+  grid: { scope: Scope; slots: Slot[] }
+  daily: number[]
+  weekly: number
+  repeat: boolean
+  scope: RangeScope
+  first: string
+  last: string
+  operation: 'add' | 'cancel'
+  start: number
+  end: number
+  from: string
+  edit?: EditRef
+}
+
+export interface LockChange {
+  task_id: string
+  recommendation_id: string | null
+  locked: boolean
+}
+
+export interface Proposal {
+  restore_from_id?: string
+  lock_changes?: LockChange[]
+  adjustments?: { recommendation_id: string }[]
+  reorder?: boolean
+}
+
 export interface Calendar {
+  mode: Mode
+  daily_min: number[] | null
+  weekly_min: number | null
+  rule_items: Rule[]
+  reviews: { task_id: string; recommendation_id: string; title: string; estimated_min: number }[]
+  unavailable: string[]
   week_start: string
   today: string
   now_min: number
@@ -59,6 +126,19 @@ export interface Calendar {
 
 export const days = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
 export const cellsPerDay = 48
+
+export function entryKey(item: Entry) {
+  return item.recommendation_id ?? item.task_id
+}
+
+export function position(item: Entry, old = false) {
+  const date = old ? item.old_day : item.day
+  const minute = old ? item.old_start_min : item.start_min
+  const rank = old ? item.old_list_order : item.list_order
+  const label = date ? days[weekday(date)] : '周清单'
+  if (rank != null) return label + ' 第 ' + rank + ' 项'
+  return date && minute != null ? label + ' ' + clock(minute) : '待安排'
+}
 
 // Calendar dates are local civil days. Never reinterpret them in the browser's time zone.
 export function offsetDay(day: string, offset: number) {
@@ -111,13 +191,23 @@ export function calendarApi(token: string) {
     async load(week?: string) {
       return (await client.get<Result<Calendar>>('/calendar', { params: { start_day: week } })).data.data
     },
-    async save(cal: Calendar, scope: Scope, slots: Slot[]) {
-      return (await post<Calendar>('post', '/calendar/rules', {
-        input_revision: cal.input_revision, week_start: cal.week_start, scope, slots,
-      })).data.data
+    async rule(id: string) {
+      const response = await client.get<Result<Rule>>('/calendar/rules/' + id)
+      return { rule: response.data.data, etag: String(response.headers.etag) }
     },
-    async preview(cal: Calendar) {
+    async save(cal: Calendar, change: TimeChange, edit?: EditRef, source?: { key: string; etag: string }) {
+      const path = edit ? '/calendar/rules/' + edit.id : '/calendar/rules'
+      return (await post<Calendar>(edit ? 'patch' : 'post', path, {
+        ...change, input_revision: cal.input_revision, week_start: cal.week_start,
+        timezone: cal.timezone, source,
+      }, edit?.etag)).data.data
+    },
+    async remove(edit: EditRef) {
+      await post('delete', '/calendar/rules/' + edit.id, undefined, edit.etag)
+    },
+    async preview(cal: Calendar, changes: Proposal = {}) {
       return (await post<Plan>('post', '/plans/previews', {
+        ...changes,
         week_start: cal.week_start, input_revision: cal.input_revision,
         base_plan_id: cal.current?.id ?? null,
       })).data.data

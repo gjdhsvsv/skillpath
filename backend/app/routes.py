@@ -8,10 +8,10 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, PositiveInt
 from sqlalchemy import Connection, text
 
-from app.auth import Current
-from app.goals import Goal, Preview, owned_goal, preview_of
+from app.auth import Current, lock_current
+from app.goals import Goal, Preview, goal_plan, owned_goal, preview_of
 from app.http import Database, Problem, Result
-from app.route_planner import RouteOptions, RoutePlan, Step, plan_route, reviewed_chapters
+from app.route_planner import RouteOptions, RoutePlan, Step, reviewed_chapters
 from app.study_options import Fragment, fragments
 from app.week import planning_context
 from app.writes import begin_write, fingerprint
@@ -56,10 +56,16 @@ def stale() -> Problem:
 
 
 def with_options(goal: Goal, body: RoutePreview | Confirm) -> Goal:
-    if goal.state != "pending" or not goal.template_id:
+    if goal.state != "pending" or not (goal.template_id or goal.options.target_topic_ids):
         raise stale()
     options = body.model_dump(include=set(RouteOptions.model_fields), exclude_unset=True)
-    return goal.model_copy(update={"options": goal.options.model_copy(update=options)})
+    merged = goal.options.model_copy(update=options)
+    if (
+        merged.target_topic_ids != goal.options.target_topic_ids
+        or merged.required_level != goal.options.required_level
+    ):
+        raise stale()
+    return goal.model_copy(update={"options": merged})
 
 
 @router.post("/recommendations")
@@ -72,9 +78,7 @@ def recommend(
         data = fragments(db, current.user_id, body)
     else:
         _, goal = owned_goal(db, current.user_id, body.goal_id)
-        if not goal.template_id:
-            raise Problem(422, "INVALID_REFERENCE", "该样例没有月报路线。")
-        plan = plan_route(db, goal.options)
+        plan = goal_plan(db, goal, current.user_id)
         data = {
             "items": [stage.model_dump(mode="json", exclude={"steps"}) for stage in plan.stages],
             "gaps": plan.gaps,
@@ -94,7 +98,60 @@ def preview_route(
     _, goal = owned_goal(db, current.user_id, goal_id)
     if body.goal_version != goal.version:
         raise stale()
-    return Result(data=preview_of(db, with_options(goal, body)), trace_id=request.state.trace_id)
+    return Result(
+        data=preview_of(db, with_options(goal, body), current.user_id),
+        trace_id=request.state.trace_id,
+    )
+
+
+def attach_task(db: Connection, uid: int, step: Step, parents: list[int]) -> int:
+    """Only share unfinished exercises with the same material, rule and exact prerequisites."""
+    if step.material is None:
+        raise Problem(409, "MATERIAL_GAP", "还有步骤缺少合适材料，请调整选材条件。")
+    params = {
+        "uid": uid,
+        "title": step.title,
+        "minutes": step.minutes,
+        "topic": step.topic_id,
+        "item": step.material.item_id,
+        "device": step.device,
+        "rule": step.completion_rule,
+        "reason": step.reason,
+        "parents": sorted(parents),
+    }
+    existing = db.scalar(
+        text("""
+        SELECT t.id FROM tasks t
+         WHERE t.user_id=:uid AND t.state='pending' AND t.topic_code=:topic AND t.item_code=:item
+           AND t.completion_rule=:rule AND t.device=:device AND t.estimated_min=:minutes
+           AND ARRAY(SELECT before_id FROM task_links WHERE user_id=:uid AND after_id=t.id
+                     ORDER BY before_id)=CAST(:parents AS bigint[])
+           AND EXISTS (SELECT 1 FROM task_goals l JOIN goals g ON (g.user_id,g.id)=(l.user_id,l.goal_id)
+             WHERE l.user_id=:uid AND l.task_id=t.id AND NOT l.skipped AND g.state IN ('active','paused'))
+         ORDER BY t.id LIMIT 1
+    """),
+        params,
+    )
+    if existing is not None:
+        return existing
+    tid = db.execute(
+        text("""
+        INSERT INTO tasks (user_id,title,estimated_min,state,topic_code,item_code,
+                           device,completion_rule,reason)
+        VALUES (:uid,:title,:minutes,'pending',:topic,:item,:device,:rule,:reason)
+        RETURNING id
+    """),
+        params,
+    ).scalar_one()
+    if parents:
+        db.execute(
+            text("""
+            INSERT INTO task_links (user_id,before_id,after_id)
+            VALUES (:uid,:before_id,:after_id)
+        """),
+            [{"uid": uid, "before_id": p, "after_id": tid} for p in parents],
+        )
+    return tid
 
 
 def persist_plan(db: Connection, uid: int, gid: int, plan: RoutePlan) -> None:
@@ -115,26 +172,8 @@ def persist_plan(db: Connection, uid: int, gid: int, plan: RoutePlan) -> None:
             },
         ).scalar_one()
         for step in stage.steps:
-            if step.material is None:
-                raise Problem(409, "MATERIAL_GAP", "还有步骤缺少合适材料，请调整选材条件。")
-            tid = db.execute(
-                text("""
-                INSERT INTO tasks (user_id,title,estimated_min,state,topic_code,item_code,
-                                   device,completion_rule,reason)
-                VALUES (:uid,:title,:minutes,'pending',:topic,:item,:device,:rule,:reason)
-                RETURNING id
-            """),
-                {
-                    "uid": uid,
-                    "title": step.title,
-                    "minutes": step.minutes,
-                    "topic": step.topic_id,
-                    "item": step.material.item_id,
-                    "device": step.device,
-                    "rule": step.completion_rule,
-                    "reason": step.reason,
-                },
-            ).scalar_one()
+            parents = [task_ids[b] for b, a in plan.dependencies if a == step.topic_id]
+            tid = attach_task(db, uid, step, parents)
             task_ids[step.topic_id] = tid
             db.execute(
                 text("""
@@ -143,34 +182,29 @@ def persist_plan(db: Connection, uid: int, gid: int, plan: RoutePlan) -> None:
             """),
                 {"uid": uid, "tid": tid, "gid": gid, "sid": stage_id, "ordinal": len(task_ids)},
             )
-    if plan.dependencies:
-        db.execute(
-            text("""
-            INSERT INTO task_links (user_id,before_id,after_id)
-            VALUES (:uid,:before_id,:after_id)
-        """),
-            [
-                {"uid": uid, "before_id": task_ids[before], "after_id": task_ids[after]}
-                for before, after in plan.dependencies
-            ],
-        )
 
 
 def saved_route(db: Connection, uid: int, gid: int, goal_id: UUID) -> SavedRoute:
-    chapters = reviewed_chapters(db)
     rows = db.execute(
         text("""
         SELECT s.ordinal, s.title, s.milestone, s.primary_resource_code,
+               ARRAY(SELECT g.route_options FROM task_goals a
+                    JOIN goals g ON (g.user_id,g.id)=(a.user_id,a.goal_id)
+                    WHERE a.user_id=t.user_id AND a.task_id=t.id AND NOT a.skipped
+                      AND (g.id=:gid OR g.state='active')) AS route_limits,
                t.public_id AS task_id, t.topic_code, t.item_code, t.title AS step_title,
-               t.estimated_min, t.device, t.completion_rule, t.reason, t.state
+               t.estimated_min, t.device, t.completion_rule, t.reason,
+               CASE WHEN l.skipped THEN 'skipped' WHEN t.needs_review THEN 'review'
+                    ELSE t.state END AS state
           FROM stages s
-          LEFT JOIN task_goals l ON (l.user_id,l.goal_id,l.stage_id)=(s.user_id,s.goal_id,s.id)
+          LEFT JOIN task_goals l ON (l.user_id,l.goal_id,l.stage_id)=(s.user_id,s.goal_id,s.id) AND NOT l.removed
           LEFT JOIN tasks t ON (t.user_id,t.id)=(l.user_id,l.task_id)
          WHERE s.user_id=:uid AND s.goal_id=:gid
          ORDER BY s.ordinal,l.ordinal
     """),
         {"uid": uid, "gid": gid},
-    )
+    ).all()
+    chapters = reviewed_chapters(db, uid, item_ids=[r.item_code for r in rows if r.item_code])
     stages: dict[int, SavedStage] = {}
     for row in rows:
         if row.ordinal not in stages:
@@ -182,7 +216,10 @@ def saved_route(db: Connection, uid: int, gid: int, goal_id: UUID) -> SavedRoute
             )
         if row.task_id:
             chapter = chapters.get((row.item_code, row.topic_code))
-            if chapter and chapter.guidance != row.completion_rule:
+            if chapter and (
+                chapter.guidance != row.completion_rule
+                or (row.state == "pending" and not chapter.serves(row.route_limits))
+            ):
                 chapter = None
             if chapter and chapter.resource_id == row.primary_resource_code:
                 stages[row.ordinal].primary_title = chapter.resource_title
@@ -214,11 +251,13 @@ def confirm_route(
     db: Database,
 ) -> Result[SavedRoute]:
     uid = current.user_id
+    lock_current(db, request, current)
     write = begin_write(request, response, db, uid, body)
+    planning_context(db, uid, write=True)
     gid, goal = owned_goal(db, uid, goal_id, lock=True)
     if not write.replay:
         edited = with_options(goal, body)
-        preview = preview_of(db, edited)
+        preview = preview_of(db, edited, uid)
         if preview.input_revision != body.input_revision or not preview.plan:
             raise stale()
         if preview.plan.gaps:
@@ -230,7 +269,7 @@ def confirm_route(
         persist_plan(db, uid, gid, preview.plan)
         db.execute(
             text("""
-            UPDATE goals SET state='active',version=version+1,route_options=:options,input_revision=:rev
+            UPDATE goals SET state='active',version=version+1,updated_at=now(),route_options=:options,input_revision=:rev
              WHERE user_id=:uid AND id=:gid
         """),
             {

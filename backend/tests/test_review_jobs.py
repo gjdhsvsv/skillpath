@@ -78,6 +78,7 @@ def permit(client, allowed=True):
 
 def report(client, session, description: str | None = TEXT, category="knowledge", key=None):
     body = {"session_id": session["id"], "category": category, "description": description}
+    body["review_auth_rev"] = data(client.get(goals.CONSENTS))["auth_rev"]
     return data(post(client, ISSUES, body, key), 201)
 
 
@@ -187,13 +188,43 @@ def test_review_auth_rev_preserves_local_or_stale_feedback_after_regrant(
         changed = {**request, "description": "筛选后有一行金额不一致。"}
         error(post(client, ISSUES, changed, key), 409, "IDEMPOTENCY_MISMATCH")
     assert not run() and not calls()
-    for options in ({"review_auth_rev": current}, {}):
-        issue = data(post(client, ISSUES, {**body, **options}), 201)
-        assert issue["job_id"] and job(client, issue)["status"] == "queued"
-        assert run(success)
-    assert len(calls()) == 2 and not run()
+    local = data(post(client, ISSUES, body), 201)
+    assert local["job_id"] is None and local["advice"] and not run()
+    issue = data(post(client, ISSUES, {**body, "review_auth_rev": current}), 201)
+    assert issue["job_id"] and job(client, issue)["status"] == "queued"
+    assert run(success) and len(calls()) == 1 and not run()
     for invalid in (-1, True, 1.0, str(current), None):
         error(post(client, ISSUES, {**body, "review_auth_rev": invalid}), 422, "VALIDATION_FAILED")
+
+
+def test_mixed_categories_remain_local_even_on_explicit_submit(client, lesson, run, calls):
+    client.app.state.review_enabled = True
+    body = {
+        "session_id": lesson["id"],
+        "category": "knowledge",
+        "categories": ["knowledge", "condition"],
+        "description": TEXT,
+        "review_auth_rev": permit(client)["auth_rev"],
+    }
+    issue = data(post(client, ISSUES, body), 201)
+    assert not issue["job_id"] and issue["advice"]
+    error(post(client, goals.ANALYSE, submit(issue)), 422, "VALIDATION_FAILED")
+    assert not run() and not calls()
+
+
+def test_manual_review_requires_the_displayed_consent(client, lesson, run, calls):
+    client.app.state.review_enabled = True
+    local = report(client, lesson)
+    permit(client)
+    old = client.get(goals.CONSENTS).headers["etag"]
+    permit(client, False)
+    permit(client)
+    for tag, status, code in ((None, 428, "PRECONDITION_REQUIRED"), (old, 412, "VERSION_MISMATCH")):
+        response = client.post(goals.ANALYSE, json=submit(local), headers=headers(etag=tag))
+        error(response, status, code)
+    assert not run() and not calls()
+    assert data(post(client, goals.ANALYSE, submit(local)), 202)["status"] == "queued"
+    assert run(success) and len(calls()) == 1
 
 
 def test_manual_and_automatic_submission_deduplicate_by_source(client, lesson, run, calls):
@@ -246,7 +277,7 @@ def test_it14_link_does_not_invalidate_or_duplicate_review(
     if phase == "queued":
         link()
     assert run(reviewer) and not run()
-    assert seen == [ReviewInput(topic="Python 合并 Excel 月报", description=TEXT).model_dump()]
+    assert seen == [ReviewInput(topic="自主学习练习", description=TEXT).model_dump()]
     done = job(client, queued)
     assert done["status"] == "succeeded" and done["result"] == ANSWER
     assert done["source_version"] == queued["source_version"] and done["error_code"] is None
@@ -377,15 +408,16 @@ def test_config_changed_in_flight_discards_reply_even_after_restore(
 def test_hidden_candidate_cannot_be_read_replayed_or_accepted(
     client, queued, run, reason, status, code
 ):
-    key = str(uuid4())
-    assert data(post(client, goals.ANALYSE, submit(queued), key), 202) == job(client, queued)
+    original = goals.analysis_key(client)
+    request = dict(json=submit(queued), headers=original)
+    assert data(client.post(goals.ANALYSE, **request), 202) == job(client, queued)
     assert run(success)
     done = job(client, queued)
     assert done["result"] == ANSWER
     invalidate(client, queued, reason)
     hidden = job(client, queued)
     assert hidden["result"] is None and hidden["error_code"] == code
-    assert data(post(client, goals.ANALYSE, submit(queued), key)) == hidden
+    assert data(client.post(goals.ANALYSE, **request)) == hidden
     choice = {"version": done["version"], "decision": "accept"}
     error(post(client, path(queued) + "/decisions", choice), status, code)
     if reason == "revoke":
@@ -556,12 +588,18 @@ def test_goal_permission_change_keeps_queued_review_and_candidate(client, dual, 
 
 def test_review_permission_change_keeps_goal_candidate_without_reparsing(client, dual):
     draft, _ = dual
-    key = str(uuid4())
-    saved = data(post(client, goals.ANALYSE, draft, key))
+    original = goals.analysis_key(client)
+    saved = data(client.post(goals.ANALYSE, json=draft, headers=original))
     assert saved["candidate"] == goals.RESPONSE.candidate.model_dump()
     client.app.state.goal_parser = forbidden
     assert permit(client, False)["items"][0]["allowed"]
-    assert data(post(client, goals.ANALYSE, draft, key)) == saved
+    assert data(client.post(goals.ANALYSE, json=draft, headers=original)) == saved
+    error(
+        client.post(goals.ANALYSE, json=draft, headers={**original, **goals.key()}),
+        412,
+        "VERSION_MISMATCH",
+    )
+    assert data(post(client, goals.ANALYSE, draft)) == saved
     permit(client)
     assert data(post(client, goals.ANALYSE, draft)) == saved
 

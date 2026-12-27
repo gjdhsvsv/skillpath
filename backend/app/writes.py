@@ -27,10 +27,12 @@ class Write:
     replay: str | None
 
     def remember(self, result_ref: str) -> None:
+        # A restore can wait for a session holding the account lock. Its
+        # transaction start (now()) would backdate the change to before that session.
         self.db.execute(
             text("""
-            INSERT INTO request_keys (user_id, operation, request_id, input_tag, result_ref)
-            VALUES (:uid, :operation, :key, :tag, :ref)
+            INSERT INTO request_keys (user_id, operation, request_id, input_tag, result_ref, created_at)
+            VALUES (:uid, :operation, :key, :tag, :ref, clock_timestamp())
         """),
             {
                 "uid": self.uid,

@@ -24,9 +24,9 @@ SESSION_SECONDS = 7 * 24 * 3600
 
 
 class Login(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
     username: str = Field(min_length=1, max_length=64)
-    password: SecretStr = Field(min_length=1, max_length=256)
+    password: SecretStr = Field(min_length=1, max_length=256, repr=False)
 
 
 class Account(BaseModel):
@@ -37,7 +37,7 @@ class Account(BaseModel):
 
 class SessionInfo(BaseModel):
     account: Account
-    csrf_token: str
+    csrf_token: str = Field(repr=False)
 
 
 @dataclass(frozen=True)
@@ -48,21 +48,26 @@ class Identity:
 
 
 class LoginLimit:
-    """One bounded window for the local single-process demo."""
+    """Separate bounded windows for the local single-process login and recovery flows."""
 
     def __init__(self) -> None:
         self.window: deque[float] = deque()
+        self.windows: dict[str, deque[float]] = {"login": self.window}
         self.lock = Lock()
 
-    def check(self) -> None:
+    def check(self, kind: str = "login") -> None:
         with self.lock:
+            window = self.windows.setdefault(kind, deque())
             now = monotonic()
-            while self.window and now - self.window[0] >= 60:
-                self.window.popleft()
-            if len(self.window) >= 20:
-                retry = max(1, int(61 + self.window[0] - now))
-                raise Problem(429, "RATE_LIMITED", f"登录尝试过多，请在 {retry} 秒后重试。", retry)
-            self.window.append(now)
+            while window and now - window[0] >= 60:
+                window.popleft()
+            if len(window) >= 20:
+                retry = max(1, int(61 + window[0] - now))
+                action = "登录" if kind == "login" else "操作"
+                raise Problem(
+                    429, "RATE_LIMITED", f"{action}尝试过多，请在 {retry} 秒后重试。", retry
+                )
+            window.append(now)
 
 
 def check_source(request: Request) -> None:
@@ -74,7 +79,12 @@ def check_source(request: Request) -> None:
         except ValueError:
             origin = ""
     if origin != request.app.state.settings.origin:
-        raise Problem(403, "FORBIDDEN", "请从本机 SkillPath 页面操作。")
+        message = (
+            "请从 SkillPath 站点页面操作。"
+            if request.app.state.settings.environment == "prod"
+            else "请从本机 SkillPath 页面操作。"
+        )
+        raise Problem(403, "FORBIDDEN", message)
 
 
 def token_hash(raw: str) -> str:
@@ -92,7 +102,7 @@ def find_identity(db: Connection, raw: str) -> Identity | None:
         text("""
         SELECT u.id AS user_id, u.public_id, u.username, u.role, s.id AS session_id
           FROM login_sessions s JOIN users u ON u.id = s.user_id
-         WHERE s.token_hash = :digest AND s.revoked_at IS NULL AND s.expires_at > now()
+         WHERE s.token_hash = :digest AND s.revoked_at IS NULL AND s.expires_at > clock_timestamp()
            AND u.status = 'active' AND u.session_epoch = s.epoch
     """),
         {"digest": token_hash(raw)},
@@ -124,17 +134,55 @@ def require_identity(request: Request, db: Database) -> Identity:
 Current = Annotated[Identity, Depends(require_identity, scope="function")]
 
 
-@router.post("/session")
-def login(body: Login, request: Request, response: Response, db: Database) -> Result[SessionInfo]:
+def require_admin(current: Current) -> Identity:
+    if current.session.account.role != "admin":
+        raise Problem(403, "FORBIDDEN", "此操作需要管理员权限。")
+    return current
+
+
+Admin = Annotated[Identity, Depends(require_admin, scope="function")]
+
+
+def lock_current(db: Connection, request: Request, current: Identity) -> None:
+    """Serialize account changes, then recheck the cookie after any lock wait."""
+    db.execute(
+        text("SELECT id FROM users WHERE id=:uid FOR NO KEY UPDATE"), {"uid": current.user_id}
+    )
+    if require_identity(request, db) != current:
+        raise Problem(401, "SESSION_EXPIRED", "请重新登录。")
+
+
+def password_matches(digest: str, password: SecretStr) -> bool:
+    try:
+        return hasher.verify(digest, password.get_secret_value())
+    except VerifyMismatchError:
+        return False
+
+
+def verify_password(db: Connection, uid: int, password: SecretStr) -> None:
+    digest = db.scalar(
+        text("SELECT password_hash FROM users WHERE id=:uid AND status='active'"), {"uid": uid}
+    )
+    if not password_matches(digest or DUMMY_HASH, password) or not digest:
+        raise Problem(403, "FORBIDDEN", "当前密码不正确。")
+
+
+def check_anonymous(request: Request, db: Connection, kind: str) -> None:
     check_source(request)
     if request.headers.get("x-skillpath-client") != "web":
         raise Problem(403, "FORBIDDEN", "请使用 SkillPath 网页登录。")
     if request.headers.get("content-type", "").split(";")[0].lower() != "application/json":
         raise Problem(400, "INVALID_REQUEST", "请使用 JSON 请求。")
-    request.app.state.login_limit.check()
+    request.app.state.login_limit.check(kind)
     cookie = request.app.state.cookie
     if find_identity(db, request.cookies.get(cookie, "")):
         raise Problem(409, "STATE_CONFLICT", "当前浏览器已登录，请刷新或先退出。")
+
+
+@router.post("/session")
+def login(body: Login, request: Request, response: Response, db: Database) -> Result[SessionInfo]:
+    check_anonymous(request, db, "login")
+    cookie = request.app.state.cookie
     row = db.execute(
         text("""
         SELECT id, public_id, username, password_hash, role, status, session_epoch
@@ -142,13 +190,15 @@ def login(body: Login, request: Request, response: Response, db: Database) -> Re
     """),
         {"username": body.username.strip()},
     ).one_or_none()
-    try:
-        ok = hasher.verify(
-            row.password_hash if row else DUMMY_HASH, body.password.get_secret_value()
-        )
-    except VerifyMismatchError:
-        ok = False
+    ok = password_matches(row.password_hash if row else DUMMY_HASH, body.password)
     if not ok or row is None or row.status != "active":
+        raise Problem(401, "AUTH_REQUIRED", "用户名或密码不正确。")
+
+    if not db.scalar(
+        text("""SELECT id FROM users WHERE id=:uid AND status='active'
+                AND session_epoch=:epoch FOR SHARE"""),
+        {"uid": row.id, "epoch": row.session_epoch},
+    ):
         raise Problem(401, "AUTH_REQUIRED", "用户名或密码不正确。")
 
     raw = secrets.token_urlsafe(32)
@@ -165,7 +215,13 @@ def login(body: Login, request: Request, response: Response, db: Database) -> Re
         },
     )
     response.set_cookie(
-        cookie, raw, httponly=True, samesite="lax", path="/", max_age=SESSION_SECONDS
+        cookie,
+        raw,
+        httponly=True,
+        samesite="lax",
+        path="/",
+        max_age=SESSION_SECONDS,
+        secure=request.app.state.settings.environment == "prod",
     )
     account = Account(id=row.public_id, username=row.username, role=row.role)
     return Result(
@@ -179,10 +235,21 @@ def session(request: Request, current: Current) -> Result[SessionInfo]:
     return Result(data=current.session, trace_id=request.state.trace_id)
 
 
+def clear_cookie(request: Request, response: Response) -> None:
+    settings = request.app.state.settings
+    response.delete_cookie(
+        request.app.state.cookie,
+        path="/",
+        httponly=True,
+        samesite="lax",
+        secure=settings.environment == "prod",
+    )
+
+
 @router.delete("/session", status_code=204)
 def logout(request: Request, current: Current, db: Database, response: Response) -> None:
     db.execute(
         text("UPDATE login_sessions SET revoked_at = now() WHERE id = :id"),
         {"id": current.session_id},
     )
-    response.delete_cookie(request.app.state.cookie, path="/", httponly=True, samesite="lax")
+    clear_cookie(request, response)

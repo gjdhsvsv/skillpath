@@ -73,6 +73,7 @@ def temporary_learner(admin: Engine) -> Iterator[Learner]:
         yield Learner(uid, name, password)
     finally:
         with admin.begin() as db:
+            db.execute(text("DELETE FROM account_events WHERE actor_id=:uid"), {"uid": uid})
             for table in (
                 "login_sessions",
                 "study_records",

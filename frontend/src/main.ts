@@ -12,6 +12,7 @@ import { client, status } from './api'
 import { useAccount } from './store'
 import './style.css'
 import './study.css'
+import './guide.css'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -22,6 +23,15 @@ const router = createRouter({
     { path: '/calendar', component: CalendarView },
     { path: '/records', component: RecordsView },
     { path: '/exercises', component: ExercisesView },
+    { path: '/goals', component: () => import('./GoalsView.vue'), meta: { title: '全部目标' } },
+    { path: '/knowledge', component: () => import('./KnowledgeView.vue'), meta: { title: '知识图谱' } },
+    { path: '/resources', component: () => import('./LibraryView.vue'), meta: { title: '学习资源库' } },
+    { path: '/journals', component: () => import('./JournalView.vue'), meta: { title: '日志与补录' } },
+    { path: '/outcomes', component: () => import('./OutcomesView.vue'), meta: { title: '学习成果' } },
+    { path: '/account', component: () => import('./AccountView.vue'), meta: { title: '我的账号' } },
+    { path: '/services', component: () => import('./ServicesView.vue'), meta: { title: 'AI 授权与活动' } },
+    { path: '/privacy', component: () => import('./PrivacyView.vue'), meta: { title: '数据与回收站' } },
+    { path: '/admin', component: () => import('./AdminView.vue'), meta: { title: '管理中心' } },
     { path: '/goals/new', component: GoalView },
     { path: '/goals/:id', component: GoalView },
     { path: '/:pathMatch(.*)*', redirect: '/workspace' },
@@ -29,6 +39,9 @@ const router = createRouter({
   scrollBehavior: () => ({ top: 0 }),
 })
 
+try {
+  if (localStorage.getItem('skillpath.theme') === 'dark') document.documentElement.dataset.theme = 'dark'
+} catch { /* Theme changes still work in this tab when storage is blocked. */ }
 const app = createApp(App)
 app.use(createPinia())
 const account = useAccount()
@@ -51,6 +64,7 @@ router.beforeEach(async (to, from) => {
   if (account.locked && !account.session) return !from.matched.length
   if (to.path !== '/login' && !account.session) return '/login'
   if (to.path === '/login' && account.session) return '/workspace'
+  if (to.path === '/admin' && account.session?.account.role !== 'admin') return '/workspace'
 })
 client.interceptors.response.use(undefined, (err) => {
   if (account.session && !account.locked && err.config?.url !== '/auth/session' &&

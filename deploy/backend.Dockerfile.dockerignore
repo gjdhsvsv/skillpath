@@ -1,0 +1,17 @@
+**
+!backend/pyproject.toml
+!backend/uv.lock
+!backend/alembic.ini
+!backend/app/*.py
+backend/app/backup.py
+backend/app/experiments.py
+!backend/migrations/env.py
+!backend/migrations/versions/*.py
+!data/seed/python/topics.json
+!data/seed/python/dependencies.json
+!data/seed/python/goals.json
+!data/seed/python/mappings.json
+!data/seed/python/resource-items.json
+!data/seed/python/resources.json
+!data/seed/python/version.txt
+!deploy/production.py

@@ -23,6 +23,10 @@ def key():
     return {"Idempotency-Key": str(uuid4())}
 
 
+def analysis_key(client):
+    return {**key(), "If-Match": client.get(CONSENTS).headers["etag"]}
+
+
 def fake_provider(result):
     def provide(_, before_post):
         before_post()
@@ -74,14 +78,16 @@ def error(response, code, status):
 def test_default_off_and_versioned_consent(client, source, admin, temporary_learner):
     initial = client.get(CONSENTS)
     assert initial.json()["data"]["available"] is False
-    error(client.post(ANALYSE, json=source, headers=key()), "AI_DISABLED", 503)
+    error(client.post(ANALYSE, json=source, headers=analysis_key(client)), "AI_DISABLED", 503)
     assert client.post("/api/v1/goal-previews", json={"description": DESCRIPTION}).json()["data"][
         "plan"
     ]
     client.app.state.goal_parser = lambda *_: pytest.fail("must not send")
     for switch, allowed in [(False, False), (True, False), (False, True)]:
         permit(client, switch, allowed)
-        error(client.post(ANALYSE, json=source, headers=key()), "CONSENT_REQUIRED", 403)
+        error(
+            client.post(ANALYSE, json=source, headers=analysis_key(client)), "CONSENT_REQUIRED", 403
+        )
     values = {
         "ai_enabled": True,
         "items": [{"purpose": "goal_parse", "category": "goal_draft", "allowed": True}],
@@ -93,7 +99,7 @@ def test_default_off_and_versioned_consent(client, source, admin, temporary_lear
     )
     permit(client)
     error(
-        client.post(ANALYSE, json={**source, "source_version": 8}, headers=key()),
+        client.post(ANALYSE, json={**source, "source_version": 8}, headers=analysis_key(client)),
         "SOURCE_CHANGED",
         409,
     )
@@ -126,7 +132,7 @@ def test_consent_is_bound_to_the_configured_endpoint_and_model(client, source, t
             422,
         )
         error(
-            client.post(ANALYSE, json={**source, field: value}, headers=key()),
+            client.post(ANALYSE, json={**source, field: value}, headers=analysis_key(client)),
             "VALIDATION_FAILED",
             422,
         )
@@ -140,7 +146,7 @@ def test_consent_is_bound_to_the_configured_endpoint_and_model(client, source, t
         "VERSION_MISMATCH",
         412,
     )
-    error(client.post(ANALYSE, json=source, headers=key()), "CONSENT_REQUIRED", 403)
+    error(client.post(ANALYSE, json=source, headers=analysis_key(client)), "CONSENT_REQUIRED", 403)
     assert permit(client).json()["data"]["auth_rev"] == data["auth_rev"] + 1
 
 
@@ -151,7 +157,7 @@ def test_tongji_usage_log_has_no_raw_response(client, source, admin, temporary_l
         Parsed(RESPONSE.candidate, 120, 36, "reported-model", 4, True)
     )
     permit(client)
-    result = client.post(ANALYSE, json=source, headers=key())
+    result = client.post(ANALYSE, json=source, headers=analysis_key(client))
     assert result.status_code == 200
     assert set(result.json()["data"]) == {"candidate", "analysis_id"}
     with admin.connect() as db:
@@ -196,12 +202,12 @@ def test_one_analysis_across_retries_and_no_automatic_goal(
 
     client.app.state.goal_parser = provider
     permit(client)
-    headers = key()
+    headers = analysis_key(client)
     first = client.post(ANALYSE, json=source, headers=headers)
     assert first.status_code == 200, first.text
     result = first.json()["data"]
     assert result["candidate"] == RESPONSE.candidate.model_dump()
-    for retry in (headers, key()):
+    for retry in (headers, analysis_key(client)):
         assert client.post(ANALYSE, json=source, headers=retry).json()["data"] == result
     assert seen == [{"description": DESCRIPTION, "direction": "python"}]
     assert client.get("/api/v1/goals").json()["data"] == []
@@ -237,7 +243,7 @@ def test_limits_preserve_rule_path(client, source, monkeypatch, limit, code, sta
         client.app.state.goal_provider = GoalProvider(monthly_tokens=0)
     else:
         monkeypatch.setattr(analyses, limit, 0)
-    error(client.post(ANALYSE, json=source, headers=key()), code, status)
+    error(client.post(ANALYSE, json=source, headers=analysis_key(client)), code, status)
     assert (
         client.post("/api/v1/goal-previews", json={"template_id": "excel-monthly"}).status_code
         == 200
@@ -279,8 +285,8 @@ def test_changed_authority_or_failed_provider_never_overwrites_draft(
 
     client.app.state.goal_parser = provider
     permit(client)
-    error(client.post(ANALYSE, json=source, headers=key()), code, status)
-    assert client.post(ANALYSE, json=source, headers=key()).status_code >= 400
+    error(client.post(ANALYSE, json=source, headers=analysis_key(client)), code, status)
+    assert client.post(ANALYSE, json=source, headers=analysis_key(client)).status_code >= 400
     assert calls == [1]
     assert client.get("/api/v1/goals").json()["data"] == []
     with admin.connect() as db:
@@ -311,7 +317,7 @@ def test_revoke_during_connection_cancels_without_sending(client, source, admin,
 
     client.app.state.goal_parser = provider
     permit(client)
-    error(client.post(ANALYSE, json=source, headers=key()), "CONSENT_REQUIRED", 403)
+    error(client.post(ANALYSE, json=source, headers=analysis_key(client)), "CONSENT_REQUIRED", 403)
     with admin.connect() as db:
         row = db.execute(
             text("SELECT state, started_at, finished_at FROM ai_calls WHERE user_id=:uid"), uid
@@ -329,7 +335,9 @@ def test_pre_send_db_failure_releases_reservation(
     client.app.state.goal_parser = fake_provider(RESPONSE)
     permit(client)
     monkeypatch.setattr(analyses, "verify_again", fail_check)
-    error(client.post(ANALYSE, json=source, headers=key()), "SERVICE_UNAVAILABLE", 503)
+    error(
+        client.post(ANALYSE, json=source, headers=analysis_key(client)), "SERVICE_UNAVAILABLE", 503
+    )
     with admin.connect() as db:
         assert tuple(
             db.execute(
@@ -356,7 +364,7 @@ def test_target_changed_while_awaiting_response_discards_suggestion(
 
     client.app.state.goal_parser = provider
     permit(client)
-    error(client.post(ANALYSE, json=source, headers=key()), "AI_DISABLED", 503)
+    error(client.post(ANALYSE, json=source, headers=analysis_key(client)), "AI_DISABLED", 503)
     assert client.get(CONSENTS).json()["data"]["available"] is False
     with admin.connect() as db:
         row = db.execute(
@@ -389,7 +397,7 @@ def test_private_descriptions_do_not_leave_device(client, source, admin, tempora
         )
         assert updated.status_code == 200
         source["source_version"] = updated.json()["data"]["source_version"]
-        blocked = client.post(ANALYSE, json=source, headers=key())
+        blocked = client.post(ANALYSE, json=source, headers=analysis_key(client))
         error(blocked, "PRIVATE_INPUT", 422)
         assert private not in blocked.text
     with admin.connect() as db:
@@ -414,7 +422,7 @@ def test_definitely_unsent_can_retry_only_with_new_key(client, source, admin, te
 
     client.app.state.goal_parser = provider
     permit(client)
-    once = key()
+    once = analysis_key(client)
     first = client.post(ANALYSE, json=source, headers=once)
     error(first, "AI_NOT_SENT", 503)
     assert first.json()["error"]["retryable"] is False
@@ -422,7 +430,7 @@ def test_definitely_unsent_can_retry_only_with_new_key(client, source, admin, te
     assert len(attempts) == 1
     permit(client, False, False)
     permit(client)
-    fresh = client.post(ANALYSE, json=source, headers=key())
+    fresh = client.post(ANALYSE, json=source, headers=analysis_key(client))
     assert fresh.status_code == 200, fresh.text
     assert len(attempts) == 2
     with admin.connect() as db:
@@ -435,7 +443,7 @@ def test_definitely_unsent_can_retry_only_with_new_key(client, source, admin, te
 def test_adoption_rechecks_same_draft_and_authorisation(client, source, revoke):
     client.app.state.goal_parser = fake_provider(RESPONSE)
     permit(client)
-    result = client.post(ANALYSE, json=source, headers=key()).json()["data"]
+    result = client.post(ANALYSE, json=source, headers=analysis_key(client)).json()["data"]
     saved = client.get(DRAFT)
     adopted = {
         **saved.json()["data"]["content"],

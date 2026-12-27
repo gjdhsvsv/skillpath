@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, PositiveInt, StringConstraint
 from app.config import ROOT
 
 PACK = ROOT / "data/seed/python"
+PYTHON_V1 = ROOT / "data/seed/python-v1"
 Code = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9.-]{0,63}$")]
 Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 Source = Annotated[str, StringConstraints(pattern=r"^https://[^/\s]+/\S+$")]
@@ -83,7 +84,7 @@ def unique[T](values: list[T], name: str) -> set[T]:
     return set(values)
 
 
-class Catalog(Entry):
+class ContentPack(Entry):
     version: Code
     topics: list[Topic] = Field(min_length=1)
     dependencies: list[Edge]
@@ -106,6 +107,27 @@ class Catalog(Entry):
             mappings=read("mappings"),
             goals=read("goals"),
         )
+
+
+class Catalog(ContentPack):
+    """A complete graph. Additions can reference prerequisites from the original pack."""
+
+    def additions(self, path: Path = PYTHON_V1) -> ContentPack:
+        extra = ContentPack.load(path)
+        # A new, separately reviewed package cannot extend a previously reviewed resource.
+        resources = {r.code for r in extra.resources}
+        items = {i.code for i in extra.items}
+        if any(i.resource_code not in resources for i in extra.items) or any(
+            m.item_code not in items for m in extra.mappings
+        ):
+            raise ValueError("新章节与映射必须来自本次新增的资料。")
+        merged = {
+            name: [*getattr(self, name), *getattr(extra, name)]
+            for name in ContentPack.model_fields
+            if name != "version"
+        }
+        Catalog.model_validate({"version": extra.version, **merged})
+        return extra
 
     @model_validator(mode="after")
     def check_references(self) -> Self:

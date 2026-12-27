@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { expect, test, type BrowserContext, type Page, type Response } from '@playwright/test'
+import { expect, test, type BrowserContext, type Page, type Request, type Response } from '@playwright/test'
 import type { Workspace } from '../src/api'
 import type { Calendar, Plan } from '../src/calendar'
 import type { Activity, Attempt, Difficulty, Entry } from '../src/study'
@@ -79,6 +79,51 @@ const transition = (page: Page, attempt: Attempt, name: string) =>
 const save = (page: Page, attempt: Attempt) =>
   submit<Entry>(page, '保存记录', sessionPath(attempt) + '/finish')
 const nextTask = (page: Page) => page.getByRole('region', { name: '下一步' })
+
+async function returnFromMaterial(page: Page, attempt: Attempt, position: string) {
+  const active = page.getByRole('region', { name: '当前学习' })
+  const material = active.getByRole('link', { name: 'DataFrame.rename · Rename columns', exact: true })
+  await expect(material).toHaveAttribute('href', renameURL)
+  await expect(material).toHaveAttribute('target', '_blank')
+  // The new tab's first request belongs to the context. localOnly still blocks all other external URLs.
+  const context = page.context()
+  await context.route(url => url.href === renameURL, route => {
+    const request = route.request()
+    if (request.method() !== 'GET' || !request.isNavigationRequest()) return route.abort()
+    return route.fulfill({
+      contentType: 'text/html; charset=utf-8',
+      body: '<!doctype html><html lang="zh"><title>模拟学习资料</title><h1>模拟内容 · 统一表头示例</h1></html>',
+    })
+  }, { times: 1 })
+  const [external] = await Promise.all([context.waitForEvent('page'), material.click()])
+  await external.bringToFront()
+  await expect(external).toHaveURL(renameURL)
+  await expect(external.getByRole('heading', { name: '模拟内容 · 统一表头示例' })).toBeVisible()
+  const elapsed = async () => (await workspace(page)).study.sessions.find(s => s.id === attempt.id)!.elapsed_sec
+  const openedAt = await elapsed()
+  await expect.poll(elapsed).toBeGreaterThan(openedAt)
+  await page.bringToFront()
+  await external.close()
+  await expect(page).toHaveURL(origin + '/workspace')
+  await expect(active.getByRole('heading', { name: attempt.title, exact: true })).toBeVisible()
+  await expect(active).toContainText('正在学习')
+  await expect(field(page, '学习位置')).toHaveValue(position)
+  await expect(active.getByRole('timer')).toBeVisible()
+  await expect(active.getByRole('timer')).not.toHaveText('00:00')
+  expect((await workspace(page)).study.sessions).toMatchObject([{
+    id: attempt.id, task_id: attempt.task_id, state: 'running', version: attempt.version, position,
+  }])
+  const paused = await transition(page, attempt, '暂停')
+  expect(paused).toMatchObject({ id: attempt.id, state: 'paused', position })
+  await expect(active).toContainText('已暂停')
+  await expect(button(page, '换一项')).toHaveCount(0)
+  const resumed = await transition(page, paused, '继续计时')
+  expect(resumed).toMatchObject({ id: attempt.id, state: 'running', position })
+  expect(resumed.elapsed_sec - resumed.segment_sec).toBe(paused.elapsed_sec)
+  await expect(active).toContainText('正在学习')
+  await expect(material).toHaveAttribute('href', renameURL)
+  await expect(field(page, '学习位置')).toHaveValue(position)
+}
 
 async function actualDuration(page: Page, minutes: number, seconds: number) {
   await field(page, '实际分钟').fill(String(minutes))
@@ -179,6 +224,8 @@ test('同一空白账号确认月报路线、排周计划、记录列名困难�
   const plan = await planNextWeek(page)
   await link(page, '工作台').click()
   await expect(link(page, '先看材料')).toHaveAttribute('href', renameURL)
+  await expect(button(page, '换一项')).toHaveCount(0)
+  const [goal] = (await workspace(page)).goals
   const original = await start(page)
   expect(original).toMatchObject({ title: '统一表头', scope_kind: 'task', material: { url: renameURL } })
   const issue = await report(page, 'knowledge', '金额和金额（元）如何改成同一列名？')
@@ -186,8 +233,9 @@ test('同一空白账号确认月报路线、排周计划、记录列名困难�
   const path = '/difficulties/' + issue.id
   const position = '门店乙第 2 行，核对金额（元）的映射'
   await field(page, '学习位置').fill(position)
-  await transition(page, original, '记录位置')
+  const positioned = await transition(page, original, '记录位置')
   await expect(page.getByText('位置已保存。')).toBeVisible()
+  await test.step('F27 在新页查看模拟资料，返回原会话后暂停、继续', () => returnFromMaterial(page, positioned, position))
   await button(page, '结束学习').click()
   await button(page, '部分完成').click()
   await field(page, '估计还需几分钟').fill('25')
@@ -196,6 +244,7 @@ test('同一空白账号确认月报路线、排周计划、记录列名困难�
   const [patch, partial] = await Promise.all([pending(page, path, 'PATCH'), save(page, original)])
   expect(partial).toMatchObject({
     session_id: original.id, result: 'partial', position, duration_sec: 435, remaining_min: 25,
+    task_id: original.task_id, goal_ids: [goal.id], topic_ids: ['py.rename'], item_id: 'rename',
   })
   const linked = await data<Report>(patch, 200)
   expect(patch.request().headers()['if-match']).toBe(issue.etag)
@@ -204,6 +253,10 @@ test('同一空白账号确认月报路线、排周计划、记录列名困难�
     version: issue.version + 1, source_version: issue.source_version,
   })
   await expect(nextTask(page)).toContainText('自估剩余 25 分钟')
+  await expect(nextTask(page)).toContainText(position)
+  await expect(page.getByRole('complementary', { name: '碎片学习' })).toContainText('本周 7 分钟 15 秒 · 1 次')
+  expect((await workspace(page)).study).toMatchObject({ sessions: [], record_count: 1, duration_sec: 435 })
+  expect(await records(page)).toEqual([partial])
 
   // Sign in afresh on a touch device. No cookies or client state are copied.
   const mobile = await browser.newContext({
@@ -220,8 +273,12 @@ test('同一空白账号确认月报路线、排周计划、记录列名困难�
     await expect(phone.getByRole('heading', { name: /复习「统一表头」.*12 分钟/ })).toBeVisible()
     await expect.poll(() => phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
     const [response] = await Promise.all([pending(phone, sessions), button(phone, '开始复习').tap()])
-    expect(response.request().postDataJSON()).toEqual({ recommendation_id: issue.id })
+    expect(items[0].material?.item_id).toBe('rename')
+    expect(response.request().postDataJSON()).toEqual({
+      recommendation_id: issue.id, item_id: items[0].material?.item_id,
+    })
     const review = await data<Attempt>(response, 201)
+    expect(review.material?.item_id).toBe('rename')
     await button(phone, '结束学习').tap()
     await button(phone, '已完成').tap()
     await field(phone, '按估时记录').check()
@@ -250,6 +307,7 @@ test('同一空白账号确认月报路线、排周计划、记录列名困难�
   await button(page, '已完成').click()
   const done = await save(page, again)
   await expect(nextTask(page)).toContainText('按列名筛选')
+  await expect(page.getByText('今日任务 · 已完成 1 / 1', { exact: true })).toBeVisible()
   const resolved = await submit<Report>(page, '标记解决', path, 200, 'PATCH')
   expect(resolved).toMatchObject({
     id: issue.id, state: 'resolved', record_id: partial.id, advice: null, source_version: issue.source_version + 1,
@@ -395,6 +453,7 @@ test('结算响应丢失后同键重试，换键拒绝，修正记录后同步�
   await actualDuration(page, 14, 35)
   const position = '已核对第二份表'
   await field(page, '学习位置').fill(position)
+  await field(page, '基本理解').check()
   await field(page, '估计还需几分钟').fill('12')
   const [patch] = await Promise.all([
     pending(page, '/records/' + entry.id, 'PATCH'), button(page, '保存修正').click(),
@@ -402,9 +461,16 @@ test('结算响应丢失后同键重试，换键拒绝，修正记录后同步�
   expect(patch.request().headers()['if-match']).toBe(entry.etag)
   const corrected = await data<Entry>(patch, 200)
   expect(corrected.etag).not.toBe(entry.etag)
-  expect(corrected).toMatchObject({ id: entry.id, position, duration_sec: 875, remaining_min: 12 })
+  expect(corrected).toMatchObject({ id: entry.id, position, feeling: '基本理解', duration_sec: 875, remaining_min: 12 })
   await expect(page.getByText('14 分钟 35 秒（已修正）')).toBeVisible()
   await expect(page.getByText('本周 44 分钟 35 秒')).toBeVisible()
+  const savedFeeling = page.getByRole('article').filter({ hasText: position }).getByText('基本理解', { exact: true })
+  await expect(savedFeeling).toBeVisible()
+  await page.reload()
+  await expect(savedFeeling).toBeVisible()
+  await button(page, '修正记录').click()
+  await expect(field(page, '基本理解')).toBeChecked()
+  await button(page, '取消').click()
   expect((await records(page)).filter(record => record.session_id === attempt.id)).toEqual([corrected])
   // Adjacent half-open days keep the seeded shared record separate from the correction.
   expect(await read(page, '/statistics?start_day=2026-12-21&end_day=2026-12-22')).toMatchObject({
@@ -498,6 +564,7 @@ test('D04 暂停 45 分钟电脑练习，12 分钟复习独立计时，原练习
   await field(page, '学习位置').fill(position)
   await transition(page, original, '暂停')
   await expect(button(page, '继续计时')).toBeVisible()
+  await expect(button(page, '换一项')).toHaveCount(0)
   const options = await phoneOptions(page)
   expect(options.items).toMatchObject([{
     task_id: original.task_id, recommendation_id: issue.id, estimated_min: 12, scope_kind: 'task',
@@ -527,7 +594,45 @@ test('D04 暂停 45 分钟电脑练习，12 分钟复习独立计时，原练习
 
 test('修正时长时清空秒数再输入，保留已填分钟并按完整时长保存', async ({ page }) => {
   await login(page, 'm4-seconds')
+  const selected = await test.step('F26 只换下一步，保留今日任务、进度和已确认的周计划', async () => {
+    const before = await workspace(page)
+    const plan = (await read<Calendar>(page, '/calendar')).current
+    expect(plan?.status).toBe('current')
+    const [first, other] = before.study.tasks
+    expect([first.title, other.title]).toEqual(['筛选数据', '写入工作表'])
+    const card = nextTask(page)
+    const change = card.getByRole('button', { name: '换一项', exact: true })
+    await expect(card.getByRole('heading')).toHaveText(first.title)
+    const writes: string[] = []
+    const track = (request: Request) => {
+      if (request.method() !== 'GET') writes.push(new URL(request.url()).pathname)
+    }
+    page.on('request', track)
+    for (const option of [other, first, other]) {
+      await change.click()
+      await expect(card.getByRole('heading')).toHaveText(option.title)
+      await expect(card).toContainText(option.completion_rule)
+      await expect(card).toContainText(option.reason)
+      await expect(link(page, '先看材料')).toHaveAttribute('href', option.material!.url!)
+    }
+    await expect(button(page, first.title)).toBeVisible()
+    await expect(button(page, other.title)).toHaveCount(0)
+    await expect(page.getByText('今日任务 · 已完成 0 / 1')).toBeVisible()
+    await expect(page.getByRole('complementary', { name: '碎片学习' })).toContainText('本周 30 分钟 · 1 次')
+    for (const goal of before.goals) {
+      await expect(page.getByRole('progressbar', { name: goal.title + '任务进度' }))
+        .toHaveAttribute('value', String(goal.completed_count))
+    }
+    expect(await workspace(page)).toEqual(before)
+    expect((await read<Calendar>(page, '/calendar')).current).toEqual(plan)
+    page.off('request', track)
+    expect(writes).toEqual([])
+    return other
+  })
   const attempt = await start(page)
+  expect(attempt).toMatchObject({ task_id: selected.task_id, material: { item_id: selected.material!.item_id } })
+  await expect(page.getByRole('region', { name: '当前学习' })).toContainText(selected.title)
+  await expect(button(page, '换一项')).toHaveCount(0)
   await button(page, '结束学习').click()
   await button(page, '部分完成').click()
   await field(page, '修正时长').check()
@@ -602,8 +707,12 @@ test('未完成补学的剩余时间未知，从原困难卡继续复习，不�
   const [response] = await Promise.all([
     pending(page, sessions), card.getByRole('button', { name: '继续复习' }).click(),
   ])
-  expect(response.request().postDataJSON()).toEqual({ recommendation_id: issue.id })
+  expect(review.material?.item_id).toBe('subset')
+  expect(response.request().postDataJSON()).toEqual({
+    recommendation_id: issue.id, item_id: review.material?.item_id,
+  })
   const resumed = await data<Attempt>(response, 201)
+  expect(resumed.material?.item_id).toBe('subset')
   expect(resumed.id).not.toBe(review.id)
   expect(resumed).toMatchObject({ recommendation_id: issue.id, estimated_min: null, position })
   await expect(field(page, '学习位置')).toHaveValue(position)

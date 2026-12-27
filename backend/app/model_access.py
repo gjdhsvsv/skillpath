@@ -7,6 +7,7 @@ from unicodedata import normalize
 
 from app.config import GoalProvider, Settings
 from app.goal_provider import ProviderFailure
+from app.writes import fingerprint
 
 _PRIVATE = re.compile(
     # Match common host suffixes without treating Python attributes or // as URLs.
@@ -33,6 +34,20 @@ def private(text: str) -> bool:
     return bool(_PRIVATE.search(normalize("NFKC", text)))
 
 
+def credential_mark(settings: Settings) -> str | None:
+    """Opaque local file identity for rotation handoff. Never hash or expose the credential."""
+    if settings.environment != "demo":
+        return None
+    path = settings.directory / "tongji_api_key"
+    try:
+        stat = path.stat(follow_symlinks=False)
+        if path.is_symlink() or not path.is_file() or not 16 <= stat.st_size <= 4096:
+            return None
+        return fingerprint([stat.st_dev, stat.st_ino, stat.st_mtime_ns])
+    except OSError:
+        return None
+
+
 def key_loader(
     settings: Settings, config: GoalProvider | None, flag: str
 ) -> Callable[[], str] | None:
@@ -51,7 +66,10 @@ def key_loader(
                 or key_file.stat().st_size > 4096
             ):
                 raise ProviderFailure("AI_NOT_SENT")
-            return settings.secret(filename)
+            value = settings.secret(filename)
+            if not re.fullmatch(r"[A-Za-z0-9._~+/-]+=*", value):
+                raise ProviderFailure("AI_NOT_SENT")
+            return value
         except (OSError, ValueError):
             raise ProviderFailure("AI_NOT_SENT") from None
 

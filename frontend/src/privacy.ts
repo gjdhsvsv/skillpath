@@ -1,0 +1,158 @@
+import { isAxiosError } from 'axios'
+import { onScopeDispose, ref } from 'vue'
+import { client, explain, status, type Result } from './api'
+import { useAccount } from './store'
+
+export const kinds = {
+  goal: '目标', journal: '日志', note: '笔记', summary: '总结', record: '学习记录', outcome: '成果',
+}
+export type Kind = keyof typeof kinds
+
+export const categories = {
+  profile: '学习档案', goals: '学习目标', routes: '学习路线', tasks: '任务',
+  sessions: '学习会话', records: '学习记录', journals: '日志', notes: '笔记',
+  reports: '已有总结', outcomes: '成果', knowledge: '知识判断', difficulties: '困难',
+  resources: '资料引用', calendar: '周计划',
+}
+export type Category = keyof typeof categories
+
+export interface Entry {
+  id: string
+  kind: Kind
+  title: string
+  version: number
+  local_day?: string
+  state?: string
+  archived?: boolean
+  deleted_at?: string
+  expires_at?: string
+}
+export interface Impact extends Entry {
+  etag: string
+  impact_etag: string
+  counts: Record<string, number>
+  impact: string
+  recoverable: boolean
+}
+export interface PendingTask { id: string; title: string; version: number; goal_count: number }
+interface Bin extends Result<Entry[]> {
+  meta: { has_more: boolean; review_tasks: number; review_topics: number; pending_tasks: PendingTask[] }
+}
+interface Restored { restored: string[]; not_restored: string[] }
+interface List { items: Entry[]; has_more?: boolean; next_cursor?: string | null }
+
+export const countNames: Record<string, string> = {
+  tasks: '任务', shared_tasks: '共享任务', records: '学习记录', outcomes: '成果',
+  resources: '私人资料', plans: '周计划版本', goals: '目标', journals: '日志与笔记',
+  difficulties: '困难', open_sessions: '未结束的复习', evidence: '知识依据',
+  review_topics: '待复核知识点', review_tasks: '待复核任务', drafts: '编辑草稿',
+}
+
+export function usePrivacyRequest() {
+  const account = useAccount()
+  const busy = ref(false)
+  const error = ref('')
+  const message = ref('')
+  const controller = new AbortController()
+  const signal = controller.signal
+  onScopeDispose(() => controller.abort())
+
+  async function run(action: (token: string, signal: AbortSignal) => Promise<void>, write = false) {
+    const token = account.session?.csrf_token
+    if (!token || busy.value || account.locked || signal.aborted) return
+    busy.value = true
+    error.value = message.value = ''
+    try {
+      await action(token, signal)
+    } catch (err) {
+      if (signal.aborted || token !== account.session?.csrf_token) return
+      // Binary exports can carry a JSON error. Do not log an Axios request or retain its body.
+      if (isAxiosError(err) && err.response?.data instanceof Blob) {
+        try {
+          const data = JSON.parse(await err.response.data.text())
+          if (data?.error?.code === 'CSRF_INVALID') void account.revalidate()
+          if (typeof data?.error?.message === 'string') {
+            error.value = data.error.message
+            return
+          }
+        } catch { /* Show a generic failure. */ }
+      }
+      error.value = write && (!status(err) || (status(err) ?? 0) >= 500)
+        ? '操作结果暂时无法确认。请刷新列表核对，避免重复提交。' : explain(err)
+    } finally {
+      busy.value = false
+    }
+  }
+  function valid(token: string) {
+    return !signal.aborted && !account.locked && account.session?.csrf_token === token
+  }
+  return { run, valid, error, message, busy }
+}
+
+export async function downloadArchive(
+  token: string, signal: AbortSignal, selected: Category[], password: string,
+  start: string, end: string, conversations: boolean,
+) {
+  const response = await client.post<Blob>('/me/exports', {
+    categories: selected, current_password: password, start_day: start || undefined,
+    end_day: end || undefined, include_conversations: conversations,
+  }, { signal, headers: { 'X-CSRF-Token': token }, responseType: 'blob', timeout: 60000 })
+  if (response.data.type !== 'application/zip') throw new Error('下载格式错误')
+  return response.data
+}
+
+export async function readBin(kind: Kind | '', page: number, signal: AbortSignal) {
+  return (await client.get<Bin>('/recycle-bin', { signal, params: { kind: kind || undefined, page } })).data
+}
+
+export async function reviewTask(token: string, signal: AbortSignal, item: PendingTask, reopen: boolean) {
+  await client.post('/me/task-reviews/' + item.id + '/decisions', {
+    version: item.version, decision: reopen ? 'reopen' : 'keep_completed',
+  }, { signal, headers: { 'X-CSRF-Token': token, 'Idempotency-Key': crypto.randomUUID() } })
+}
+
+export async function readPersonal(
+  kind: Kind, page: number, cursor: string | undefined, day: string, signal: AbortSignal,
+): Promise<List> {
+  if (kind === 'goal') {
+    const goals = (await client.get<Result<Entry[]>>('/goals', { signal })).data.data
+    return { items: goals.map(({ id, title, state, version }) => ({ id, title, kind, state, version })) }
+  }
+  const path = kind === 'record' ? '/records' : kind === 'outcome' ? '/outcomes' : '/journals'
+  const nextDay = day ? new Date(Date.parse(day + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10) : undefined
+  const params = kind === 'record' ? { limit: 100, start_day: day || undefined, end_day: nextDay }
+    : kind === 'outcome' ? { page } : { kind, cursor }
+  const list = (await client.get<Result<List>>(path, { params, signal })).data.data
+  return { ...list, items: list.items.map(({ id, title, version, local_day, archived }) =>
+    ({ id, title: title || '未命名' + kinds[kind], kind, version, local_day, archived })) }
+}
+
+export async function deletionImpact(kind: Kind, id: string, signal?: AbortSignal) {
+  return (await client.get<Result<Impact>>('/deletion-impact', { signal, params: { kind, id } })).data.data
+}
+
+export async function organize(token: string, signal: AbortSignal, item: Impact, archive: boolean) {
+  const headers = { 'X-CSRF-Token': token, 'Idempotency-Key': crypto.randomUUID() }
+  const path = item.kind === 'goal' ? 'goals' : item.kind === 'record' ? 'records'
+    : item.kind === 'outcome' ? 'outcomes' : 'journals'
+  const url = '/' + path + '/' + item.id
+  if (archive && item.kind === 'goal') {
+    await client.post(url + '/transitions', { version: item.version, action: 'archive' }, { headers, signal })
+    return
+  }
+  const options = { signal, headers: { ...headers, 'If-Match': item.etag } }
+  if (archive && item.kind === 'outcome') await client.patch(url, { archived: true }, options)
+  else if (!archive) await client.delete(url, options)
+}
+
+export async function recover(token: string, signal: AbortSignal, item: Impact, password?: string) {
+  // Each explicit confirmation has a new key. Never cache credentials to infer a retry.
+  const body = password === undefined ? { decision: 'restore', version: item.version } :
+    { decision: 'purge', version: item.version, current_password: password, confirm: true }
+  const result = await client.post<Result<Restored>>(
+    '/recycle-bin/' + item.kind + '/' + item.id + '/decisions', body,
+    { signal, headers: { 'X-CSRF-Token': token, 'Idempotency-Key': crypto.randomUUID(),
+      'If-Match': item.impact_etag } },
+  )
+  return result.status === 204 ? null : result.data.data
+}

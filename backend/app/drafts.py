@@ -1,18 +1,20 @@
 """Only new-goal drafts are editable in the prototype."""
 
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from fastapi import APIRouter, Path, Query, Request, Response
 from psycopg.types.json import Jsonb
-from pydantic import BaseModel, ConfigDict, Field, PositiveInt
+from pydantic import BaseModel, ConfigDict, Field, PositiveInt, model_validator
 from sqlalchemy import Connection, text
 
-from app.auth import Current
-from app.config import GoalProvider
+from app.auth import Current, lock_current
+from app.catalog import Code
+from app.goal_candidate import PRESET_CODES
 from app.http import Database, Problem, Result, active_goal_provider
-from app.route_planner import RouteOptions
+from app.route_planner import RouteOptions, plan_route, route_scope
+from app.service_policy import deployed, gate
 from app.writes import begin_write, check_version
 
 router = APIRouter(prefix="/drafts")
@@ -22,10 +24,21 @@ DraftKey = Annotated[str, Path(pattern=r"^[A-Za-z0-9_-]{1,80}$")]
 class GoalDraft(RouteOptions):
     analysis_id: UUID | None = None
     mode: Literal["preset", "sentence", "manual"] = "preset"
+    template_id: Code | None = None
+    kind: Literal["course", "skill", "project"] = "project"
+    domain_id: Code = "python"
+    experience: str = Field("", max_length=400)
+    priority: int = Field(3, ge=1, le=5, strict=True)
     description: str = Field("", max_length=1000)
     title: str = Field("", max_length=200)
     criteria: str = Field("", max_length=1000)
     deadline: str | None = Field(None, max_length=10)
+
+    @model_validator(mode="after")
+    def legacy_preset(self) -> Self:
+        if self.mode == "preset" and self.template_id is None:
+            self.template_id = PRESET_CODES[0]
+        return self
 
 
 class DraftWrite(BaseModel):
@@ -85,12 +98,13 @@ def source_changed() -> Problem:
 
 
 def check_candidate(
-    db: Connection, uid: int, analysis_id: UUID, config: GoalProvider | None
+    db: Connection, uid: int, analysis_id: UUID, request: Request
 ) -> tuple[UUID, int]:
-    """A displayed suggestion is invalid once the learner withdraws permission."""
+    """A suggestion is scoped to the original user permission and service deployment."""
+    config = active_goal_provider(request)
     row = db.execute(
         text("""
-        SELECT c.source_id, c.source_version FROM ai_calls c
+        SELECT c.source_id, c.source_version,c.service_epoch FROM ai_calls c
           JOIN users u ON c.user_id=u.id
          WHERE c.id=:id AND c.user_id=:uid AND c.purpose='goal_parse'
            AND c.state='succeeded' AND c.auth_rev=u.goal_rev
@@ -107,21 +121,24 @@ def check_candidate(
     ).one_or_none()
     if not row:
         raise Problem(403, "CONSENT_REQUIRED", "这条 AI 建议已失效，请重新手填或使用预设。")
+    if not deployed(request, config, "goal_parse"):
+        raise Problem(503, "AI_DISABLED", "解析服务已停用。可以放弃建议后手动填写。")
+    gate(db, "goal_parse", row.service_epoch)
     return row.source_id, row.source_version
 
 
-def consume_draft(db: Connection, uid: int, source: Source, version: int) -> UUID | None:
+def consume_draft(db: Connection, uid: int, source: Source, version: int) -> GoalDraft:
     deleted = db.execute(
         text("""
         DELETE FROM edit_drafts
          WHERE id=:id AND user_id=:uid AND kind='goal' AND version=:version
-        RETURNING CAST(content->>'analysis_id' AS uuid) AS analysis_id
+        RETURNING content
     """),
         {"uid": uid, "id": source.id, "version": version},
     ).one_or_none()
     if not deleted:
         raise source_changed()
-    return deleted.analysis_id
+    return GoalDraft.model_validate(deleted.content)
 
 
 @router.get("")
@@ -182,19 +199,27 @@ def save_draft(
     db: Database,
 ) -> Result[Draft]:
     uid = current.user_id
+    lock_current(db, request, current)
     write = begin_write(request, response, db, uid, body)
     candidate_id = body.content.analysis_id
-    candidate = (
-        check_candidate(db, uid, candidate_id, active_goal_provider(request))
-        if candidate_id
-        else None
-    )
+    candidate = check_candidate(db, uid, candidate_id, request) if candidate_id else None
     draft = find_draft(db, uid, key, lock=True)
     if write.replay:
         if not draft or write.replay != draft.etag:
             raise source_changed()
     else:
         check_version(request, draft.etag if draft else None, allow_create=True)
+        content = body.content
+        if content.mode == "preset":
+            if content.selected_resources:
+                # A selected primary resource must still be eligible for this stage.
+                plan_route(
+                    db, content, uid, domain_id=content.domain_id, template_id=content.template_id
+                )
+            else:
+                route_scope(db, content, content.domain_id, content.template_id)
+        elif content.template_id is not None:
+            raise Problem(422, "INVALID_REFERENCE", "仅使用预设时可指定预设编号。")
         if candidate and (
             not draft
             or candidate[0] != draft.source_ref.id
@@ -238,6 +263,7 @@ def save_draft(
 def discard_draft(
     key: DraftKey, request: Request, response: Response, current: Current, db: Database
 ) -> None:
+    lock_current(db, request, current)
     write = begin_write(request, response, db, current.user_id)
     if write.replay:
         return

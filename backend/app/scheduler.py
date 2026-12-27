@@ -244,7 +244,9 @@ def _attempt(tasks, slots, cap, fixed, strategy) -> Schedule:
     return result
 
 
-def schedule(tasks: list[Task], slots: list[tuple[int, int]], now: int = 0) -> Schedule:
+def schedule(
+    tasks: list[Task], slots: list[tuple[int, int]], now: int = 0, *, reserved: int = 0
+) -> Schedule:
     """Plan a single week using normalized daily slots and a full-week budget."""
     indexed = _index(tasks)
     slots = sorted(slots)
@@ -255,7 +257,7 @@ def schedule(tasks: list[Task], slots: list[tuple[int, int]], now: int = 0) -> S
         if not previous_end <= start < end <= WEEK or start // DAY != (end - 1) // DAY:
             raise ValueError("请提供本周内按天切分、互不重叠的有效时段")
         previous_end = end
-    cap = sum(b - a for a, b in slots) * 4 // 5
+    cap = sum(b - a for a, b in slots) * 4 // 5 - reserved
     future = [(max(a, now), b) for a, b in slots if b > now]
     former = {t.key: t.former for t in indexed.values() if t.former is not None}
     if not former and not any(t.locked and not t.completed for t in indexed.values()):
@@ -314,3 +316,117 @@ def schedule(tasks: list[Task], slots: list[tuple[int, int]], now: int = 0) -> S
     if week.conflicts and local is not None and not local.conflicts:
         return local
     return week
+
+
+def schedule_list(tasks: list[Task], limits: list[int], cap: int, first_day: int) -> Schedule:
+    """One weekly list or seven daily lists. Positions are ranks, never clock times.
+
+    A daily list has at most DAY one-minute entries. A week list has no date at all.
+    Keep valid positions on the first pass, then reconsider movable entries together.
+    """
+    indexed = _index(tasks)
+    daily = len(limits) == 7
+
+    def bucket(rank: int) -> int:
+        return rank // DAY if daily else 0
+
+    def attempt(local: bool) -> Schedule:
+        placed = {
+            t.key: t.former
+            for t in indexed.values()
+            if t.former is not None and (t.locked or t.completed or local)
+        }
+        result = Schedule(placed, {}, [], "local" if local else "week")
+        free = limits.copy()
+        remaining = cap
+        used = set(placed.values())
+        if len(used) != len(placed):
+            result.conflicts.append("清单位置重复，请调整锁定安排。")
+        for key, rank in placed.items():
+            t = indexed[key]
+            day = bucket(rank)
+            free[day] -= t.minutes
+            remaining -= t.minutes
+            if not t.completed and (day < first_day or _issue(t)):
+                result.conflicts.append(f"任务 {key} 的原清单位置已过期或不可用，请核对锁定安排")
+        if remaining < 0:
+            result.conflicts.append(f"保留项超出本周预算 {-remaining} 分钟，请调整预算或锁定安排")
+        if daily:
+            for i, left in enumerate(free):
+                if left < 0:
+                    result.conflicts.append(
+                        f"周{'一二三四五六日'[i]}保留项超出日预算 {-left} 分钟。"
+                    )
+
+        latest: dict[str, int] = {}
+        for t in reversed(indexed.values()):
+            if t.completed:
+                continue
+            bound = placed.get(t.key, latest.get(t.key))
+            if bound is not None:
+                for parent in t.after:
+                    latest[parent] = min(bound - 1, latest.get(parent, WEEK))
+        pending = sorted(
+            (t for t in indexed.values() if not t.completed),
+            key=lambda t: (
+                t.key not in placed,
+                latest.get(t.key, WEEK),
+                -t.score,
+                t.due is None,
+                t.due,
+                t.order,
+                t.key,
+            ),
+        )
+        processed = {t.key for t in indexed.values() if t.completed}
+        failed: set[str] = set()
+        while pending:
+            t = next(t for t in pending if processed.issuperset(t.after))
+            pending.remove(t)
+            processed.add(t.key)
+            lower = max(
+                (placed[k] + 1 for k in t.after if k in placed and not indexed[k].completed),
+                default=0,
+            )
+            reason = _issue(t)
+            if failed.intersection(t.after):
+                reason = "必要前置任务未排妥"
+            if t.key in placed:
+                if placed[t.key] < lower:
+                    reason = "清单锁定位置之前无法排妥必要前置"
+            elif not reason:
+                if t.minutes > remaining:
+                    reason = "本周剩余预算不足"
+                else:
+                    for i in range(first_day, len(free)):
+                        if free[i] < t.minutes:
+                            continue
+                        rank = max(lower, i * DAY)
+                        while rank in used:
+                            rank += 1
+                        if bucket(rank) != i or rank > latest.get(t.key, WEEK):
+                            continue
+                        placed[t.key] = rank
+                        used.add(rank)
+                        free[i] -= t.minutes
+                        remaining -= t.minutes
+                        break
+                    else:
+                        reason = (
+                            "锁定项之前无法排下前置" if t.key in latest else "没有足够的单日预算"
+                        )
+            if reason:
+                failed.add(t.key)
+                if t.key in placed:
+                    result.conflicts.append(f"任务 {t.key} 的{reason}，请核对锁定安排")
+                else:
+                    result.waiting[t.key] = reason
+        return result
+
+    if any(t.former is not None for t in indexed.values()):
+        local = attempt(True)
+        if not local.conflicts and not local.waiting:
+            return local
+        week = attempt(False)
+        return local if week.conflicts and not local.conflicts else week
+    return replace(attempt(False), strategy="initial")

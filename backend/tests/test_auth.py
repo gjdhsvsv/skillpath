@@ -114,6 +114,7 @@ def test_logout_relogin_and_owner_isolation(client, learners, admin):
     assert study == {
         "record_count": 0,
         "duration_sec": 0,
+        "today": [],
         "tasks": [],
         "sessions": [],
         "difficulties": [],
@@ -184,7 +185,8 @@ def test_repeat_bootstrap_preserves_data(client, learners, settings: Settings, a
     before = client.get(WORKSPACE).json()["data"]
     first = bootstrap(settings)
     assert bootstrap(settings) == first
-    assert first["topics"] == 8 and first["resource_items"] == 10
+    assert first["topics"] == 35 and first["resource_items"] == 37
+    assert first["goal_templates"] == 8 and first["resources"] == 9
     assert client.get(SESSION).json()["data"] == signed_in
     assert client.get(WORKSPACE).json()["data"] == before
     with pytest.raises(ValueError, match="demo"):

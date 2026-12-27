@@ -2,15 +2,20 @@
 
 import json
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from threading import Barrier
+from types import SimpleNamespace
+from typing import cast
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import event, text
+from sqlalchemy import Connection, event, text
 from sqlalchemy.exc import SQLAlchemyError
 
+from app import study_sessions
+from app.http import Problem
 from app.seed import DEMO, add_example_goals
+from app.week import Context
 
 API = "/api/v1"
 LOGIN = f"{API}/auth/session"
@@ -52,7 +57,8 @@ def headers(key=None, etag=None):
 
 
 def post(client, path, body, key=None):
-    return client.post(path, json=body, headers=headers(key))
+    tag = client.get(f"{API}/me/consents").headers["etag"] if path == f"{API}/analyses" else None
+    return client.post(path, json=body, headers=headers(key, tag))
 
 
 def workspace(client):
@@ -299,6 +305,73 @@ def test_f31_interrupted_sunday_settles_once_on_monday(client, monthly, temporar
     assert next_task["estimated_min"] is None and next_task["estimate_source"] == "unknown"
 
 
+def test_overnight_pause_before_closure_keeps_only_confirmed_time():
+    start = datetime.fromisoformat("2026-12-26T23:00:00+08:00")
+    now = start + timedelta(hours=9)
+    ctx = Context(uid=1, revision=1, now=now, sample=False)
+    row = SimpleNamespace(
+        state="running", elapsed_sec=300, segment_started_at=start, segment_login_id=1, pauses=[]
+    )
+    pause = study_sessions.Transition(version=1, action="pause")
+    with pytest.raises(Problem) as invalid:
+        study_sessions._reconcile(row, pause, ctx, now, 1)
+    assert invalid.value.status == 422
+    pause.segment_sec = 600
+    state, elapsed, pauses = study_sessions._reconcile(row, pause, ctx, now, 1)
+    assert (state, elapsed) == ("paused", 900)
+    assert pauses == [{"start": (start + timedelta(minutes=10)).isoformat(), "end": None}]
+
+    row = SimpleNamespace(state=state, elapsed_sec=elapsed, segment_started_at=None, pauses=pauses)
+    later = now + timedelta(days=6)
+    finish = study_sessions.Finish(version=2, result="partial")
+    assert study_sessions._duration(cast(Connection, None), row, finish, ctx, later, 2) == (
+        "measured",
+        900,
+    )
+    resume = study_sessions.Transition(version=2, action="resume")
+    state, elapsed, pauses = study_sessions._reconcile(row, resume, ctx, later, 2)
+    assert (state, elapsed, pauses[-1]["end"]) == ("running", 900, later.isoformat())
+
+
+@pytest.mark.parametrize("action", ["pause", "resume"])
+@pytest.mark.parametrize("confirmed", [0, 600, 32400])
+def test_restored_closure_freezes_unchecked_segment_before_cooling_off(action, confirmed):
+    start = datetime.fromisoformat("2026-12-26T23:00:00+08:00")
+    closed = start + timedelta(hours=9)
+    now = closed + timedelta(days=6)
+    ctx = Context(uid=1, revision=1, now=now, sample=False)
+    hold = {"start": closed.isoformat(), "end": None, "pending_start": start.isoformat()}
+    row = SimpleNamespace(state="paused", elapsed_sec=300, segment_started_at=None, pauses=[hold])
+    assert study_sessions.segment(row, now) == 32400
+    measured = study_sessions.Finish(version=2, result="partial")
+    with pytest.raises(Problem) as invalid:
+        study_sessions._duration(cast(Connection, None), row, measured, ctx, now, 2)
+    assert invalid.value.status == 422
+    for seconds in (None, 32401):
+        body = study_sessions.Transition(version=2, action=action, segment_sec=seconds)
+        with pytest.raises(Problem) as invalid:
+            study_sessions._reconcile(row, body, ctx, now, 2)
+        assert invalid.value.status == 422
+
+    body = study_sessions.Transition(version=2, action=action, segment_sec=confirmed)
+    state, elapsed, pauses = study_sessions._reconcile(row, body, ctx, now, 2)
+    assert elapsed == 300 + confirmed
+    assert state == ("running" if action == "resume" else "paused")
+    assert pauses == [
+        {
+            "start": (start + timedelta(seconds=confirmed)).isoformat(),
+            "end": now.isoformat() if action == "resume" else None,
+        }
+    ]
+    if action == "pause":
+        row.pauses, row.elapsed_sec = pauses, elapsed
+        assert study_sessions.segment(row, now) == 0
+        assert study_sessions._duration(cast(Connection, None), row, measured, ctx, now, 2) == (
+            "measured",
+            elapsed,
+        )
+
+
 def test_resume_checks_only_the_latest_segment_and_keeps_earlier_time(client, monthly, at):
     at("2026-12-22 19:00")
     session = start(client, monthly["py.files"])
@@ -350,6 +423,31 @@ def test_same_day_relogin_requires_segment_check(client, monthly, temporary_lear
         error(response, 422, "VALIDATION_FAILED")
         assert data(client.get(path)) == recovered
     assert not data(client.get(RECORDS, params=CLOCK_DAYS))["items"]
+
+
+def test_manual_note_on_same_task_keeps_position_and_remaining_time(client, monthly):
+    task = monthly["py.files"]
+    finish(
+        client,
+        start(client, task),
+        "partial",
+        duration_sec=120,
+        remaining_min=12,
+        position="第 3 步",
+    )
+    note = {
+        "task_id": task,
+        "origin_key": "offline-reading",
+        "title": "复习通配符",
+        "local_day": data(client.get(API + "/calendar"))["today"],
+        "position": "纸书第 2 页",
+        "duration_sec": 300,
+    }
+    data(post(client, RECORDS, note), 201)
+    queued = next(t for t in workspace(client)["tasks"] if t["task_id"] == task)
+    resumed = start(client, task)
+    for item in (queued, resumed):
+        assert (item["estimated_min"], item["position"]) == (12, "第 3 步")
 
 
 def test_cleared_estimate_invalidates_paused_attempt(client, monthly):

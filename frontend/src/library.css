@@ -1,0 +1,113 @@
+.library, .lib-editor, .lib-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.library > .section-title, .lib-line, .lib-actions, .lib-tabs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.library > .section-title, .lib-line { justify-content: space-between; margin-bottom: 0; }
+.lib-line > div { min-width: 0; }
+.library h2 { font-size: 21px; }
+.library h3 { font-size: 16px; font-weight: 600; }
+.library h2 + p, .library h3 + p { margin-top: 5px; }
+.library .caption, .lib-note { color: var(--muted); font-size: 14px; }
+.library a:not(.secondary), .library summary {
+  color: var(--green);
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 4px;
+}
+.library a:hover, .library summary:hover { text-decoration-color: currentColor; }
+.library pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
+.library button:disabled { cursor: not-allowed; opacity: .62; }
+.library .quiet { min-width: 44px; }
+.lib-tabs { border-bottom: 1px solid var(--border); gap: 0 14px; }
+.lib-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 8px;
+  color: var(--muted);
+  border-bottom: 2px solid transparent;
+}
+.lib-tabs button:hover { color: var(--green); }
+.lib-tabs button[aria-pressed="true"] { color: var(--green); font-weight: 600; border-bottom-color: var(--green); }
+.lib-panel, .lib-chapter, .lib-history {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: clamp(16px, 2.2vw, 26px);
+}
+.lib-list { padding-block: 0; }
+.lib-list > * { padding-block: 18px; }
+.lib-list > * + *, .lib-mapping { border-top: 1px solid var(--line); }
+.lib-mapping { padding-top: 16px; }
+.lib-mapping .quiet, .library .lib-stack > button { justify-self: start; }
+.lib-chapter, .lib-history {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  align-content: start;
+  background: var(--subtle);
+  padding: clamp(12px, 1.6vw, 20px);
+}
+.library fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.library legend {
+  font: 600 21px/1.4 var(--serif);
+  color: var(--ink);
+  margin-bottom: 12px;
+  padding: 0;
+}
+.lib-fields, .lib-filters, .lib-position {
+  display: grid;
+  align-items: end;
+  gap: 14px 18px;
+}
+.lib-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.lib-wide { grid-column: 1 / -1; }
+.lib-filters { grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); }
+.lib-filters + p { margin-top: 14px; }
+.lib-position { grid-template-columns: minmax(0, 1fr) auto; }
+.library label { display: grid; gap: 5px; min-width: 0; margin: 0; color: var(--ink); font-size: 14px; }
+.library :is(input:not([type="checkbox"]), select, textarea) {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 9px 10px;
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.library textarea { resize: vertical; }
+.library :is(input, textarea)::placeholder { color: var(--muted); }
+.library :is(input, select, textarea):focus-visible { outline-offset: 1px; outline-width: 2px; }
+.library .lib-check { display: flex; gap: 9px; align-items: center; min-height: 44px; cursor: pointer; }
+.library .lib-check input { width: 18px; height: 18px; flex: none; margin: 0; accent-color: var(--green); }
+.lib-flag, .lib-warning, .lib-success {
+  border-radius: var(--radius);
+  padding: 12px 16px;
+  color: var(--amber);
+  background: var(--amber-soft);
+}
+.lib-flag { font-size: 14px; padding: 2px 7px; }
+.lib-success { color: var(--green); background: var(--soft); }
+.library .lib-danger { color: var(--danger); }
+@media (max-width: 620px) {
+  .lib-fields, .lib-position { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .lib-tabs { gap: 0 4px; }
+  .lib-tabs button { padding-inline: 6px; }
+  .library .primary, .library .secondary { padding-inline: 13px; }
+  .library > .section-title h1 { font-size: 27px; }
+}

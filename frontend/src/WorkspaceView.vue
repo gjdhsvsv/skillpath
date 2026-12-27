@@ -5,7 +5,7 @@ import { useAccount } from './store'
 import { listDrafts, type DraftBrief } from './learning'
 import { explain } from './api'
 import StudyBoard from './StudyBoard.vue'
-import { duration } from './study'
+import { duration, needsTimerAction } from './study'
 
 const account = useAccount()
 const drafts = ref<DraftBrief[]>([])
@@ -37,7 +37,7 @@ onMounted(loadDrafts)
         <h1 id="workspace">我的工作台</h1>
       </div>
       <RouterLink v-if="account.workspace.goals.length" class="primary create" to="/goals/new"><Plus :size="17" />新建学习目标</RouterLink>
-      <span v-else class="badge">本机演示</span>
+      <RouterLink v-else class="badge" to="/goals">全部目标</RouterLink>
     </div>
 
     <section v-if="drafts.length || issue" aria-label="目标草稿" class="drafts">
@@ -49,7 +49,9 @@ onMounted(loadDrafts)
       <p v-if="issue" role="alert">{{ issue }}</p>
       <button v-if="cursor || issue" class="quiet" :disabled="loading" @click="loadDrafts">{{ issue ? '重试' : '更多草稿' }}</button>
     </section>
-    <div v-if="!account.workspace.goals.length" class="empty">
+    <StudyBoard v-if="account.workspace.goals.some(g => g.state === 'active') ||
+      account.workspace.study.sessions.some(needsTimerAction)" />
+    <div v-else-if="!account.workspace.goals.length" class="empty">
       <div>
         <span class="tile"><Compass :size="25" /></span>
         <h2>还没有学习目标</h2>
@@ -61,7 +63,6 @@ onMounted(loadDrafts)
       </div>
       <img src="/path.svg" alt="" />
     </div>
-    <StudyBoard v-if="account.workspace.goals.some(g => g.state === 'active')" />
     <div v-if="account.workspace.goals.length" class="goals">
       <article v-for="(goal, index) in account.workspace.goals" :key="goal.id" class="goal">
         <span class="tile">
@@ -80,6 +81,7 @@ onMounted(loadDrafts)
           {{ goal.state === 'pending' ? '继续选材' : '查看路线' }} <ArrowRight :size="16" />
         </RouterLink>
         <span v-else class="badge example">双目标示例</span>
+        <RouterLink class="study-link" :to="{ path: '/goals', query: { id: goal.id } }">管理目标</RouterLink>
       </article>
     </div>
     <section v-if="account.workspace.recent" class="recent" aria-labelledby="recent">
@@ -93,9 +95,9 @@ onMounted(loadDrafts)
         <span v-if="account.workspace.recent.goal_count > 1" class="association">
           <Layers :size="16" />{{ account.workspace.recent.goal_count }} 个目标共用
         </span>
-        <strong><Clock3 :size="17" />{{ duration(account.workspace.recent.duration_sec) }}</strong>
+        <strong><Clock3 :size="17" />{{ account.workspace.recent.duration_sec === null ? '用时未填' : duration(account.workspace.recent.duration_sec) }}</strong>
       </article>
-      <p v-if="account.workspace.recent.goal_count > 1">同一次学习会更新两个目标的进度，用时只计一次。</p>
+      <p v-if="account.workspace.recent.goal_count > 1">同一次学习会更新关联目标的进度，用时只计一次。</p>
     </section>
   </section>
 </template>
