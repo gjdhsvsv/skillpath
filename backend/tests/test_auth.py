@@ -97,6 +97,7 @@ def test_logout_relogin_and_owner_isolation(client, learners, admin):
         "local_day": "2026-12-21",
     }
     assert client.get(WORKSPACE + "?day=2026-12-20").json()["data"]["recent"] is None
+    assert client.get(f"/api/v1/goals/{data['goals'][0]['id']}").status_code == 200
 
     logout = client.delete(SESSION, headers={"X-CSRF-Token": active["csrf_token"]})
     assert logout.status_code == 204 and not logout.content and logout.headers["x-request-id"]

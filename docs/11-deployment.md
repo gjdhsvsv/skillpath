@@ -5,7 +5,7 @@
 | 设计基线 | V1.0 · 第十一阶段 · 对应讨论 11.1～11.4 |
 | 使用对象 | Windows 本地开发者、课堂演示人员、Linux 单机部署与维护人员 |
 | 范围 | 本地可演示，提供 Linux 单机受邀运行方案。课程验收无需购买服务器、域名或付费模型 |
-| 交付状态 | 部署设计稿。当前仓库尚无应用、镜像、锁文件、初始化数据和运维脚本。命令描述实现后的操作约定，不能在当前分支直接启动服务。本文不代表已完成安装、上线或恢复演练 |
+| 交付状态 | V0.1 按[本机启动说明](../README.md#run)运行。2026-12-27 [M2 本地回归](m2-verification.md)及[同济平台迁移](#tongji)复验通过，另完成 1 次真实解析。完整 Compose、Worker 和 Linux 运维仍为 V1.0 设计 |
 | 设计依据 | [首版范围](02-SRS.md#scope) · [部署架构](03-architecture.md#deployment) · [数据保留](05-database-design.md#retention) · [接口与会话](06-api-design.md#access) · [AI 服务](07-ai-design.md#budget) · [验收与恢复](10-test-plan.md#safety) |
 
 **阅读索引**　[环境](#environments) · [目录与配置](#configuration) · [Compose](#compose) · [初始化](#bootstrap) · [本地开发](#development) · [课堂演示](#demo) · [Linux 部署](#production) · [AI 服务](#ai) · [监控与清理](#operations) · [备份](#backup) · [升级与回退](#upgrade) · [故障恢复](#recovery) · [验收](#checks)
@@ -18,7 +18,7 @@
 
 | 用途 | 如何启动 | 数据与网络边界 | 入口 |
 | --- | --- | --- | --- |
-| Windows 开发 | Vite、FastAPI、Worker 在本机分别启动，Docker 运行 PostgreSQL | 独立开发库。数据库仅映射到本机回环地址 | [开发步骤](#development) |
+| Windows 开发 | Vite、FastAPI 在本机启动，Docker 运行 PostgreSQL。M2 同步解析不启动 Worker | 独立开发库。数据库仅映射到本机回环地址 | [开发步骤](#development) |
 | 自动化测试 | 独立测试配置、测试库和数据卷。按测试层次启动必要进程 | 使用合成数据，默认模拟外部服务。不得连接开发、演示或正式库 | [测试环境](10-test-plan.md#fixtures) |
 | 本地演示 | V0.1 用[本机进程和演示库](#prototype)。V1.0 用 [Docker Compose](#demo) 启动四个常驻服务 | 仅本机访问，账号和数据与开发库隔离。无密钥也能走规则流程 | [样本说明](#bootstrap) |
 | Linux 受邀运行 | 同一组服务，使用固定版本镜像和独立持久卷 | Nginx 提供 HTTPS，后端和数据库只在部署网络内访问。启用异机备份和独立告警 | [正式部署](#production) |
@@ -67,7 +67,7 @@ skillpath-srs/
 | 系统管理员 | 系统 AI 开关、服务商与允许的模型、用量预算、计价、模板版本 | 管理页面重新核验敏感操作，按版本提交，记录变更。数据库只存密钥引用 |
 | 学习者 | 个人 AI 开关、用途与数据授权、群体统计、偏好、主题、作息 | 个人设置立即生效。一个场景的授权不扩展到另一个场景 |
 
-外部请求必须同时满足部署允许、系统启用、本人授权、来源仍有效和预算充足。任一条件不满足时使用相应的规则或手动入口。
+外部请求必须同时满足部署允许、系统启用、本人授权、来源仍有效和预算充足。任一条件不满足时使用相应的规则或手动入口。M2 采用[单一部署配置](#tongji)，不开放模型管理页面。
 
 ### 2.3 环境变量约定
 
@@ -82,8 +82,9 @@ skillpath-srs/
 | SP_SECRET_DIR | 演示机用户私有目录，Linux 示例 /etc/skillpath/secrets | 存放 pg_admin、db_password 等受保护文件。管理员引导凭据单独准备 |
 | DB_PASSWORD_FILE | 容器内 /run/secrets/db_password | Web 和 Worker 读取本环境运行账号密码，开发时填本机路径 |
 | SP_BACKEND_IMAGE、SP_GATEWAY_IMAGE | 本地演示标签或正式镜像摘要 | Web、Worker 和初始化工具共用后端发布版本，网关内含配套的前端构建产物 |
-| AI_MODE | rules、mock、real | 默认 rules。正式环境拒绝 mock。real 缺少有效配置时停用付费调用并提示管理员 |
-| AI_ENDPOINT、SP_KEY_DIR | 允许的服务地址、宿主机受保护的模型密钥目录 | 只有真实模式需要。密钥不可写入前端、普通环境模板或数据库正文 |
+| SP_GOAL_AI | M2 默认关闭 | 仅 demo 进程显式设为 1 时检查[同济平台配置](#tongji)。测试使用本地模拟 |
+| AI_MODE | V1.0 设计值 rules、mock、real | 默认 rules。正式环境拒绝 mock。real 缺少有效配置时停用外部调用并提示管理员 |
+| SP_KEY_DIR | V1.0 宿主机受保护的模型密钥目录 | 只有真实模式需要。密钥不可写入前端、普通环境模板或数据库正文 |
 | SP_STATUS_DIR | Linux 示例 /var/lib/skillpath/status | 仅放脱敏状态摘要，供后台读取。不得挂载 Docker 控制套接字 |
 | BACKUP_TARGET、BACKUP_RECIPIENTS_FILE | 异机备份位置、备份加密接收方公钥文件 | 仅备份工具使用。解密凭据独立保管，不能随同备份一起存放 |
 | DECISION_TARGET、ALERT_TARGET | 独立恢复记录位置、受限告警目的地 | 正式环境配置。只发送必要事件和运行摘要，禁止发送日志原文 |
@@ -110,7 +111,6 @@ x-backend: &backend
     DB_USER: skillpath_app
     DB_PASSWORD_FILE: /run/secrets/db_password
     AI_MODE: "${AI_MODE:-rules}"
-    AI_ENDPOINT: "${AI_ENDPOINT:-}"
   secrets: [db_password]
   depends_on:
     db:
@@ -278,7 +278,7 @@ V0.1 只用下表前两位学习者和[月报样本](v0.1-implementation-plan.md
 
 ## 5. Windows 本地开发 <a id="development"></a>
 
-以下 PowerShell 命令以仓库根目录为起点。先实现 ops/prepare.ps1，负责生成用户目录中的环境专属凭据和引用，检查同名文件并保留已有内容。它从 .env.example 生成所选环境的配置文件，不替换手工配置。开发 CLI 从 SP_ENV_FILE 读取本机设置，数据库地址为 127.0.0.1:55432。容器内的 db:5432 仅在 Compose 网络中解析。
+以下 PowerShell 命令以仓库根目录为起点。M2 常规启动使用 [ops/start.ps1](../ops/start.ps1)，模型默认关闭。准备脚本 ops/prepare.ps1 生成环境专属配置与凭据引用，保留已有内容。开发 CLI 从 SP_ENV_FILE 读取本机设置。演示库映射到 127.0.0.1:55432，容器内的 db:5432 仅在 Compose 网络中解析。
 
 ### 5.1 第一次准备 <a id="prototype"></a>
 
@@ -308,7 +308,7 @@ npm --prefix frontend ci
 
 ### 5.2 启动三个本机进程
 
-分别在三个 PowerShell 终端执行，每个从根目录开始。第一个运行 Web。
+下列分步命令为完整首版设计。M2 只需 Web 和 Vue，跳过 Worker。各终端从根目录开始。第一个运行 Web。
 
 ```powershell
 $env:SP_ENV_FILE = (Resolve-Path -LiteralPath '.env.demo.v01').Path
@@ -330,7 +330,7 @@ uv run --locked python -m app.worker
 npm --prefix frontend run dev -- --host 127.0.0.1 --port 5173 --strictPort
 ```
 
-浏览器访问 http://127.0.0.1:5173。开发环境可通过 http://127.0.0.1:8000/api/v1/docs 核对接口。SITE_ORIGIN 应与浏览器地址一致。停止时先结束本机进程，再在保留 LocalCompose 参数的终端执行 `docker compose @LocalCompose stop db`。同一版本日常启动只需启动 db 和上述三个进程。
+浏览器访问 http://127.0.0.1:5173。开发环境可通过 http://127.0.0.1:8000/api/v1/docs 核对接口。SITE_ORIGIN 应与浏览器地址一致。手工分步启动时，停止前先结束本机进程，再在保留 LocalCompose 参数的终端执行 `docker compose @LocalCompose stop db`。
 
 ## 6. 本地课堂演示 <a id="demo"></a>
 
@@ -423,6 +423,29 @@ docker compose version
 
 ## 8. AI 服务配置与授权 <a id="ai"></a>
 
+<a id="tongji"></a>**V0.1 M2 同济大学人工智能服务平台。** 目标解析只使用一组受保护的部署配置。规则路径无需密钥。单次真实验收已结束，后续回归仅用本地模拟，不再外发。
+
+1. **服务配置。** 在现有受保护的演示目录中，`goal_provider.json` 仅含下列两个非机密字段，禁止写入密钥。[Settings.goal_provider()](../backend/app/config.py) 在文件缺失时使用下列默认值。文件存在但内容非法时关闭外部解析，不回退到其他地址。
+
+   ```json
+   {
+     "base_url": "https://agi.tongji.edu.cn/v1",
+     "model": "Qwen4-35B-A3B"
+   }
+   ```
+
+2. **地址和凭据。** 只允许 HTTPS 主机 agi.tongji.edu.cn 和经校验的版本路径。默认生成的请求路径为 /v1/chat/completions。密钥只从同目录独立、无扩展名的 `tongji_api_key` 读取，不使用旧平台凭据。不要将密钥放入命令、环境模板、日志或仓库。
+3. **启用与同意。** 仅 demo 进程显式设置 `SP_GOAL_AI=1` 才能启用。本人须针对当前平台、模型、用途和数据类别明确授权并主动请求。TLS 建连后、发送 POST 前回调复查配置、凭据、授权和来源版本。建连期间撤权可阻止发送。手填、预设和规则选材仍可用。
+4. **迁移与复验。** 隔离 schema 验证 [0004_tongji](../backend/migrations/versions/0004_tongji.py) 保留历史调用的模型名并使旧用途授权失效，降至 0001 再升级通过。新调用使用模板 goal-2，按[配置绑定与候选校验](06-api-design.md#m2-parse)和[用量字段](07-ai-design.md#usage-m2)核对。失败不自动改参数、模型或平台重试。
+
+**2026-12-27 本地回归。** `ops/start.ps1 -Environment test` 通过 136 项 Python 测试、11 项 Vitest 测试及 Ruff、Pyright、vue-tsc 检查和 Vite 构建。[模拟复验](07-ai-design.md#m2)确认发送前数据库复查暂时失败会释放预留，等待响应期间配置变化会丢弃候选并核算已知用量。
+
+**Chrome 验收。** 按 README 从仓库根目录执行时，Windows 默认 GBK 编码无法打印 Playwright 报告符号。[验收脚本](../backend/tests/browser_run.py)将重定向输出改为 UTF-8 后，原命令复跑通过。M2 8/8 用时 20.7 秒，含同济明确授权检查。M1 3/3 用时 10.6 秒。390 × 844 模拟窄屏下，从空工作台可见到首节链接可见的两轮自动化采样分别为 619 ms、501 ms，真人选材用时未测。
+
+**同济单次实测。** 另在隔离 demo 进程完成[唯一一次同济真实请求](07-ai-design.md#tongji-result)，旧平台调用 0 次。拒绝候选后已撤销测试授权、清理临时草稿并退出。
+
+以下第 8.1～8.3 节为 V1.0 运行设计，不用于 M2 回归。M2 不使用 AI_MODE 切换服务，不自动重发，5 个并发名额占满时返回 429 AI_BUSY。
+
 ### 8.1 模式选择
 
 | AI_MODE | 适用情境 | 启动后行为 |
@@ -435,13 +458,13 @@ docker compose version
 
 ### 8.2 配置真实服务
 
-1. 部署人员核对服务地区、兼容接口地址、所需参数、价格和费用上限。首个真实接入目标按[模型接入设计](07-ai-design.md#adapter)为阿里云百炼 qwen3.5-flash。配置允许的 AI_ENDPOINT 和密钥目录，选择 real 并让 Web、Worker 使用同一环境。地址由部署控制。
-2. 管理员在「AI 服务管理」查看当前配置与版本，重新核验凭据后选择模型，填写按每百万 Token 的输入、输出单价和币种。首次配置系统开关先保持关闭。新密钥经受保护的后端写入专用目录，数据库 ai_settings 仅保存 secret_ref。接口只显示是否已配置。
+1. 部署人员按[模型接入设计](07-ai-design.md#adapter)核对同济平台、模型和接口参数。Web 与 Worker 使用同一受保护配置，只有一个生效的服务地址和模型。
+2. 管理员在「AI 服务管理」核对配置版本、授权与预算，首次配置保持系统开关关闭。密钥经受保护的后端写入专用目录，数据库 ai_settings 仅保存 secret_ref。接口只显示是否已配置。没有可核实的计价依据时只记录用量。
 3. 替换密钥时先准备新的受控引用，验证文件权限，按当前版本切换引用，再确认两进程能加载。并发冲突或验证失败时保留上一有效配置，旧凭据退役按服务商流程处理。若旧凭据疑似泄露，立即停用并轮换，不为回退继续保留其有效性。
 4. 开启系统 AI 后，用有明确授权的合成账号验证一次目标解析或日志提取。核对输入字段、候选、模板版本、用量、追踪和失败退路。随后关闭场景并验证请求不再发送。真实调用可能计费，正式学习者的私人数据不得用于试连。
 5. 学习者第一次使用具体用途时，说明用途、必要数据、外部服务及关闭方式。选择「暂不开启」仍能继续使用基础功能。只在相同用途和授权范围内自动执行。个人总开关、用途、数据类别和群体统计分别设置，未决定按未授权处理。
 
-模板发布、模型切换和预算调整通过[管理员接口](06-api-design.md#api6)处理。开关或授权变化后领取与发送前再次核对。已发送但随后撤权的结果不采纳，仍按实际发生情况核对用量。管理员不能查看私人日志或完整问答。
+模板发布和预算调整通过[管理员接口](06-api-design.md#api6)处理。配置或授权变化后，领取与发送前再次核对。已发送但随后撤权的结果不采纳，仍按实际发生情况核对用量。管理员不能查看私人日志或完整问答。
 
 ### 8.3 初始参数与降级
 

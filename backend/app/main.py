@@ -9,7 +9,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException
 from starlette.middleware.base import RequestResponseEndpoint
 
-from app import auth, workspace
+from app import analyses, auth, drafts, goals, routes, workspace
 from app.config import Settings
 from app.http import Problem
 
@@ -23,7 +23,8 @@ def failure(request: Request, error: Problem) -> JSONResponse:
             "error": {
                 "code": error.code,
                 "message": error.message,
-                "retryable": error.status in {429, 503},
+                "retryable": error.retry_after is not None or error.code == "SERVICE_UNAVAILABLE",
+                **({"details": error.details} if error.details else {}),
             },
             "trace_id": request.state.trace_id,
         },
@@ -51,8 +52,14 @@ def create_app(settings: Settings) -> FastAPI:
     api.state.engine = engine
     api.state.cookie = f"skillpath_{settings.environment}"
     api.state.login_limit = auth.LoginLimit()
-    api.include_router(auth.router, prefix="/api/v1")
-    api.include_router(workspace.router, prefix="/api/v1")
+    try:
+        api.state.goal_provider = settings.goal_provider()
+    except ValueError:
+        logger.warning("Invalid goal provider configuration. Using local previews only.")
+        api.state.goal_provider = None
+    api.state.goal_parser = analyses.configured_parser(settings, api.state.goal_provider)
+    for module in (auth, workspace, drafts, goals, routes, analyses):
+        api.include_router(module.router, prefix="/api/v1")
 
     @api.middleware("http")
     async def trace(request: Request, call_next: RequestResponseEndpoint) -> Response:

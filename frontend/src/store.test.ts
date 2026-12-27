@@ -1,7 +1,16 @@
-import { beforeEach, expect, test, vi } from 'vitest'
+import { beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
+import { effectScope, reactive } from 'vue'
 import { api, type Session, type Workspace } from './api'
+import { learning, type Form } from './learning'
 import { useAccount } from './store'
+import { useGoalDraft } from './useGoalDraft'
+
+vi.mock('vue-router', () => ({
+  useRoute: () => ({ query: {} }),
+  useRouter: () => ({ replace: vi.fn() }),
+  onBeforeRouteLeave: vi.fn(),
+}))
 
 const current: Session = {
   account: { id: 'first', username: 'first', role: 'learner' },
@@ -17,6 +26,40 @@ beforeEach(() => {
   vi.restoreAllMocks()
   setActivePinia(createPinia())
 })
+
+function signedIn() {
+  const store = useAccount()
+  store.session = second
+  store.workspace = empty
+  return store
+}
+
+async function editDraft() {
+  const store = signedIn()
+  const scope = effectScope()
+  vi.useFakeTimers()
+  onTestFinished(() => {
+    scope.stop()
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+  const form = reactive<Form>({
+    mode: 'manual', analysis_id: null, title: '', criteria: '', description: '', deadline: null,
+    known_topic_ids: [], language: 'any', free_only: true, preferred_language: null,
+    session_min: null, selected_resources: {},
+  })
+  const client = learning(second.csrf_token)
+  const save = vi.spyOn(client, 'save').mockImplementation(async (key, content) => ({
+    tag: 'v1', draft: {
+      key, content, saved_at: '', source_version: 1,
+      source_ref: { kind: 'goal_draft' as const, id: 'draft' },
+    },
+  }))
+  const editor = scope.run(() => useGoalDraft(client, form))!
+  await editor.open()
+  form.title = '合并月报'
+  return { store, save, form, editor }
+}
 
 test('切换账号后迟到的旧工作台响应会被丢弃', async () => {
   const store = useAccount()
@@ -65,4 +108,90 @@ test('匿名首次进入展示登录页，不显示错误凭据提示', async ()
   expect(workspace).not.toHaveBeenCalled()
   expect(store.session).toBeNull()
   expect(store.error).toBe('')
+})
+
+test('编辑后立即退出会跳过 550 毫秒等待，保存完成才注销', async () => {
+  const { store, save } = await editDraft()
+  const logout = vi.spyOn(api, 'logout').mockResolvedValue()
+  expect(save).not.toHaveBeenCalled()
+  const request = store.logout()
+  expect(save).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ title: '合并月报' }), '*')
+  expect(store.session).toEqual(second)
+  expect(logout).not.toHaveBeenCalled()
+  expect(await store.logout()).toBe(false)
+  expect(await request).toBe(true)
+  await vi.advanceTimersByTimeAsync(550)
+  expect(save).toHaveBeenCalledOnce()
+  expect(logout).toHaveBeenCalledExactlyOnceWith(second.csrf_token)
+  expect(store.session).toBeNull()
+})
+
+test('保存失败可取消退出并继续编辑，明确放弃才退出', async () => {
+  const { store, save, form } = await editDraft()
+  const logout = vi.spyOn(api, 'logout').mockResolvedValue()
+  const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true)
+  vi.stubGlobal('window', { confirm })
+  save.mockRejectedValue(new Error('offline'))
+  expect(await store.logout()).toBe(false)
+  expect(store.busy).toBe(false)
+  expect(store.session).toEqual(second)
+  expect(logout).not.toHaveBeenCalled()
+  form.title = '继续编辑'
+  expect(await store.logout()).toBe(true)
+  expect(save.mock.calls[1][1].title).toBe('继续编辑')
+  expect(confirm).toHaveBeenCalledTimes(2)
+  expect(logout).toHaveBeenCalledOnce()
+})
+
+test('断网复核期间锁住原工作区，重试同一会话后恢复未保存的输入', async () => {
+  const { store, save, form } = await editDraft()
+  const previous = store.workspace
+  vi.spyOn(api, 'session').mockRejectedValueOnce(new Error('offline')).mockResolvedValue(second)
+  const check = store.revalidate()
+  expect(store.locked).toBe(true)
+  await check
+  expect(store.locked).toBe(true)
+  expect(store.error).toBeTruthy()
+  expect(store.session).toEqual(second)
+  expect(store.workspace).toBe(previous)
+  await vi.advanceTimersByTimeAsync(550)
+  expect(save).not.toHaveBeenCalled()
+  await store.revalidate()
+  expect(store.locked).toBe(false)
+  expect(store.error).toBe('')
+  expect(store.workspace).toBe(previous)
+  expect(form.title).toBe('合并月报')
+  await vi.advanceTimersByTimeAsync(550)
+  expect(save).toHaveBeenCalledOnce()
+})
+
+test.each(['过期', '换号', '同账号新会话'])('断网重试确认%s后清除旧内容，不再发送旧草稿', async (reason) => {
+  const { store, save } = await editDraft()
+  const session = vi.spyOn(api, 'session').mockRejectedValueOnce(new Error('offline'))
+  await store.revalidate()
+  if (reason === '过期') session.mockRejectedValueOnce({ isAxiosError: true, response: { status: 401 } })
+  else session.mockResolvedValueOnce(reason === '换号' ? current : { ...second, csrf_token: 'changed' })
+  await store.revalidate()
+  expect(store.locked).toBe(false)
+  expect(store.session).toBeNull()
+  expect(store.workspace).toBeNull()
+  await vi.advanceTimersByTimeAsync(550)
+  expect(save).not.toHaveBeenCalled()
+})
+
+test('换号后旧编辑器的退出请求不能注销新会话', async () => {
+  const store = signedIn()
+  const logout = vi.spyOn(api, 'logout').mockResolvedValue()
+  let finish!: (ok: boolean) => void
+  store.onBeforeLogout(() => new Promise<boolean>(resolve => { finish = resolve }))
+  const pending = store.logout()
+  vi.spyOn(api, 'session').mockResolvedValue(current)
+  vi.spyOn(api, 'workspace').mockResolvedValue({ ...empty, account_id: current.account.id })
+  await store.enter()
+  finish(true)
+  expect(await pending).toBe(false)
+  expect(store.session).toEqual(current)
+  expect(logout).not.toHaveBeenCalled()
+  expect(await store.logout()).toBe(true)
+  expect(logout).toHaveBeenCalledExactlyOnceWith(current.csrf_token)
 })

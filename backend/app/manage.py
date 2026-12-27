@@ -11,7 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.catalog import Catalog
 from app.config import ROOT, Settings
 from app.exercises import build_exercises
-from app.seed import insert_catalog, insert_demo
+from app.seed import insert_catalog, insert_demo, release_reviewed_sample
 
 
 def grant_runtime(db: Connection, settings: Settings) -> None:
@@ -34,6 +34,15 @@ def grant_runtime(db: Connection, settings: Settings) -> None:
                         topics, topic_edges, resources, resource_items, item_topics,
                         goal_templates TO skillpath_app;
         GRANT SELECT, INSERT, UPDATE (revoked_at) ON login_sessions TO skillpath_app;
+        GRANT SELECT, INSERT, UPDATE, DELETE ON edit_drafts TO skillpath_app;
+        GRANT SELECT, INSERT ON request_keys, stages TO skillpath_app;
+        GRANT INSERT ON goals, tasks, task_goals, task_links TO skillpath_app;
+        GRANT UPDATE (state, version, route_options, input_revision) ON goals TO skillpath_app;
+        GRANT UPDATE (ai_enabled,allow_goal_parse,auth_rev,goal_target) ON users TO skillpath_app;
+        GRANT SELECT,INSERT,UPDATE (state,started_at,finished_at,error_code,input_tokens,output_tokens,
+                                    auth_rev,reserved_tokens,created_at,base_url,model,template_version,
+                                    response_model,reasoning_tokens,reasoning_present)
+            ON ai_calls TO skillpath_app;
     """)
     )
 
@@ -53,6 +62,8 @@ def bootstrap(settings: Settings, sample: str | None = None) -> dict[str, int]:
             command.upgrade(config, "head")
             grant_runtime(db, settings)
             insert_catalog(db, catalog)
+            if settings.environment == "test" or sample == "prototype":
+                release_reviewed_sample(db, catalog)
             if sample:
                 insert_demo(db, settings)
             counts = {
@@ -90,7 +101,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
     if args.action == "check-seed":
         pack = Catalog.load()
-        print(pack.version, "· 本地预览，待人工审核")
+        print(pack.version, "· 资源包清单，发布状态以所在环境数据库为准")
         for item in pack.items:
             print(f"{item.title} ({item.minutes} min) {item.url}")
         return

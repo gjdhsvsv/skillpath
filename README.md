@@ -2,9 +2,9 @@
 
 SkillPath 帮助自主学习者选择合适的课程、视频和教材，把多个学习目标安排进同一份日历，并根据实际学习进度和遇到的困难调整计划。
 
-**当前进度 · V0.1 / M1**　可以在 Windows 本机登录、退出、恢复会话、查看个人工作台和下载月报练习。演示使用两个独立的合成账号。目标创建、自动选材、排程、计时和外部 AI 尚未开放。
+**当前进度 · V0.1 / M2**　已接入目标草稿、月报练习路线、章节推荐和本人确认。可以在 Windows 本机登录，打开第一节材料并下载练习。无需填写档案、设置作息或连接模型。排程、计时和困难跟踪留在后续里程碑。
 
-[本机启动](#run) · [M1 验证记录与素材清单](docs/m1-verification.md)
+[本机启动](#run) · [M1 验证记录与素材清单](docs/m1-verification.md) · [M2 验证记录](docs/m2-verification.md)
 
 [V0.1 最小原型实施方案](docs/v0.1-implementation-plan.md) · [产品设计](docs/01-product-design.md) · [学习流程图](docs/diagrams/03-learning-flow.svg) · [开发路线](docs/12-roadmap.md#milestones) · [首版验收](docs/10-test-plan.md#release)
 
@@ -27,11 +27,11 @@ SkillPath 帮助自主学习者选择合适的课程、视频和教材，把多�
 
 | 版本 | 计划交付 | 当前状态 |
 | --- | --- | --- |
-| V0.1 核心原型 | M1～M5 各取最小步骤，走通月报案例、一次双目标重排及四项实验。M2 首次接入真实模型 | M1 可运行，素材待人工复核 |
+| V0.1 核心原型 | M1～M5 各取最小步骤，走通月报案例、一次双目标重排及四项实验 | M1 与 M2 本机已验证，含[一次同济解析](docs/m2-verification.md#tongji)。首批 4 份资料、10 个章节已获本机演示推荐许可 |
 | V1.0 受邀多用户首版 | 原型后补齐各组需求，M6 统测多目标、管理、个人数据与运行能力，逐项验证 53 项必须需求 | 待开发与验收 |
 | 后续版本 | 优先改善中断恢复与资源匹配，再评估跨平台进度同步和多维度学习评估 | 按试用结果调整 |
 
-2026 年 12 月 27 日冻结的 12 份主文档与 V0.1 实施方案是设计基线。以下命令适用于当前 M1，设计文档中后续里程碑的命令随开发逐步开放。
+12 份主文档与 V0.1 实施方案作为设计基线，开发中按实际问题做小幅调整。交付分支为 `dev-v2`，`main` 用作备用。各阶段的开发与验收流程见[开发路线](docs/12-roadmap.md#milestones)。
 
 ## 安装与运行 <a id="run"></a>
 
@@ -55,10 +55,16 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\ops\start.ps1
 
 | 用户名 | 登录后可检查的内容 | 在自己的 PowerShell 中查看密码 |
 | --- | --- | --- |
-| learner | 空白工作台，无档案填写要求，可查看练习素材 | `Get-Content "$HOME\.skillpath\skillpath-demo-v01\learner"` |
+| learner | 初始工作台为空，可创建目标、查看路线和练习 | `Get-Content "$HOME\.skillpath\skillpath-demo-v01\learner"` |
 | planner | 两个预置目标，读表任务共享，最近记录只显示一次 30 分钟 | `Get-Content "$HOME\.skillpath\skillpath-demo-v01\planner"` |
 
 在不同浏览器配置文件中分别登录，或退出后再换账号。同一浏览器的普通标签页共享登录。密码首次随机生成，重复启动保留原账号和数据。请勿将用户目录下的凭据、环境文件或数据库卷加入仓库。
+
+**试一次月报练习**
+
+1. 登录 learner，选择「新建学习目标」。使用预设，或用一句话写「我想用 Python 合并门店的 Excel 月报」。等「草稿已保存」出现后可以离开，回到工作台继续编辑。
+2. 选择「预览学习路线」，查看四个阶段、每一步的章节和练习要求。可以跳过已会的基础，或比较备选。若限制为仅中文，系统会列出缺口，可先保存目标再调整语言。
+3. 选择「确认目标和路线」，点击「打开第一节」访问外部文档。练习文件在「查看练习素材」下载。在自己的 Python 环境完成练习。原型暂不计时或自动判定学会。
 
 按 Ctrl+C 停止前后端。数据库保留数据卷，可另行停止。下次仍执行同一启动命令。
 
@@ -75,13 +81,24 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\ops\start.ps1 -Environ
 # 使用独立测试库运行后端与前端测试，并进行类型检查和构建
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\ops\start.ps1 -Environment test
 
+# 先用上面的命令构建前端。以下浏览器验收使用独立 test 库和临时账号
+.\backend\.venv\Scripts\python.exe .\backend\tests\browser_run.py
+
 # 保持 demo 运行，在另一个终端用本机 Chrome 验证登录、隔离和下载
 npm.cmd --prefix frontend run test:e2e
 ```
 
 三套数据库都仅绑定 127.0.0.1，演示、开发、测试分别使用 55432、55433、55434。前后端共用 5173 和 8000，同一时间启动一套。若启动器报告端口占用，先检查已有进程。不要删除数据卷或覆盖凭据来解决连接问题。
 
-M1 仅供本机合成数据演示。素材以预览状态载入，尚未正式发布。后续能力见[里程碑](docs/12-roadmap.md#milestones)。
+M2 仅供本机合成数据演示。种子文件仍保留预览状态，demo 初始化时只启用已复核的清单，test 使用同版副本。dev 不导入演示账号或自动发布。浏览器验收使用本机 5175 端口、完成后自动清理临时账号。后续能力见[里程碑](docs/12-roadmap.md#milestones)。
+
+### 可选的目标解析
+
+默认只使用本机规则。真实解析仅支持 demo 的单一部署目标，默认是同济大学人工智能服务平台 `https://agi.tongji.edu.cn/v1` 上的 `Qwen4-35B-A3B`。如需调整，按[部署说明](docs/11-deployment.md)在用户目录的 `.skillpath/skillpath-demo-v01/goal_provider.json` 设置 `base_url` 和 `model`，重启后重新核对授权。网页不能指定地址或模型。
+
+确认数据范围和校内额度后，将同济凭据单独放在该私有目录的 `tongji_api_key` 文件，仅给需要的 demo 进程设置 `SP_GOAL_AI=1`。凭据不得进入仓库、命令行、日志、聊天或报告。
+
+在「一句话描述」展开「AI 整理目标与授权」，核对平台和模型，分别确认开关和用途并保存。点击「请 AI 整理」才会发送目标描述与 Python 方向。建议可拒绝或编辑，创建目标仍需本人确认。使用后可撤销授权并关闭进程开关。失败时保留草稿，可选本机预览或手填。详见 [AI 设计](docs/07-ai-design.md#m2)。
 
 ## 设计文档
 

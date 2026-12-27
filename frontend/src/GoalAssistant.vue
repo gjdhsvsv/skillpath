@@ -1,0 +1,105 @@
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { explain } from './api'
+import type { Candidate, Consents, Draft, Form, learning } from './learning'
+
+const props = defineProps<{
+  api: ReturnType<typeof learning>
+  currentDraft: () => Promise<Draft | undefined>
+  form: Form
+}>()
+defineEmits<{ adopt: [candidate: Candidate] }>()
+
+const consent = ref<Consents>()
+const enabled = ref(false)
+const allowed = ref(false)
+const candidate = ref<Candidate>()
+const error = ref('')
+const saving = ref(false)
+const parsing = ref(false)
+const changed = computed(() => consent.value && (enabled.value !== consent.value.ai_enabled ||
+  allowed.value !== consent.value.items[0].allowed))
+let tag = ''
+let revision = 0
+
+function clear() {
+  revision++
+  candidate.value = undefined
+  error.value = ''
+}
+watch(() => props.form, clear, { deep: true, flush: 'sync' })
+onUnmounted(clear)
+
+async function sync(save = false) {
+  if (saving.value) return
+  clear()
+  saving.value = true
+  try {
+    const result = save
+      ? await props.api.permit(enabled.value, allowed.value, tag)
+      : await props.api.consents()
+    consent.value = result.value
+    tag = result.tag
+    enabled.value = result.value.ai_enabled
+    allowed.value = result.value.items[0].allowed
+  } catch (err) {
+    error.value = explain(err)
+    // A missing PUT response leaves the choice unknown. Read it back before enabling a call.
+    consent.value = undefined
+  } finally {
+    saving.value = false
+  }
+}
+onMounted(() => sync())
+
+async function parse() {
+  if (parsing.value || !props.form.description.trim()) return
+  clear()
+  const sent = revision
+  parsing.value = true
+  try {
+    const draft = await props.currentDraft()
+    if (!draft || sent !== revision || draft.content.description !== props.form.description) return
+    const suggestion = await props.api.analyse(draft)
+    if (sent === revision) candidate.value = suggestion
+  } catch (err) {
+    if (sent === revision) error.value = explain(err)
+  } finally {
+    parsing.value = false
+  }
+}
+</script>
+
+<template>
+  <div class="assist">
+    <p v-if="consent && !consent.available" class="hint">本机未启用外部 AI，可直接使用下方预览。</p>
+    <details v-if="consent && (consent.available || consent.ai_enabled || consent.items[0].allowed)">
+      <summary>AI 整理目标与授权</summary>
+      <p v-if="consent.available" class="hint">点击“请 AI 整理”才会将上面这句话和 Python 方向发送至{{ consent.provider_name }}（{{ consent.model }}）。调用可能消耗校内额度。请勿填写个人信息或密钥。</p>
+      <label class="check"><input v-model="enabled" type="checkbox" :disabled="saving" @change="clear" />启用外部 AI</label>
+      <label class="check"><input v-model="allowed" type="checkbox" :disabled="saving" @change="clear" />允许解析当前目标描述</label>
+      <button v-if="changed" class="secondary" type="button" :disabled="saving" @click="sync(true)">保存授权设置</button>
+      <button v-else-if="consent.available && enabled && allowed" class="secondary" type="button"
+        :disabled="saving || parsing || !form.description.trim()" @click="parse">
+        {{ parsing ? '正在整理…' : '请 AI 整理' }}
+      </button>
+      <section v-if="candidate" aria-label="AI 建议">
+        <strong>{{ candidate.title }}</strong>
+        <p>{{ candidate.criteria }}</p>
+        <p v-for="(question, i) in candidate.missing" :key="i">{{ question }}</p>
+        <button type="button" class="inline-link" @click="$emit('adopt', candidate)">采用并编辑</button>
+        <button type="button" class="quiet" @click="clear">不用这条建议</button>
+      </section>
+    </details>
+    <p v-if="error" role="alert" class="issue">{{ error }}
+      <button v-if="!consent" class="quiet" type="button" @click="sync()">重读授权</button>
+    </p>
+  </div>
+</template>
+
+<style scoped>
+.assist { font-size: 14px; }
+summary { color: var(--green); font-weight: 600; padding-top: 14px; }
+section { padding: 12px; background: #f4f8f7; border-radius: 10px; margin-top: 12px; }
+.inline-link { display: inline-flex; }
+</style>

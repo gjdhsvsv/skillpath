@@ -1,6 +1,9 @@
+import json
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from dotenv import dotenv_values
 from sqlalchemy import URL, Engine, create_engine
@@ -11,6 +14,40 @@ ENVIRONMENTS = {
     "dev": ("skillpath-dev", 55433),
     "test": ("skillpath-test", 55434),
 }
+
+
+@dataclass(frozen=True)
+class GoalProvider:
+    """One deployment target. A user setting can never redirect its credentials."""
+
+    base_url: str = "https://agi.tongji.edu.cn/v1"
+    model: str = "Qwen4-35B-A3B"
+
+    def __post_init__(self) -> None:
+        if not (
+            isinstance(self.base_url, str)
+            and len(self.base_url) <= 256
+            and re.fullmatch(
+                r"https://agi\.tongji\.edu\.cn(?::443)?(?:/[A-Za-z0-9_-]+)*/v[1-9][0-9]*/?",
+                self.base_url,
+            )
+            and isinstance(self.model, str)
+            and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,95}", self.model)
+        ):
+            raise ValueError("请核对同济平台地址和模型名。")
+        object.__setattr__(self, "base_url", self.base_url.rstrip("/"))
+
+    @property
+    def host(self) -> str:
+        return urlsplit(self.base_url).hostname or ""
+
+    @property
+    def path(self) -> str:
+        return urlsplit(self.base_url).path + "/chat/completions"
+
+    @property
+    def scope(self) -> str:
+        return f"{self.base_url}|{self.model}"
 
 
 @dataclass(frozen=True)
@@ -49,8 +86,23 @@ class Settings:
                 raise ValueError(f"本机配置 {key} 与 {env} 环境不符。")
         return cls(env, database, port, directory, origin)
 
+    def goal_provider(self) -> GoalProvider:
+        path = self.directory / "goal_provider.json"
+        if self.environment != "demo" or not path.exists():
+            return GoalProvider()
+        try:
+            if path.is_symlink() or path.stat().st_size > 2048:
+                raise ValueError
+            config = json.loads(path.read_text(encoding="utf-8-sig"))
+            if not isinstance(config, dict) or set(config) != {"base_url", "model"}:
+                raise ValueError
+            return GoalProvider(**config)
+        except (OSError, ValueError, TypeError, RecursionError):
+            pass
+        raise ValueError("请核对受保护的目标解析配置。")
+
     def secret(self, name: str) -> str:
-        value = (self.directory / name).read_text(encoding="utf-8").strip()
+        value = (self.directory / name).read_text(encoding="utf-8-sig").strip()
         if len(value) < 16:
             raise ValueError(f"本机凭据文件 {name} 不完整。")
         return value

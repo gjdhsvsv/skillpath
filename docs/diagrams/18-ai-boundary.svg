@@ -47,8 +47,8 @@
 <path d="M443 682 H379" stroke="#255ca0" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#alt)"/>
 <rect x="863" y="413" width="301" height="345" rx="14" fill="#fff4df" stroke="#dcaf6d" stroke-width="1.6"/>
 <text x="1013" y="455" text-anchor="middle" font-size="21" fill="#97510d" font-weight="700">外部模型服务</text>
-<text x="1013" y="492" text-anchor="middle" font-size="18" fill="#123449" font-weight="600">阿里云百炼</text>
-<text x="1013" y="522" text-anchor="middle" font-size="19" fill="#123449" font-weight="700">Qwen3.5 Flash</text>
+<text x="1013" y="492" text-anchor="middle" font-size="18" fill="#123449" font-weight="600">同济大学人工智能服务平台</text>
+<text x="1013" y="522" text-anchor="middle" font-size="19" fill="#123449" font-weight="700">Qwen4-35B-A3B</text>
 <text x="1013" y="564" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">只接收本次所需内容</text>
 <text x="1013" y="596" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">无数据库和工具调用权限</text>
 <path d="M762 658 H863" stroke="#97510d" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#warn)" stroke-dasharray="7 6"/>

@@ -6,7 +6,7 @@
 | 验收对象 | V0.1 核心原型、V1.0 受邀多用户首版。首个学习领域为 Python |
 | 依据 | [产品问题](01-product-design.md) · [SRS 验收场景](02-SRS.md#acceptance) · [架构验证](03-architecture.md#verification) · [需求与模块](04-module-design.md#trace) |
 | 详细规则 | [数据库验证](05-database-design.md#validation) · [接口验收](06-api-design.md#verification) · [AI 服务](07-ai-design.md#tests) · [算法](08-algorithm-design.md#checks) · [UI 交互](09-ui-design.md#checks) |
-| 执行状态 | 设计稿。以下数字为需求目标、测试输入或预期结果。应用尚未实现，所有运行用例初始状态为「未执行」，没有实测成绩 |
+| 执行状态 | 下文是验收目标与预期。已执行范围和实测结果分别见 [M1](m1-verification.md) 和 [M2](m2-verification.md)，未覆盖项仍待验证 |
 
 **阅读索引**　[验收策略](#strategy) · [环境与数据](#fixtures) · [端到端流程](#e2e) · [功能需求矩阵](#functional) · [接口和事务](#integration) · [算法](#rules) · [AI 与学习效果](#ai) · [性能](#performance) · [安全与恢复](#safety) · [可用性与扩展](#experience) · [验收场景追踪](#trace) · [版本结论与证据](#release)
 
@@ -315,6 +315,12 @@ H01～H08 依次覆盖理解、前置、实践、资源、时间、环境、状�
 例如「跟着写会，换一张表就不会」应优先给不同样表的独立小练习。提供建议后观察用户能否解释如何组合条件、在新样表中独立完成一次筛选，并记录是否仍需提示。把「愿意采用」「完成活动」「能独立迁移」分开报告。不给未验证的模型质量设定虚假的达标分数。
 
 ### 7.5 AI 边界与成本测试
+
+**M2 同济目标解析**　仅验证一次授权对应的单一配置，实测与模拟分别记入 [M2 验收记录](m2-verification.md)。
+
+1. [部署配置](../backend/tests/test_provider_config.py)和[授权](../backend/tests/test_analyses.py)用隔离账号验证。地址或模型改变时旧授权和旧版本请求失效。建连期间撤权不发送正文，发出后撤权不采用结果。前端提示平台、模型、校内额度及发送内容。
+2. [模拟传输](../backend/tests/test_goal_provider.py)分别返回正常 JSON、无效候选、冲突用量、思考内容、断连及超时。核对结果可编辑、用量可靠才结算、思考不重复计算、没有自动重试，规则路径仍可用。
+3. 单独获得授权并配好凭据后，用合成月报目标发送一次。记录接口状态、耗时、候选结构、模型和用量字段。区分请求被接受、返回是否含思考内容、是否有思考计数。拒绝候选后检查正式目标未变，撤销测试授权。不得记录凭据或思考原文。
 
 对照[五层校验](07-ai-design.md#validation)与[预算和恢复](07-ai-design.md#budget)。模拟适配器记录实际交给它的字段名、次数、版本和结果类别，不写入私人正文。低额度、超时、并发和重试使用模拟响应及独立测试账本。
 

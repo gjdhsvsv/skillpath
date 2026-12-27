@@ -5,7 +5,7 @@
 | 设计基线 | V1.0 · 2026 年 12 月 27 日 · 第六阶段 |
 | 上游依据 | [产品设计](01-product-design.md) · [需求与验收](02-SRS.md) · [系统架构](03-architecture.md) · [模块详细设计](04-module-design.md) · [数据库设计](05-database-design.md) |
 | 使用对象 | Vue 前端、FastAPI 后端、测试人员和课程评审 |
-| 状态 | 接口设计稿。示例均为合成数据，路径与响应尚未在运行服务中实现或实测。 |
+| 状态 | 2026-12-27 [本地回归](m2-verification.md)通过，Python 136 项、Vitest 11 项，Chrome M2 8/8、M1 3/3。另有 [1 次同济真实解析](07-ai-design.md#tongji-result)返回 200。后续回归仅用模拟。除 [V0.1 M2](#m2) 外均为 V1.0 设计。 |
 
 **阅读索引**　[调用约定](#contract) · [会话与权限](#access) · [幂等与并发](#writes) · [接口目录](#catalog) · [关键交互](#examples) · [后台与流式响应](#async) · [断网与错误](#recovery) · [验收](#verification)
 
@@ -97,7 +97,19 @@
 
 读表时，K 表示必传幂等键，V 表示 HTTP 版本条件，B 表示业务基准校验，横线表示没有这三类附加条件。通用登录、授权、来源校验与 CSRF 规则始终适用。问号表示可选字段。GET 的筛选条件放在查询串，其余字段默认放在 JSON 正文，路径参数在花括号中。所有写入都只接受所属操作允许的字段。
 
-目录以用户操作为单位。多个方法可以共用一个资源路径，接口总数不代表服务数量或开发顺序。V0.1 只实现[原型范围](v0.1-implementation-plan.md#scope)选定的路径与失败分支，V1.0 按 [SRS 的 M 项](02-SRS.md#functional)验收。增强项不作为核心流程前置条件。
+<a id="m2"></a>**V0.1 M2 从草稿到已确认路线。** 下表说明[月报原型](v0.1-implementation-plan.md#scope)当前接口。第 4.1～4.9 节列出完整首版设计，按 [SRS 的 M 项](02-SRS.md#functional)验收。
+
+| 操作 | 当前请求与结果 |
+| --- | --- |
+| 找回[目标草稿](../backend/app/drafts.py) | GET /drafts?kind=goal 仅列本人摘要，limit 默认 20，范围 1～100。meta.has_more 为真时将 next_cursor 原样作为 cursor 传回，末页为 null，格式错误返回 422。按保存时间和 UUID 倒序，游标保留末条的两项值，删除该行后仍可续查。读写与放弃用 /drafts/goal/{key}，见[草稿提交](#recovery)。 |
+| [预览目标](../backend/app/goals.py) | GET /domains 提供 Python 月报预设和可跳过的基础。POST /goal-previews 传 template_id=excel-monthly、description 或 title，本地试算。匹配后返回 goal（kind=project）、四阶段 plan 和 input_revision。未匹配时返回追问 missing，计划和修订号均为 null。 |
+| [规则选材](../backend/app/route_planner.py) | 预览返回 goal.options，提交时把各选项放到请求顶层。known_topic_ids 表示已有基础，language、free_only 限定范围，preferred_language、session_min 影响排序。selected_resources 按阶段序号指定主选，如 `{"4":"pandas-api"}`。先保证必练覆盖，必要时列补充章节。 |
+| 保存目标 | POST /goals（KB）带标题、目标字段和选项。从草稿创建时成对传 source_ref、source_version。无效知识点或阶段主选返回 422 INVALID_REFERENCE，保留草稿。仅缺材料仍可创建 pending 目标。 |
+| 查看阶段推荐 | POST /recommendations（K）仅接收 scene=stage 和 goal_id。按目标已有选项返回 items（主选、备选、理由等）和 gaps。完整步骤见路线预览。 |
+| [预览与确认路线](../backend/app/routes.py) | POST /goals/{id}/route-previews 带 goal_version 和选项。POST /goals/{id}/routes（KB）回传相同选项与 input_revision。服务端按目标内容、版本和计划（含任务依赖）复算修订号。与初次预览一致时可直接确认。修订不符返回 409 PLAN_STALE，仍有缺口返回 409 MATERIAL_GAP。成功返回 201，目标转为 active。 |
+| 重开路线 | GET /goals/{id}/route 返回 goal_id 和已保存的 stages。各阶段的 steps 含 task_id、state、reason 和 material（章节标识、标题、链接等）。读取时复核章节，失效时 material 为 null，保留任务，不重新排名。未确认或不可见返回 404。 |
+
+选材仅限 [M1 清单](m1-verification.md)中已复核的 4 份资料、10 个章节，供本机演示推荐。除 published 状态外，还要核对资料、章节及知识映射。可选的[同步目标解析](#m2-parse)与本地预览分开。
 
 ### 4.1 账号、登录与个人数据 <a id="api1"></a>
 
@@ -114,7 +126,7 @@ M01、M02。除标记「匿名」的入口外均要求已登录。注销撤销�
 | `PUT /me/profile` | V | 完整档案，允许跳过背景，首次使用创建条件 | 201 或 200，返回当前档案与 ETag | FR-ACC-04 |
 | `GET /me/profile-suggestions` | — | state? | 200 推断、依据、适用范围和状态 | FR-DATA-01 |
 | `POST /me/profile-suggestions/{id}/decisions` | KB | version、decision 为 accept、edit、reject 或 delete，修改时附 value | 200 处理结果，确认后更新相应偏好。手动设置优先 | FR-DATA-01 |
-| `GET /me/consents` | — | 本人 | 200 用途、数据类别、当前决定、auth_rev 和 ETag。缺失视为未授权 | FR-AI-02、FR-DATA-05 |
+| `GET /me/consents` | — | 本人 | 200 服务名称 provider_name、模型 model、用途、数据类别、当前决定、auth_rev 和 ETag。缺失视为未授权，不返回服务地址或密钥 | FR-AI-02、FR-DATA-05 |
 | `PUT /me/consents` | V | 完整授权清单，含 purpose、category、allowed。AI 总开关、各用途与群体统计分别控制 | 200 最新清单、auth_rev 与 ETag，撤权立即阻止相关出站 | FR-AI-02、FR-DATA-05 |
 | `POST /me/exports` | — | current_password、categories、start_day?、end_day?、include_conversations? | 200 本人数据 ZIP，包含版本清单。按需生成，不缓存 | FR-DATA-02 |
 | `POST /me/closure-requests` | K | current_password、confirm=true | 201 受理时间和到期时间，撤销会话并停止正常服务 | FR-DATA-04 |
@@ -154,7 +166,7 @@ M06、M07、M11。日历、阶段路线和周计划各有独立的变更入口�
 | 方法与相对路径 | 条件 | 主要输入 | 成功响应与边界 | 需求 |
 | --- | :---: | --- | --- | --- |
 | `GET /workspace` | — | day?，默认本人今日 | 200 进行中会话、今日任务、下一步、推荐理由、待查作业与未读提示摘要 | FR-LEARN-01 |
-| `GET /goals/{id}/route` | — | 目标 ID | 200 当前阶段、里程碑、任务、所选材料与 input_revision | FR-PLAN-01 |
+| `GET /goals/{id}/route` | — | 目标 ID | 200 已确认的阶段、里程碑、任务和所选材料。V1.0 另返回 input_revision，M2 从预览取得 | FR-PLAN-01 |
 | `GET /tasks/{id}` | — | 活动 ID | 200 目标关联、知识点、完成条件、材料、状态、续学位置、remaining_min 与 estimate_source | FR-PLAN-01、FR-LEARN-02 |
 | `POST /recommendations` | K | scene、goal_id?、task_id?、resource_id?、available_min?、device?、environment?、difficulty_id?、exclude_ids? | 200 主选、备选、理由、限制及缺口。碎片项返回 task_id（独立活动用 recommendation_id）、范围、估时及步骤停止位置。无匹配返回空列表和原因 | FR-RES-04、FR-RES-06、FR-PLAN-07、FR-HELP-02 |
 | `GET /recommendations` | — | state?、goal_id? | 200 本人保存的待处理建议 | FR-HELP-02 |
@@ -472,7 +484,17 @@ Idempotency-Key: 36ba91c4-5840-43b4-866e-4b920413ab71
 
 ### 6.1 发起分析与查询
 
-`POST /analyses` 只接受预定义用途和已授权的来源。Web 可立即处理较短请求，长任务写入数据库后由 Worker 执行。提交后台分析的目标是 1 秒内确认受理。用户保存记录、日志或困难时如果已经自动登记相同分析，后续请求复用原作业。不会因为刷新页面再次收费。
+<a id="m2-parse"></a>**V0.1 M2 可选同步解析。** [单一部署配置](11-deployment.md#tongji)指向同济大学人工智能服务平台，默认模型 Qwen4-35B-A3B。[Chrome 验收](../frontend/acceptance/goals.spec.ts)已验证页面展示平台、模型和校内额度提示，两项开关默认关闭。勾选、预览和保存授权均不触发解析。失败可手填或本地预览，见[用量与失败处理](07-ai-design.md#m2)。
+
+1. GET /me/consents 返回 available、ai_enabled、items、auth_rev 和供展示的 provider_name、model。配置非法时 model 为 null。响应头 ETag 绑定账号、授权版本与当前配置，PUT /me/consents 用 If-Match 回传，正文只传 ai_enabled 和一项授权组成的 items（purpose=goal_parse、category=goal_draft、allowed）。地址或模型变化须重新确认。浏览器不接收地址或密钥，也不能指定模型。
+2. 服务可用且两项开关都允许时，本人主动 POST /analyses（KB），传 purpose=goal_parse 和已保存草稿的 source_ref、source_version。命中常见隐私模式返回 422 PRIVATE_INPUT。后端在 TLS 建连后、向平台发送 POST 前复核配置、凭据、授权和来源版本。建连期间撤权返回 403 CONSENT_REQUIRED，草稿保留，解析请求不外发。成功返回 200、analysis_id 和可编辑的 candidate，无需轮询。
+3. 采用建议时保留原描述，用 manual 模式把 analysis_id 写入草稿 content。本人确认后，POST /goals 在顶层带相同 analysis_id 和最新草稿来源与版本。两次写入均复核当前配置、授权与来源。撤权后旧建议失效，继续采用返回 403 CONSENT_REQUIRED，可放弃建议重新手填。
+
+**[模拟复验](../backend/tests/test_analyses.py)。** 发送前数据库复查暂时失败，返回 503 SERVICE_UNAVAILABLE，取消预留，未发送请求。等待响应期间部署配置改变，返回 503 AI_DISABLED，丢弃候选并核算已知用量。本地规则预览仍可用。
+
+**实测边界。** 本次同济实测通过授权和草稿接口提交[合成月报目标](../data/test/goal.json)，POST /analyses 返回结构合规的候选和两个追问。拒绝后正式目标未变，本地规则预览仍可用。编辑采用、本人确认和重开首节由迁移前的模拟用例覆盖。
+
+**V1.0 完整设计。** `POST /analyses` 只接受预定义用途和已授权的来源。Web 可立即处理较短请求，长任务写入数据库后由 Worker 执行。提交后台分析的目标是 1 秒内确认受理。用户保存记录、日志或困难时如果已经自动登记相同分析，后续请求复用原作业。不会因为刷新页面再次收费。
 
 | purpose | 合法来源 | 成功结果及采用入口 |
 | --- | --- | --- |

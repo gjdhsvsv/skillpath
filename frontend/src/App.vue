@@ -11,37 +11,60 @@ const tabs = 'BroadcastChannel' in window ? new BroadcastChannel('skillpath-sess
 
 async function sync() {
   await account.enter()
+  if (account.locked) return
   if (!account.session) await router.replace('/login')
   else if (router.currentRoute.value.path === '/login') await router.replace('/workspace')
 }
 
 async function signOut() {
-  await account.logout()
+  if (!(await account.logout())) return
   tabs?.postMessage('changed')
   await router.replace('/login')
 }
 
 function resume(event: PageTransitionEvent) {
-  if (event.persisted) void sync()
+  if (event.persisted) void checkSession()
+}
+
+async function checkSession() {
+  if (document.hidden || account.busy) return
+  if (!account.session) {
+    if (account.locked) await sync()
+    return
+  }
+  await account.revalidate(router.currentRoute.value.path === '/workspace')
+  if (!account.session) await router.replace('/login')
 }
 
 if (tabs) tabs.onmessage = sync
 window.addEventListener('pageshow', resume)
+document.addEventListener('visibilitychange', checkSession)
 onUnmounted(() => {
   window.removeEventListener('pageshow', resume)
+  document.removeEventListener('visibilitychange', checkSession)
   tabs?.close()
 })
 
 watch(() => router.currentRoute.value.path, (path) => {
-  const name = path === '/login' ? '登录' : path === '/exercises' ? '练习素材' : '我的工作台'
+  const name = path === '/login' ? '登录' : path === '/exercises' ? '练习素材'
+    : path.startsWith('/goals/') ? '学习路线' : '我的工作台'
   document.title = name + ' · SkillPath'
 })
 </script>
 
 <template>
+  <div v-if="account.locked" class="loading">
+    <div v-if="account.error" class="wrap retry" role="alert">
+      {{ account.error }} 已隐藏个人内容，请重试以核对登录状态。
+      <button class="secondary" @click="checkSession"><RefreshCw :size="16" />重试</button>
+    </div>
+    <p v-else role="status">正在核对登录状态…</p>
+  </div>
   <div v-if="!$route.name && !$route.matched.length" role="status" class="loading">正在打开 SkillPath…</div>
-  <RouterView v-else-if="$route.path === '/login'" @signed-in="tabs?.postMessage('changed')" />
-  <div v-else-if="account.session" class="shell">
+  <template v-else-if="$route.path === '/login'">
+    <RouterView v-if="!account.locked" @signed-in="tabs?.postMessage('changed')" />
+  </template>
+  <div v-else-if="account.session" v-show="!account.locked" :inert="account.busy" class="shell">
     <header class="app-bar">
       <div class="wrap bar-inner">
         <RouterLink to="/workspace" aria-label="SkillPath 首页"><Brand /></RouterLink>
@@ -59,13 +82,9 @@ watch(() => router.currentRoute.value.path, (path) => {
       </div>
     </header>
     <main class="wrap content">
-      <div v-if="account.error" class="retry" role="alert">
-        {{ account.error }}
-        <button class="secondary" @click="sync"><RefreshCw :size="16" />重新加载</button>
-      </div>
-      <RouterView v-else-if="account.workspace" />
+      <RouterView v-if="account.workspace" :key="account.session.account.id + $route.path" />
       <p v-else role="status">正在加载工作台…</p>
     </main>
   </div>
-  <p v-else role="status" class="loading">正在核对登录状态…</p>
+  <p v-else-if="!account.locked" role="status" class="loading">正在核对登录状态…</p>
 </template>

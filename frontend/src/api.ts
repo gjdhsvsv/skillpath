@@ -11,6 +11,9 @@ export interface Workspace {
     id: string
     title: string
     criteria: string
+    state: 'pending' | 'active'
+    version: number
+    is_sample: boolean
     task_count: number
     completed_count: number
   }[]
@@ -22,12 +25,12 @@ export interface Workspace {
   } | null
 }
 
-interface Result<T> {
+export interface Result<T> {
   data: T
   trace_id: string
 }
 
-const client = axios.create({ baseURL: '/api/v1', timeout: 10000 })
+export const client = axios.create({ baseURL: '/api/v1', timeout: 10000 })
 
 export const api = {
   async session() {

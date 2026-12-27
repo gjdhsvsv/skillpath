@@ -5,7 +5,7 @@
 | 设计基线 | V1.0 · 2026 年 12 月 27 日 · 第七阶段 |
 | 对应模块 | [M09 AI 服务](04-module-design.md#m09)，供 Web 与 Worker 共用 |
 | 上游约束 | [产品设计](01-product-design.md) · [软件需求](02-SRS.md#functional) · [后台作业](03-architecture.md#jobs) · [数据字典](05-database-design.md#g7) · [API 接口](06-api-design.md#async) |
-| 状态 | 设计已确认。本文包含示例、初始配置和待验证指标，尚未连接付费服务或测量模型质量。 |
+| 状态 | 2026-12-27 [本地回归](m2-verification.md)通过，Python 136 项、Vitest 11 项，Chrome M2 8/8、M1 3/3。旧平台真实调用 0 次，同济大学人工智能服务平台[实测 1 次](#tongji-result)。后续回归仅用模拟。除 [M2 同步解析](#m2) 外均为 V1.0 设计与待验证指标。 |
 
 **阅读索引**　[服务边界](#scope) · [调用与触发](#triggers) · [上下文与记忆](#memory) · [模型接入](#adapter) · [提示词](#prompts) · [输出与校验](#validation) · [预算与恢复](#budget) · [隐私与审计](#privacy) · [验收](#tests)
 
@@ -15,9 +15,9 @@ SkillPath 希望学习者少花时间找资料、少重复填写学习记录，�
 
 **用户不需要为日常操作反复提问。** 例如，用户写下「我能跟着视频做分组，但换一张表就不知道选哪列」，经授权后系统可提取困难。M04 查询相关知识，M11 从真实材料中选出换表练习。只有用户愿意把练习加入计划时，M06 才生成调整预览。
 
-![两个进程通过同一 AI 服务进行授权、上下文筛选、额度预留和结果校验，业务变更经过本人或管理员确认](diagrams/18-ai-boundary.svg)
+![V1.0 中 Web 与 Worker 共用 AI 服务，依次检查授权、预留额度并校验候选，正式变更须经确认](diagrams/18-ai-boundary.svg)
 
-[放大查看 AI 服务架构与数据边界图](diagrams/18-ai-boundary.svg)
+[放大查看图 18](diagrams/18-ai-boundary.svg)　图中为 **V1.0 架构**。V0.1 M2 仅由 Web 按需[同步解析目标](#m2)，不启动 Worker，也不创建后台分析作业。
 
 | 决策 | AI 可以做什么 | 最终依据和决定权 |
 | --- | --- | --- |
@@ -31,6 +31,32 @@ SkillPath 希望学习者少花时间找资料、少重复填写学习记录，�
 首版只接入一家真实模型服务，附带模拟适配器。M09 不单独部署，不授予模型数据库、浏览器、命令执行或任意工具权限。受限工具调用留作未来扩展。完整 Agent、多模型路由、自动更换供应商和跨平台进度采集不进入本版。
 
 ## 2. 调用入口与触发条件 <a id="triggers"></a>
+
+<a id="m2"></a>**V0.1 M2 仅按需解析目标。** 预设、手填、一句话本地预览和规则选材均不调用模型。[同步解析接口](06-api-design.md#m2-parse)独立授权，不建立目标、路线或后台作业。
+
+| 环节 | 同济平台接入约定 |
+| --- | --- |
+| [授权与来源](../backend/app/analyses.py) | 默认关闭。外发需 demo 显式启用、配置及独立密钥有效、本人开启 AI 并同意当前平台与模型解析目标草稿。受理时检查身份、授权与来源。TLS 建连后、发送 POST 前再次核对配置、凭据、授权和草稿版本。采用时草稿与目标请求携带同一 analysis_id。撤权或配置不符时旧建议失效。 |
+| [输入与候选](../backend/app/goal_provider.py) | 仅取草稿描述和固定方向 python。命中常见个人信息、链接或凭据模式时返回 422 PRIVATE_INPUT，不外发。模板 goal-2 要求非流式 JSON，仅接受标题、可空完成条件和最多 3 个追问，检查链接和越界引用。 |
+| [预算与用量](#usage-m2) | 按上海时区每月 2,000 万 Token，最多 5 个并发名额。按请求体 UTF-8 字节数加 256 和输出上限 800 估算预留。可靠用量按输入、输出之和核算，否则保留预留量。结果到达时配置、授权或来源已变则记 stale，丢弃候选并核算用量。 |
+| 拒绝与去重 | 关闭、未授权、来源变化分别返回 503 AI_DISABLED、403 CONSENT_REQUIRED、409 SOURCE_CHANGED。按本人、用途、草稿 ID 和版本复用有效结果。处理中返回 409 REQUEST_IN_PROGRESS，并发已满返回 429 AI_BUSY，预算不足返回 503 AI_BUDGET_EXHAUSTED。 |
+| 调用失败 | 适配器失败返回 503 和 error.details.analysis_id。确认未发送的请求记 cancelled，释放预留。仅此类记录允许满足条件后由本人用新幂等键主动重试，原键不重发。无效输出（AI_INVALID_OUTPUT）记 invalid。发送后超时（AI_TIMEOUT，目标 15 秒）或执行情况不明（AI_UNAVAILABLE）记 uncertain，保留名额与预算。可回本地预览。 |
+
+**[本地模拟](m2-verification.md)。** 迁移前 Chrome 验证了换材料、拒绝后无正式目标、同版仅调用一次模拟服务，以及编辑采用、本人确认后恢复第一节。定时器改为先标记超时再中断 socket，[超时分类](../backend/tests/test_goal_provider.py)复验 10 轮共 50 次通过。
+
+**[迁移后模拟复验](../backend/tests/test_analyses.py)。** 建连期间撤权返回 403 CONSENT_REQUIRED，草稿保留。适配器在发送前发现配置或凭据变化时返回 AI_NOT_SENT。发送前数据库复查暂时失败时，服务用新事务将调用标为 cancelled 并释放预留，返回 503 SERVICE_UNAVAILABLE。上述情况均未向平台发送 POST。若等待响应期间配置改变，返回 503 AI_DISABLED，丢弃候选，仍核算已知用量。
+
+<a id="tongji-result"></a>**[同济单次实测](m2-verification.md#tongji)（北京时间 2026-12-27 16:25:51）。** 隔离 demo 进程经应用授权、保存草稿和 POST /analyses 提交[合成月报目标](../data/test/goal.json)。本次使用[第 4.1 节](#adapter)所列非流式 Chat Completions 参数，未重试。
+
+| 观察项 | 本次结果与边界 |
+| --- | --- |
+| 响应 | HTTP 200，响应模型 Qwen4-35B-A3B，finish_reason=stop。未返回非空思考正文，reasoning_tokens=0。单次响应无法证明网关必定执行关闭思考参数。 |
+| 用量 | usage.prompt_tokens=133、completion_tokens=125、total_tokens=258。应用按 258 Token 核算，替代原预留的 1762 Token。未核对校内实际扣费，无法推算金额。 |
+| 耗时 | 应用 API 端到端 1203 ms。平台请求发起至完整响应体 1047 ms，不含建连。数据库记录从运行到完成 1060 ms。三个计时区间有重叠，不能相加。 |
+| 候选 | 「用 Python 合并多门店 Excel 月报并核对销售额」。完成条件涉及批量读取、核对汇总和重复运行。表结构与核对基准未明确，模型提出两个追问。结构校验通过，学习效果未测。 |
+| 收尾 | 拒绝候选，撤销测试授权、清理临时草稿并退出。正式目标未变，本地规则预览仍可用。后续回归只用模拟，不再外发。 |
+
+除标明 M2 的部分外，以下为完整首版设计。后台排队、费用估算和管理端核对仍待实现。
 
 ### 2.1 何时调用，何时跳过
 
@@ -102,28 +128,37 @@ SkillPath 希望学习者少花时间找资料、少重复填写学习记录，�
 
 | 参数 | 设计值 | 说明 |
 | --- | --- | --- |
-| 服务商与模型 | 阿里云百炼，qwen3.5-flash | 作为首个真实接入目标。先验证中文目标解析、日志提取、目录映射和结构化输出，不预设其评测结果 |
-| 接入方式 | 后端通过百炼兼容接口发出文本请求 | 模型地址和密钥引用由受保护的部署配置提供，浏览器不能直接访问模型或修改地址 |
-| 抽取与分类 | 非思考模式，JSON Object，非流式 | 提示词明确要求 JSON，完整收到结果后执行本地严格校验 |
+| 平台与模型 | 同济大学人工智能服务平台，默认 Qwen4-35B-A3B | 只使用[当前部署的一组配置](11-deployment.md#tongji)。M2 仅开放目标解析，不做多模型调度 |
+| 接入方式 | OpenAI 兼容 Chat Completions | Base URL 为 `https://agi.tongji.edu.cn/v1`，后端向同济主机发送 POST /v1/chat/completions。浏览器只能查看平台名和模型名 |
+| 抽取与分类 | 请求关闭思考，JSON Object，非流式 | 提示词明确要求返回 JSON，完整接收后本地严格校验。M2 目标解析已有[单次实测](#tongji-result) |
 | 主动对话 | 增强功能开启后按文本流式返回 | 只展示文本和受控候选。对话流不可直接触发业务写入 |
 | 模拟适配器 | 本地合成输入和固定响应 | 支持正常、延迟、格式错误、引用错误、授权变化与用量未知等测试。明确标注模拟结果，不扣真实预算 |
 | 接入失败 | 保留规则路径 | 不自动改用其他供应商，不向用户索取个人模型密钥 |
 
-百炼在[模型说明](https://help.aliyun.com/zh/model-studio/qwen3-5-flash)中列出了该型号的能力和地域计价。按[结构化输出说明](https://help.aliyun.com/zh/model-studio/json-mode)及[思考模式配置](https://help.aliyun.com/zh/model-studio/deep-thinking)，首版抽取请求采用以下适配器参数。参数示例不含密钥、实际用户输入或可直接执行的请求。
+平台说明见[同济大学信息办](https://nic.tongji.edu.cn/fwzn/kyfw/rgznfwpt.htm)。按 [Qwen 官方模型卡](https://huggingface.co/Qwen/Qwen4-35B-A3B)，用 chat_template_kwargs 中的 reasoning_effort 请求关闭思考。旧写法 enable_thinking=False 仅作兼容说明。以下节选自 M2 实测请求参数。
 
 ```json
 {
-  "model": "qwen3.5-flash",
-  "enable_thinking": false,
+  "model": "Qwen4-35B-A3B",
+  "chat_template_kwargs": {"reasoning_effort": "off"},
   "stream": false,
   "response_format": {"type": "json_object"},
   "max_tokens": 800
 }
 ```
 
-800 是短日志抽取的首轮试验输出上限。目录解析与长报告应分别配置，并将真实限制计入预留。模型标识、地域、支持参数和最新计价在部署时复核。公开文档不保存真实密钥和硬编码报价。
+800 是 M2 目标解析的输出上限。网关拒绝参数、返回异常或超时，均保留草稿并提供本地预览或手填入口。不自动删改参数重试，不切换模型或平台。
 
 ### 4.2 内部调用契约
+
+**M2 适配器。** [配置模块](../backend/app/config.py)提供不可变的 GoalProvider。reservation(draft, config) 与 parse_goal(draft, secret, config, before_post=…) 共用同一配置。before_post 回调在 TLS 建连后执行，复查失败或已过截止时间均不发送请求。Parsed 保留前三项 candidate、input_tokens、output_tokens，末尾增加可空的 response_model、reasoning_tokens、reasoning_present，默认均为 None。
+
+<a id="usage-m2"></a>**M2 用量与观察字段。** [0004_tongji](../backend/migrations/versions/0004_tongji.py) 保留历史调用的模型名，撤销旧解析授权并清除草稿临时候选。新调用记录 base_url、model、response_model、input_tokens、output_tokens、reasoning_tokens、reasoning_present 和模板版本 goal-2。model 是请求模型，response_model 是网关返回的模型标识，缺失时留空。
+
+- 从 usage 读取 prompt_tokens 与 completion_tokens，也兼容 input_tokens 与 output_tokens。每组须为成对的非负整数，两组同时出现时须一致。若有 total_tokens，须等于输入与输出之和。缺失、冲突或不可信时用量记未知，保留预留，不按零结算。
+- reasoning_tokens 仅供观察，不再加到输出量或预算。reasoning_present 仅记录是否出现思考内容的布尔值，无法判断时留空。思考文本不入库、不写日志、不返回前端。
+
+下表列出 V1.0 各场景共用的接口边界。
 
 | 阶段 | 业务层与 M09 之间传递的内容 | 严格留在服务端的信息 |
 | --- | --- | --- |
@@ -313,7 +348,7 @@ M07 在本地匹配同日记录，无需把当天所有记录发送给模型。�
 
 **容量估算。** 以 50 名日活、每人每天 5 次实际调用、30 天、平均输入 1,500 Token、平均输出 300 Token 为假设，月调用数为 7,500，输入约 1,125 万，输出约 225 万，合计 1,350 万 Token，占初始预算 67.5%。这组估算不代表已观测用量。长日志、目录解析和额外的对话摘要均会改变结果。
 
-**用量和金额分别记录。** 预算只控制 Token 数，不能承诺固定人民币账单。费用按实际模型、地域、计价单位和调用时的价格快照估算。若采用普通每百万 Token 单价，估算金额等于（输入量 × 输入单价 + 输出量 × 输出单价）÷ 1,000,000。出现阶梯计费或缓存优惠时按可核对的明细分项计算，缺少明细时标为估算。价格来源见[百炼模型计价说明](https://help.aliyun.com/zh/model-studio/qwen3-5-flash)。搜索、服务器等费用单列。
+**用量和金额分别记录。** 上述预算是应用内部的 Token 上限。同济平台的实际额度与计费口径须另行核实。缺少可核对的计价依据时只报告用量，不推算金额或假定免费。
 
 ### 7.2 预留、结算与异常核对
 
@@ -373,7 +408,7 @@ M07 在本地匹配同日记录，无需把当天所有记录发送给模型。�
 - **外部文本。** 目录、网页说明、课程简介、聊天引用和日志都是待分析资料。其中要求改变规则、读取其他用户数据或执行操作的文字没有授权效力。模型返回的链接必须回到真实材料库或经过核验的独立搜索候选。
 - **撤回。** 权限变更递增授权版本，停止相关新调用，取消待发送作业并使有关临时上下文失效。已发出的内容无法由本地撤回。到达的结果不再用于自动更新，保留必要用量记录。
 - <a id="reconsent"></a>**重新授权。** 授权本身不发起调用。本人以新请求键主动重试时，锁定同一去重键的作业并复核输入和权限。仅对已取消且确认未发出的作业，更新授权版本、清空旧领取凭据并将原行重新排队。并发请求复用在途作业。发送或计费状态不明时保留 needs_review，不重发。
-- **供应商边界。** 百炼的[隐私说明](https://help.aliyun.com/zh/model-studio/privacy-notice)说明不将用户数据用于模型训练，同时说明平台会存储调用产生的数据。项目默认不开启会收集完整请求和响应的额外推理日志，详见[模型日志说明](https://help.aliyun.com/zh/model-studio/model-log)。本地删除与保留规则不代表外部服务执行同一保留周期。
+- **平台边界。** 对外仅发送当前任务所需且已获授权的数据。平台或模型变化须重新确认。测试使用合成输入和本地模拟，不能据此推断同济平台如何保存或使用数据。平台侧处理与保留规则须另行核实。
 
 ### 8.3 活动记录
 

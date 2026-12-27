@@ -15,6 +15,10 @@ frontend/public/exercises/
 .env
 .env.*
 !.env.example
+.skillpath/
+tongji_api_key
+goal_api_key
+goal_provider.json
 *.sqlite
 *.sqlite-*
 *.sqlite3

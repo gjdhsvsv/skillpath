@@ -65,6 +65,27 @@ def learners(admin: Engine) -> Iterator[tuple[Learner, Learner]]:
 
 
 @pytest.fixture
+def temporary_learner(admin: Engine) -> Iterator[Learner]:
+    name, password = "test_" + secrets.token_hex(8), secrets.token_urlsafe()
+    with admin.begin() as db:
+        uid = create_learner(db, name, password)
+    try:
+        yield Learner(uid, name, password)
+    finally:
+        with admin.begin() as db:
+            for table in (
+                "login_sessions",
+                "study_records",
+                "task_links",
+                "task_goals",
+                "tasks",
+                "goals",
+            ):
+                db.execute(text(f"DELETE FROM {table} WHERE user_id=:uid"), {"uid": uid})
+            db.execute(text("DELETE FROM users WHERE id=:uid"), {"uid": uid})
+
+
+@pytest.fixture
 def client(settings: Settings) -> Iterator[TestClient]:
     from app.main import create_app
 

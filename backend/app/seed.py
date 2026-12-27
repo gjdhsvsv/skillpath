@@ -15,11 +15,22 @@ from app.catalog import Catalog
 from app.config import ROOT, Settings
 
 DEMO = ROOT / "data/demo/prototype.json"
+# Only the local, human-reviewed python-monthly-1 pack (2026-12-27).
+REVIEWED_PACK = "06481c44fa936d0fb38a96348051d11568c51b91226de7c555fe7d15b5081ab7"
+
+
+def _digest(payload: dict[str, Any]) -> str:
+    canonical = json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()
+    return hashlib.sha256(canonical).hexdigest()
+
+
+def reviewed_payload(catalog: Catalog) -> dict[str, Any] | None:
+    payload = catalog.model_dump(mode="json")
+    return payload if _digest(payload) == REVIEWED_PACK else None
 
 
 def first_import(db: Connection, name: str, version: str, payload: dict[str, Any]) -> bool:
-    canonical = json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()
-    digest = hashlib.sha256(canonical).hexdigest()
+    digest = _digest(payload)
     previous = db.execute(
         text("SELECT version, digest FROM seed_imports WHERE package = :name"), {"name": name}
     ).one_or_none()
@@ -64,6 +75,30 @@ def insert_catalog(db: Connection, catalog: Catalog) -> bool:
             row,
         )
     return True
+
+
+def release_reviewed_sample(db: Connection, catalog: Catalog) -> None:
+    """Release once in demo (or its isolated test copy), never revive withdrawn entries."""
+    payload = reviewed_payload(catalog)
+    if payload is None or not first_import(db, "local-review", catalog.version, payload):
+        return
+    # A matching import receipt alone cannot prove that the database rows are unchanged.
+    for table, entries in (
+        ("resources", catalog.resources),
+        ("resource_items", catalog.items),
+        ("item_topics", catalog.mappings),
+    ):
+        fields = list(entries[0].model_dump())
+        expected = {tuple(entry.model_dump().values()) for entry in entries}
+        actual = set(
+            db.execute(text(f"SELECT {', '.join(fields)} FROM {table} FOR UPDATE")).tuples()
+        )
+        if actual != expected:
+            raise ValueError("已导入的本机材料与复核清单不符，未发布。")
+    db.execute(
+        text("UPDATE resources SET status='published' WHERE status='preview' AND code=ANY(:codes)"),
+        {"codes": [r.code for r in catalog.resources]},
+    )
 
 
 def create_learner(db: Connection, username: str, password: str) -> int:

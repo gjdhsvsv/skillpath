@@ -31,7 +31,17 @@ nav a.router-link-active { color: var(--green); font-weight: 600; border-bottom-
 .tile { width: 48px; height: 48px; border-radius: 14px; }
 .empty h2, .goal h2 { margin: 20px 0 9px; font-size: 23px; }
 .empty p, .goal p, .recent p, .packs p { font-size: 15px; color: var(--muted); }
-.empty .primary { margin-top: 25px; font-size: 15px; }
+.welcome-actions, .drafts article, .drafts a, .goal-link { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.welcome-actions { margin-top: 25px; font-size: 15px; }
+.drafts { margin: 0 0 24px; padding: 4px 20px; border: 1px solid #cbe0d9; border-radius: 14px; background: #eaf4ef; }
+.drafts article { padding: 12px 0; gap: 8px; }
+.drafts article + article { border-top: 1px solid #cbe0d9; }
+.drafts time { font-size: 14px; color: var(--muted); }
+.drafts a, .goal-link { font-size: 15px; color: var(--green); font-weight: 600; gap: 6px; }
+.drafts a { margin-left: auto; }
+.goal-link, .goal .example, .goal .pending { margin-top: 20px; align-self: start; }
+.goal { min-width: 0; overflow-wrap: anywhere; }
+.account > span:nth-child(2) { max-width: min(20vw, 190px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .goals { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
 .goal { display: flex; flex-direction: column; padding: 30px; }
 .goal:nth-child(2n) .tile { background: #fff2d9; color: #9e5b15; }
@@ -70,6 +80,8 @@ progress::-moz-progress-bar { background: #269678; border-radius: 6px; }
   .section-title { margin-bottom: 22px; }
   .section-title h1 { font-size: 25px; }
   .section-title .badge { font-size: 12px; }
+  .section-title .create { gap: 4px; font-size: 14px; padding: 8px 10px; }
+  .drafts time { flex-basis: 100%; order: 2; }
   .empty { flex-direction: column; }
   .empty > div { padding: 28px 24px 0; width: 100%; }
   .empty img { position: static; width: 100%; height: auto; mask-image: none; margin-top: -20px; }

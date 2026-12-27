@@ -1,8 +1,30 @@
 <script setup lang="ts">
-import { ArrowRight, ChartColumn, Check, FileSpreadsheet, Layers, Clock3, Compass } from '@lucide/vue'
+import { onMounted, ref } from 'vue'
+import { ArrowRight, ChartColumn, Check, FileSpreadsheet, Layers, Clock3, Compass, Plus, PencilLine } from '@lucide/vue'
 import { useAccount } from './store'
+import { listDrafts, type DraftBrief } from './learning'
+import { explain } from './api'
 
 const account = useAccount()
+const drafts = ref<DraftBrief[]>([])
+const cursor = ref<string | null>(null)
+const issue = ref('')
+const loading = ref(false)
+
+async function loadDrafts() {
+  loading.value = true
+  try {
+    const page = await listDrafts(cursor.value || undefined)
+    drafts.value.push(...page.data)
+    cursor.value = page.meta.next_cursor
+    issue.value = ''
+  } catch (err) {
+    issue.value = explain(err)
+  } finally {
+    loading.value = false
+  }
+}
+onMounted(loadDrafts)
 </script>
 
 <template>
@@ -12,15 +34,28 @@ const account = useAccount()
         <p class="caption">个人学习空间</p>
         <h1 id="workspace">我的工作台</h1>
       </div>
-      <span class="badge">{{ account.workspace.goals.length ? '预置双目标示例' : '本机演示' }}</span>
+      <RouterLink v-if="account.workspace.goals.length" class="primary create" to="/goals/new"><Plus :size="17" />新建学习目标</RouterLink>
+      <span v-else class="badge">本机演示</span>
     </div>
 
+    <section v-if="drafts.length || issue" aria-label="目标草稿" class="drafts">
+      <article v-for="draft in drafts" :key="draft.key">
+        <PencilLine :size="18" />目标草稿
+        <time :datetime="draft.saved_at">{{ new Date(draft.saved_at).toLocaleString('zh-CN') }}</time>
+        <RouterLink :to="{ path: '/goals/new', query: { draft: draft.key } }">继续编辑 <ArrowRight :size="16" /></RouterLink>
+      </article>
+      <p v-if="issue" role="alert">{{ issue }}</p>
+      <button v-if="cursor || issue" class="quiet" :disabled="loading" @click="loadDrafts">{{ issue ? '重试' : '更多草稿' }}</button>
+    </section>
     <div v-if="!account.workspace.goals.length" class="empty">
       <div>
         <span class="tile"><Compass :size="25" /></span>
         <h2>还没有学习目标</h2>
-        <p>先看看一份门店月报，了解这次 Python 练习要解决的问题。</p>
-        <RouterLink class="primary" to="/exercises">查看练习素材 <ArrowRight :size="18" /></RouterLink>
+        <p>从合并门店月报开始，看看第一步要学什么、用哪份材料。不用先安排时间。</p>
+        <div class="welcome-actions">
+          <RouterLink class="primary" to="/goals/new">新建学习目标 <ArrowRight :size="18" /></RouterLink>
+          <RouterLink class="quiet" to="/exercises">查看练习素材</RouterLink>
+        </div>
       </div>
       <img src="/path.svg" alt="" />
     </div>
@@ -32,11 +67,16 @@ const account = useAccount()
         </span>
         <h2>{{ goal.title }}</h2>
         <p>{{ goal.criteria }}</p>
-        <div class="progress-label">
+        <div v-if="goal.state === 'active'" class="progress-label">
           <span>任务进度</span>
           <b>已完成 {{ goal.completed_count }} / {{ goal.task_count }}</b>
         </div>
-        <progress :value="goal.completed_count" :max="goal.task_count || 1" :aria-label="goal.title + '任务进度'"></progress>
+        <progress v-if="goal.state === 'active'" :value="goal.completed_count" :max="goal.task_count || 1" :aria-label="goal.title + '任务进度'"></progress>
+        <p v-else class="pending">已保存目标，路线待确认</p>
+        <RouterLink v-if="!goal.is_sample" class="goal-link" :to="'/goals/' + goal.id">
+          {{ goal.state === 'pending' ? '继续选材' : '查看路线' }} <ArrowRight :size="16" />
+        </RouterLink>
+        <span v-else class="badge example">双目标示例</span>
       </article>
     </div>
     <section v-if="account.workspace.recent" class="recent" aria-labelledby="recent">

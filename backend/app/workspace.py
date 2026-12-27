@@ -21,6 +21,9 @@ class GoalSummary(BaseModel):
     id: UUID
     title: str
     criteria: str
+    version: int
+    state: str
+    is_sample: bool
     task_count: int
     completed_count: int
 
@@ -45,13 +48,14 @@ def workspace(
     params = {"uid": current.user_id, "day": query.day or date.max}
     rows = db.execute(
         text("""
-        SELECT g.public_id AS id, g.title, g.criteria,
+        SELECT g.public_id AS id, g.title, g.criteria, g.state, g.version,
+               g.template_code IS NULL AS is_sample,
                count(t.id) AS task_count,
                count(t.id) FILTER (WHERE t.state = 'completed') AS completed_count
           FROM goals g LEFT JOIN task_goals link
             ON (link.user_id, link.goal_id) = (g.user_id, g.id)
           LEFT JOIN tasks t ON (t.user_id, t.id) = (link.user_id, link.task_id)
-         WHERE g.user_id = :uid AND g.state = 'active'
+         WHERE g.user_id = :uid AND g.state IN ('active','pending')
          GROUP BY g.id ORDER BY g.id
     """),
         params,
