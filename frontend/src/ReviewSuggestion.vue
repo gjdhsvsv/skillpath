@@ -133,6 +133,7 @@ async function decide(decision: 'accept' | 'reject') {
 
 <style scoped>
 .review-result { margin-block: 6px; }
-.advice { margin-block: 10px; padding: 14px 16px; display: grid; gap: 10px; border-radius: 12px; background: #eef7f3; }
+.advice { margin-block: 10px; padding: 14px 16px; display: grid; gap: 10px; border-radius: var(--radius); background: var(--soft); }
+.advice h3 { font-family: var(--serif); color: var(--green); }
 .advice .study-line { margin-top: 0; }
 </style>

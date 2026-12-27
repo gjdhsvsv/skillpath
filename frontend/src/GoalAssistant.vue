@@ -133,6 +133,8 @@ async function parse() {
 <style scoped>
 .assist { font-size: 14px; }
 summary { color: var(--green); font-weight: 600; padding-top: 14px; }
-section { padding: 12px; background: #f4f8f7; border-radius: 10px; margin-top: 12px; }
+summary:hover { color: var(--pine-hover); }
+section { padding: 12px; background: var(--subtle); border-radius: var(--radius); margin-top: 12px; box-shadow: inset 0 0 0 1px var(--line); }
+section strong { color: var(--green); }
 .inline-link { display: inline-flex; }
 </style>

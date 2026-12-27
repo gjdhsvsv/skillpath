@@ -1,7 +1,7 @@
 .study-board, .obstacles, .study-fields, .short-options { display: grid; gap: 16px; }
 .study-board { margin-bottom: 26px; }
 .study-grid { display: grid; grid-template-columns: minmax(0, 1.95fr) minmax(294px, 1fr); gap: 18px; align-items: start; }
-.study-panel, .study-banner { border: 1px solid var(--line); border-radius: 19px; padding: clamp(19px, 2.1vw, 30px); background: white; overflow-wrap: anywhere; }
+.study-panel, .study-banner { border: 1px solid var(--line); border-radius: var(--radius); padding: clamp(19px, 2.1vw, 30px); background: var(--surface); overflow-wrap: anywhere; }
 .study-panel h2 { font-size: 23px; }
 .study-panel h3 { font-size: 17px; }
 .study-panel label { font-weight: 500; font-size: 15px; }
@@ -11,17 +11,21 @@
 .study-heading > div { min-width: 0; }
 .study-panel .study-line { margin-top: 14px; }
 .study-link { display: inline-flex; color: var(--green); gap: 6px; font-weight: 600; font-size: 15px; min-height: 36px; padding: 0; }
-.study-link:hover, .study-summary:hover { text-decoration: underline; }
-.study-alert { padding: 10px 14px; border-radius: 10px; color: #8c381a; background: #ffede1; margin-block: 10px; overflow-wrap: anywhere; }
-.study-banner { border-radius: 12px; padding: 12px 18px; background: #e0f2e9; color: #105e51; }
+.study-link:hover, a.study-summary:hover, a.study-banner:hover {
+  color: var(--pine-hover); text-decoration: underline; text-underline-offset: 3px;
+}
+.study-alert { padding: 10px 14px; border-radius: var(--radius); color: var(--amber); background: var(--amber-soft); margin-block: 10px; overflow-wrap: anywhere; }
+.study-alert[role=alert] { color: var(--danger); }
+.study-banner { padding: 12px 18px; background: var(--soft); color: var(--green); }
 main > .study-banner { margin-bottom: 22px; }
 .study-banner .study-link { margin-left: auto; }
-.next-task, .live-study { background: linear-gradient(118deg, white 42%, #f0fbf6); border-color: #bedfd2; }
+.next-task, .live-study { box-shadow: inset 3px 0 var(--green); }
 .next-task .primary { margin-right: 8px; }
 .study-rule { margin: 9px 0; }
-.saved-position { margin: 12px 0; padding: 4px 0 4px 12px; border-left: 3px solid #2c9b80; color: #205e51; }
+.saved-position { margin: 12px 0; padding: 4px 0 4px 12px; border-left: 3px solid var(--green); color: var(--green); }
 .study-note, .other-activities, .short-options p { color: var(--muted); font-size: 14px; }
 .short-study { padding: 22px; }
+.short-study > h3 { font-family: var(--serif); font-weight: 600; }
 .short-study .study-line { gap: 6px; margin-block: 10px; }
 .short-study .secondary { font-size: 14px; padding: 9px 12px; min-height: 40px; gap: 6px; }
 .study-summary { gap: 8px; font-weight: 600; font-size: 15px; color: var(--green); }
@@ -29,7 +33,8 @@ main > .study-banner { margin-bottom: 22px; }
 .study-summary svg:last-child { margin-left: auto; }
 .short-options article { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
 .short-options article h3 { font-size: 16px; }
-.study-panel [aria-pressed=true] { background: #126f60; color: white; border-color: #126f60; }
+.study-panel [aria-pressed=true] { background: var(--green); color: var(--surface); border-color: var(--green); }
+.study-panel [aria-pressed=true]:enabled:hover { background: var(--pine-hover); border-color: var(--pine-hover); }
 .study-panel button:disabled { opacity: .52; cursor: not-allowed; }
 .timer { font-size: clamp(26px, 3.6vw, 40px); font-weight: 600; color: var(--green); font-variant-numeric: tabular-nums; line-height: 1.25; }
 .timer.muted { color: var(--muted); }
@@ -37,27 +42,31 @@ main > .study-banner { margin-bottom: 22px; }
 .study-position label { flex: 1 1 190px; }
 .study-position .secondary { padding: 8px 14px; min-height: 43px; font-size: 14px; }
 .study-panel input:not([type=radio],[type=checkbox]), .study-panel textarea {
-  width: 100%; margin-top: 5px; display: block; min-width: 0; background: white; color: var(--ink);
-  font: inherit; font-weight: 400; min-height: 43px; border-radius: 9px; padding: 9px 12px;
-  border: 1px solid #bdd2cd; resize: vertical;
+  width: 100%; margin-top: 5px; display: block; min-width: 0; background: var(--surface); color: var(--ink);
+  font: inherit; font-weight: 400; min-height: 43px; border-radius: var(--radius); padding: 9px 12px;
+  border: 1px solid var(--border); resize: vertical;
 }
+.study-panel :is(input, textarea):focus { border-color: var(--green); }
 .study-panel [type=radio] { accent-color: var(--green); }
-.study-panel input::placeholder, .study-panel textarea::placeholder { color: #64777a; }
+.study-panel input::placeholder, .study-panel textarea::placeholder { color: var(--muted); opacity: 1; }
 .study-fields, .reconcile { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 18px; gap: 13px; }
 .study-fields .study-line { margin-top: 0; }
 .study-fields summary { font-size: 14px; color: var(--green); }
 .study-fields details[open] .study-line { margin-block: 10px; }
-.reconcile { background: #fff2dc; padding: 15px; border-radius: 10px; color: #754922; border: none; }
+.reconcile { background: var(--amber-soft); padding: 15px; border-radius: var(--radius); color: var(--amber); border: none; }
 .reconcile p { font-size: 14px; margin: 5px 0; }
 .time-input label { max-width: 135px; flex: 1; }
 .obstacle { padding-block: 14px; }
+.obstacle .study-heading .study-note { color: var(--green); font-weight: 600; }
 .obstacle-description { margin-bottom: 6px; white-space: pre-wrap; }
 .study-history { max-width: 790px; margin-inline: auto; }
 .study-history .section-title { margin: 14px 0; gap: 12px; flex-wrap: wrap; }
 .study-history > .study-panel { margin-top: 16px; }
 .study-history .study-panel h2 { font-size: 20px; }
 .study-history .study-heading { margin-bottom: 10px; }
-.study-history .obstacle { margin-top: 12px; background: #f7faf9; padding: 12px 18px; }
+.study-history .obstacle { margin-top: 12px; background: var(--subtle); padding: 12px 18px; }
+.study-summary, .study-history .study-heading strong { font-variant-numeric: tabular-nums; }
+.study-history .study-heading strong, .study-report > .quiet[aria-expanded=true] { color: var(--green); }
 .study-report .quiet { margin-top: 4px; padding-left: 0; }
 .launch-study .quiet { color: var(--green); padding: 2px 0; font-size: 14px; min-height: 36px; }
 

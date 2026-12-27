@@ -91,7 +91,11 @@ async function sync(save = false) {
 <style scoped>
 .review-consent { margin-block: 8px; font-size: 14px; color: var(--muted); }
 .review-consent summary { cursor: pointer; color: var(--green); font-weight: 600; }
+.review-consent summary:hover { color: var(--pine-hover); }
 .review-consent p { margin-block: 6px; }
+.review-consent > p { color: var(--amber); }
+.review-consent [role=alert] { color: var(--danger); }
+.review-consent [role=status] { color: var(--green); }
 .review-consent label { display: flex; align-items: center; gap: 8px; color: var(--ink); min-height: 36px; }
 .review-consent input { width: 16px; height: 16px; accent-color: var(--green); }
 .review-consent .secondary { margin-top: 5px; font-size: 14px; }

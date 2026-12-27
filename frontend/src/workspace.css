@@ -1,23 +1,28 @@
 .wrap { width: min(100% - 10vw, 1040px); margin-inline: auto; }
-.app-bar { background: #fff; border-bottom: 1px solid var(--line); }
+.app-bar { color: #e7eae3; background: var(--nav); border-bottom: 1px solid #313b35; }
+.app-bar .brand { color: #f0f3ea; }
+.app-bar :focus-visible { outline-color: #d9e3d6; outline-offset: -2px; }
 .bar-inner, .account, nav, .section-title, .progress-label, .instructions, .recent article,
 .recent strong, .association, .packs li, .retry { display: flex; align-items: center; }
 .bar-inner { gap: 7%; min-height: 78px; }
 nav { gap: 36px; align-self: stretch; }
-nav a { display: flex; align-items: center; color: var(--muted); height: 100%; border-block: 3px solid transparent; }
-nav a:hover { color: var(--green); }
-nav a.router-link-active { color: var(--green); font-weight: 600; border-bottom-color: var(--green); }
+nav a, .account .quiet { white-space: nowrap; }
+nav a { display: flex; align-items: center; color: #c1c9c0; height: 100%; border-block: 3px solid transparent; }
+nav a:hover { color: #fff; }
+nav a.router-link-active { color: #fff; font-weight: 600; border-bottom-color: #d9e3d6; }
 .account { margin-left: auto; gap: 10px; font-size: 15px; font-weight: 600; }
-.account .quiet { margin-left: 10px; gap: 6px; }
-.avatar, .done, .tile, .number { display: grid; place-items: center; background: #e4f4ed; color: var(--green); }
+.account .quiet { margin-left: 10px; gap: 6px; color: #c1c9c0; }
+.account .quiet:hover { background: #29342e; color: white; }
+.avatar { color: #edf1ea; background: #356b55; font-family: Georgia, var(--serif); }
+.avatar, .done, .tile, .number { display: grid; place-items: center; }
+.done, .tile, .number { background: var(--soft); color: var(--green); }
 .avatar, .done { width: 35px; height: 35px; border-radius: 50%; }
 .content { padding-block: clamp(32px, 7vh, 78px); }
 .section-title, .progress-label { justify-content: space-between; }
 .section-title { margin-bottom: 30px; }
 .section-title h1 { font-size: 32px; }
-.caption { margin-bottom: 6px; color: var(--green); font-weight: 600; font-size: 14px; }
-.section-title .badge { background: #e4f1ec; }
-.empty, .goal, .recent article, .packs { border-radius: 20px; border: 1px solid var(--line); background: #fff; }
+.caption { margin-bottom: 6px; color: var(--muted); font-size: 14px; letter-spacing: .04em; }
+.empty, .goal, .recent article, .packs { border-radius: var(--radius); border: 1px solid var(--line); background: #fff; }
 .empty { overflow: hidden; position: relative; min-height: 370px; display: flex; align-items: center; }
 .empty > div { padding: 52px 5%; width: 54%; z-index: 1; }
 .empty img {
@@ -28,14 +33,14 @@ nav a.router-link-active { color: var(--green); font-weight: 600; border-bottom-
   height: 100%;
   mask-image: linear-gradient(90deg, transparent, black 38%);
 }
-.tile { width: 48px; height: 48px; border-radius: 14px; }
+.tile { width: 48px; height: 48px; border-radius: var(--radius); }
 .empty h2, .goal h2 { margin: 20px 0 9px; font-size: 23px; }
 .empty p, .goal p, .recent p, .packs p { font-size: 15px; color: var(--muted); }
 .welcome-actions, .drafts article, .drafts a, .goal-link { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 .welcome-actions { margin-top: 25px; font-size: 15px; }
-.drafts { margin: 0 0 24px; padding: 4px 20px; border: 1px solid #cbe0d9; border-radius: 14px; background: #eaf4ef; }
+.drafts { margin: 0 0 24px; padding: 4px 20px; border: 1px solid #c5d6c8; border-radius: var(--radius); background: var(--soft); }
 .drafts article { padding: 12px 0; gap: 8px; }
-.drafts article + article { border-top: 1px solid #cbe0d9; }
+.drafts article + article { border-top: 1px solid #c5d6c8; }
 .drafts time { font-size: 14px; color: var(--muted); }
 .drafts a, .goal-link { font-size: 15px; color: var(--green); font-weight: 600; gap: 6px; }
 .drafts a { margin-left: auto; }
@@ -44,13 +49,13 @@ nav a.router-link-active { color: var(--green); font-weight: 600; border-bottom-
 .account > span:nth-child(2) { max-width: min(20vw, 190px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .goals { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
 .goal { display: flex; flex-direction: column; padding: 30px; }
-.goal:nth-child(2n) .tile { background: #fff2d9; color: #9e5b15; }
+.goal:nth-child(2n) .tile { background: var(--amber-soft); color: var(--amber); }
 .progress-label { margin-top: auto; padding-block: 26px 10px; font-size: 14px; color: var(--muted); }
 .progress-label b { color: var(--green); }
-progress { appearance: none; border: 0; border-radius: 6px; height: 8px; width: 100%; background: #e8f2ee; overflow: hidden; }
-progress::-webkit-progress-bar { background: #e8f2ee; }
-progress::-webkit-progress-value { background: #269678; border-radius: 6px; }
-progress::-moz-progress-bar { background: #269678; border-radius: 6px; }
+progress { appearance: none; border: 0; border-radius: 3px; height: 8px; width: 100%; background: #e8eae2; overflow: hidden; }
+progress::-webkit-progress-bar { background: #e8eae2; }
+progress::-webkit-progress-value { background: var(--green); border-radius: 3px; }
+progress::-moz-progress-bar { background: var(--green); border-radius: 3px; }
 .recent { margin-top: 38px; }
 .recent h2 { font-size: 21px; margin-bottom: 16px; }
 .recent article { padding: 23px 30px; gap: 16px; }
@@ -60,14 +65,18 @@ progress::-moz-progress-bar { background: #269678; border-radius: 6px; }
 .recent strong, .association { gap: 7px; }
 .recent strong { margin-left: 2%; }
 .recent p { margin-top: 14px; font-size: 14px; }
-.instructions { background: #e3f2eb; color: #285e52; border-radius: 14px; padding: 20px 24px; gap: 14px; font-size: 15px; }
+.instructions { background: var(--soft); color: var(--green); border-radius: var(--radius); padding: 20px 24px; gap: 14px; font-size: 15px; }
 .packs { list-style: none; padding: 0; margin: 20px 0; }
 .packs li { padding: 25px 28px; gap: 22px; }
 .packs li + li { border-top: 1px solid var(--line); }
 .packs h2 { font-size: 18px; margin-bottom: 5px; }
 .packs .secondary { margin-left: auto; flex: none; font-size: 14px; }
-.number { font-size: 15px; font-weight: 700; min-width: 40px; height: 40px; border-radius: 12px; }
+.number { font-size: 15px; font-weight: 700; min-width: 40px; height: 40px; border-radius: var(--radius); }
 .retry { flex-wrap: wrap; gap: 16px; }
+@media (max-width: 900px) {
+  .bar-inner .brand { font-size: 21px; }
+  .account { font-size: 14px; }
+}
 @media (max-width: 740px) {
   .bar-inner { flex-wrap: wrap; gap: 4px; padding-top: 13px; }
   .bar-inner .brand { font-size: 20px; }
