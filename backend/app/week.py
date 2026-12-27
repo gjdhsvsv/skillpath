@@ -146,7 +146,9 @@ def planning_context(db: Connection, uid: int, *, write: bool = False) -> Contex
 # Return only public task ids. Labels and estimates are snapshots, even for a historical plan.
 _PLAN = """
     SELECT p.*, coalesce((
-        SELECT jsonb_agg((to_jsonb(e)-'user_id'-'plan_id') || jsonb_build_object('task_id',t.public_id)
+        SELECT jsonb_agg((to_jsonb(e)-'user_id'-'plan_id') || jsonb_build_object(
+                         'task_id',t.public_id,'completed',
+                         CASE WHEN p.status='current' THEN t.state='completed' ELSE e.completed END)
                          ORDER BY e.day,e.start_min,e.task_id)
         FROM plan_entries e JOIN tasks t ON (t.user_id,t.id)=(e.user_id,e.task_id)
         WHERE e.user_id=p.user_id AND e.plan_id=p.id

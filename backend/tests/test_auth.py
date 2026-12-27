@@ -108,7 +108,17 @@ def test_logout_relogin_and_owner_isolation(client, learners, admin):
     empty = sign_in(client, first)
     assert empty["csrf_token"] != active["csrf_token"]
     assert client.delete(SESSION, headers={"X-CSRF-Token": active["csrf_token"]}).status_code == 403
-    assert client.get(WORKSPACE).json()["data"] == {
+    workspace = client.get(WORKSPACE).json()["data"]
+    study = workspace.pop("study")
+    assert study.pop("week_start")
+    assert study == {
+        "record_count": 0,
+        "duration_sec": 0,
+        "tasks": [],
+        "sessions": [],
+        "difficulties": [],
+    }
+    assert workspace == {
         "account_id": empty["account"]["id"],
         "goals": [],
         "recent": None,

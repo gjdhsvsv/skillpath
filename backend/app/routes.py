@@ -12,6 +12,8 @@ from app.auth import Current
 from app.goals import Goal, Preview, owned_goal, preview_of
 from app.http import Database, Problem, Result
 from app.route_planner import RouteOptions, RoutePlan, Step, plan_route, reviewed_chapters
+from app.study_options import Fragment, fragments
+from app.week import planning_context
 from app.writes import begin_write, fingerprint
 
 router = APIRouter()
@@ -62,17 +64,21 @@ def with_options(goal: Goal, body: RoutePreview | Confirm) -> Goal:
 
 @router.post("/recommendations")
 def recommend(
-    body: Recommend, request: Request, response: Response, current: Current, db: Database
+    body: Recommend | Fragment, request: Request, response: Response, current: Current, db: Database
 ) -> Result[dict]:
-    _, goal = owned_goal(db, current.user_id, body.goal_id)
-    if not goal.template_id:
-        raise Problem(422, "INVALID_REFERENCE", "该样例没有月报路线。")
     write = begin_write(request, response, db, current.user_id, body)
-    plan = plan_route(db, goal.options)
-    data = {
-        "items": [stage.model_dump(mode="json", exclude={"steps"}) for stage in plan.stages],
-        "gaps": plan.gaps,
-    }
+    if isinstance(body, Fragment):
+        planning_context(db, current.user_id)
+        data = fragments(db, current.user_id, body)
+    else:
+        _, goal = owned_goal(db, current.user_id, body.goal_id)
+        if not goal.template_id:
+            raise Problem(422, "INVALID_REFERENCE", "该样例没有月报路线。")
+        plan = plan_route(db, goal.options)
+        data = {
+            "items": [stage.model_dump(mode="json", exclude={"steps"}) for stage in plan.stages],
+            "gaps": plan.gaps,
+        }
     tag = fingerprint(data)
     if write.replay and write.replay != tag:
         raise stale()

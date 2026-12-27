@@ -4,6 +4,8 @@ import { ArrowRight, ChartColumn, Check, FileSpreadsheet, Layers, Clock3, Compas
 import { useAccount } from './store'
 import { listDrafts, type DraftBrief } from './learning'
 import { explain } from './api'
+import StudyBoard from './StudyBoard.vue'
+import { duration } from './study'
 
 const account = useAccount()
 const drafts = ref<DraftBrief[]>([])
@@ -59,7 +61,8 @@ onMounted(loadDrafts)
       </div>
       <img src="/path.svg" alt="" />
     </div>
-    <div v-else class="goals">
+    <StudyBoard v-if="account.workspace.goals.some(g => g.state === 'active')" />
+    <div v-if="account.workspace.goals.length" class="goals">
       <article v-for="(goal, index) in account.workspace.goals" :key="goal.id" class="goal">
         <span class="tile">
           <ChartColumn v-if="index === 0" :size="24" />
@@ -90,7 +93,7 @@ onMounted(loadDrafts)
         <span v-if="account.workspace.recent.goal_count > 1" class="association">
           <Layers :size="16" />{{ account.workspace.recent.goal_count }} 个目标共用
         </span>
-        <strong><Clock3 :size="17" />{{ account.workspace.recent.duration_sec / 60 }} 分钟</strong>
+        <strong><Clock3 :size="17" />{{ duration(account.workspace.recent.duration_sec) }}</strong>
       </article>
       <p v-if="account.workspace.recent.goal_count > 1">同一次学习会更新两个目标的进度，用时只计一次。</p>
     </section>

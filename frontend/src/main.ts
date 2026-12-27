@@ -7,9 +7,11 @@ import WorkspaceView from './WorkspaceView.vue'
 import ExercisesView from './ExercisesView.vue'
 import GoalView from './GoalView.vue'
 import CalendarView from './CalendarView.vue'
+import RecordsView from './RecordsView.vue'
 import { client, status } from './api'
 import { useAccount } from './store'
 import './style.css'
+import './study.css'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -18,6 +20,7 @@ const router = createRouter({
     { path: '/login', component: LoginView },
     { path: '/workspace', component: WorkspaceView },
     { path: '/calendar', component: CalendarView },
+    { path: '/records', component: RecordsView },
     { path: '/exercises', component: ExercisesView },
     { path: '/goals/new', component: GoalView },
     { path: '/goals/:id', component: GoalView },

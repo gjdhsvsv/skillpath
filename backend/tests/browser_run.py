@@ -38,6 +38,23 @@ REGRESSION = (
     "m3-edit",
     "m3-switch",
 )
+STUDY_D04 = (
+    "m4-shared",
+    "m4-recovery",
+    "m4-correction",
+    "m4-device",
+    "m4-review",
+    "m4-seconds",
+    "m4-settled",
+    "m4-incomplete",
+    "m4-report-retry",
+)
+STUDY = ("m4-monthly", "m4-step", *STUDY_D04)
+SUITES = {
+    "baseline": (BASELINE, ("goals.spec.ts", "--grep-invert", "@regression")),
+    "regression": (REGRESSION, ("goals.spec.ts", "calendar.spec.ts", "--grep", "@regression")),
+    "study": (STUDY, ("study.spec.ts",)),
+}
 
 
 def check_build(frontend: Path) -> None:
@@ -78,19 +95,36 @@ def temporary_users(admin: Engine, cases: tuple[str, ...]):
     }
     with admin.begin() as db:
         check_database(db)
-        if not db.scalar(text("SELECT to_regclass('public.weekly_plans') IS NOT NULL")):
+        if not db.scalar(
+            text("""SELECT to_regclass('public.weekly_plans') IS NOT NULL
+                       AND to_regclass('public.study_sessions') IS NOT NULL
+                       AND to_regclass('public.difficulties') IS NOT NULL""")
+        ):
             raise RuntimeError("请先用 ops/start.ps1 -Environment test 完成测试库迁移。")
         ids = []
         for case, user in accounts.items():
             uid = create_learner(db, **user)
             ids.append(uid)
-            if case in D04_CASES:
-                add_example_goals(db, uid, json.loads(DEMO.read_text(encoding="utf-8")))
+            if case in D04_CASES or case in STUDY_D04:
+                sample = json.loads(DEMO.read_text(encoding="utf-8"))
+                if case == "m4-shared":
+                    # This learner completes the shared task through the UI.
+                    next(t for t in sample["tasks"] if t["code"] == "T1")["completed"] = False
+                add_example_goals(db, uid, sample)
     try:
         yield accounts
     finally:
         # Plans, availability, stages, drafts and request keys cascade from these users.
-        tables = ("login_sessions", "study_records", "task_links", "task_goals", "tasks", "goals")
+        tables = (
+            "login_sessions",
+            "difficulties",
+            "study_records",
+            "study_sessions",
+            "task_links",
+            "task_goals",
+            "tasks",
+            "goals",
+        )
         with admin.begin() as db:
             check_database(db)
             for table in tables:
@@ -125,16 +159,14 @@ def serve(api):
         worker.join()
 
 
-def run_chrome(npm: str, accounts: dict[str, dict[str, str]], cases: tuple[str, ...]) -> int:
+def run_chrome(npm: str, accounts: dict[str, dict[str, str]], filters: tuple[str, ...]) -> int:
     env = os.environ.copy()
     for key in ("DEBUG", "PWDEBUG", "SP_ENV_FILE"):
         env.pop(key, None)
-    env.update(SP_BROWSER_TEST="1", SP_BROWSER_USERS=json.dumps(accounts))
-    command = [npm, "run", "test:e2e", "--", "--reporter=list"]
-    if cases == BASELINE:
-        command.extend(["--grep-invert", "@regression"])
-    elif cases == REGRESSION:
-        command.extend(["--grep", "@regression"])
+    env.update(
+        SP_BROWSER_TEST="1", SP_BROWSER_USERS=json.dumps(accounts), npm_config_offline="true"
+    )
+    command = [npm, "run", "test:e2e", "--", "--reporter=list", *filters]
     result = subprocess.run(
         command,
         cwd=FRONTEND,
@@ -156,8 +188,14 @@ def run_chrome(npm: str, accounts: dict[str, dict[str, str]], cases: tuple[str, 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     group = parser.add_mutually_exclusive_group()
-    group.add_argument("--baseline", action="store_true", help="只运行初版三项浏览器基线")
-    group.add_argument("--regression", action="store_true", help="只运行审查追加的回归场景")
+    for suite, help_text in (
+        ("baseline", "只运行初版三项浏览器基线"),
+        ("regression", "只运行 M2、M3 回归场景"),
+        ("study", "只运行 M4 学习与续学场景"),
+    ):
+        group.add_argument(
+            f"--{suite}", dest="suite", action="store_const", const=suite, help=help_text
+        )
     args = parser.parse_args()
     check_build(FRONTEND)
     if not __package__:  # Also support python tests/browser_run.py from backend/.
@@ -183,21 +221,27 @@ def main() -> int:
     from app.main import create_app
 
     settings = replace(settings, origin=ORIGIN)
-    api = create_app(settings)
     admin = settings.engine(admin=True)
     try:
-        with api.state.engine.connect() as db:
-            check_database(db)
-        cases = BASELINE + REGRESSION
-        if args.baseline:
-            cases = BASELINE
-        elif args.regression:
-            cases = REGRESSION
-        with temporary_users(admin, cases) as accounts, serve(api):
-            return run_chrome(npm, accounts, cases)
+        status = 0
+        for name, (cases, filters) in SUITES.items():
+            if args.suite and args.suite != name:
+                continue
+            print(f"Chrome · {name} · {ORIGIN}", flush=True)
+            # Each app has its own login window. serve() joins the previous
+            # server thread before another suite can bind the same port.
+            api = create_app(settings)
+            try:
+                with api.state.engine.connect() as db:
+                    check_database(db)
+                with temporary_users(admin, cases) as accounts, serve(api):
+                    result = run_chrome(npm, accounts, filters)
+                    status = status or result
+            finally:
+                api.state.engine.dispose()
+        return status
     finally:
         admin.dispose()
-        api.state.engine.dispose()
 
 
 if __name__ == "__main__":

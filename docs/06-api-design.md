@@ -5,7 +5,7 @@
 | 设计基线 | V1.0 · 2026 年 12 月 27 日 · 第六阶段 |
 | 上游依据 | [产品设计](01-product-design.md) · [需求与验收](02-SRS.md) · [系统架构](03-architecture.md) · [模块详细设计](04-module-design.md) · [数据库设计](05-database-design.md) |
 | 使用对象 | Vue 前端、FastAPI 后端、测试人员和课程评审 |
-| 状态 | 2026-12-27 [M3 本地复验](m3-verification.md#复跑)通过，pytest 374 项、Vitest 14 项、隔离 Chrome 16 例，静态检查与构建通过。未进行用户验收。[M2 回归](m2-verification.md)及[单次同济解析](07-ai-design.md#tongji-result)单独记录。原型接口见 [M2](#m2) 和 [M3](#m3)，完整接口目录为 V1.0 设计。 |
+| 状态 | 2026-12-27 [M4 本地验证](m4-verification.md)通过 pytest 425 项、Vitest 16 项、Chrome 新增学习组 11 例，静态检查与构建通过。尚未进行用户验收。原型接口见 [M2](#m2)、[M3](#m3) 和 [M4](#m4)，完整接口目录为 V1.0 设计。 |
 
 **阅读索引**　[调用约定](#contract) · [会话与权限](#access) · [幂等与并发](#writes) · [接口目录](#catalog) · [关键交互](#examples) · [后台与流式响应](#async) · [断网与错误](#recovery) · [验收](#verification)
 
@@ -107,7 +107,7 @@
 | [预览目标](../backend/app/goals.py) | GET /domains 提供 Python 月报预设和可跳过的基础。POST /goal-previews 传 template_id=excel-monthly、description 或 title，本地试算。匹配后返回 goal（kind=project）、四阶段 plan 和 input_revision。未匹配时返回追问 missing，计划和修订号均为 null。 |
 | [规则选材](../backend/app/route_planner.py) | 预览返回 goal.options，提交时把各选项放到请求顶层。known_topic_ids 表示已有基础，language、free_only 限定范围，preferred_language、session_min 影响排序。selected_resources 按阶段序号指定主选，如 `{"4":"pandas-api"}`。先保证必练覆盖，必要时列补充章节。 |
 | 保存目标 | POST /goals（KB）带标题、目标字段和选项。从草稿创建时成对传 source_ref、source_version。无效知识点或阶段主选返回 422 INVALID_REFERENCE，保留草稿。仅缺材料仍可创建 pending 目标。 |
-| 查看阶段推荐 | POST /recommendations（K）仅接收 scene=stage 和 goal_id。按目标已有选项返回 items（主选、备选、理由等）和 gaps。完整步骤见路线预览。 |
+| 查看阶段推荐 | POST /recommendations（K）传 scene=stage 和 goal_id。按目标已有选项返回 items（主选、备选、理由等）和 gaps。另见 [M4 碎片推荐](#m4)。 |
 | [预览与确认路线](../backend/app/routes.py) | POST /goals/{id}/route-previews 带 goal_version 和选项。POST /goals/{id}/routes（KB）回传相同选项与 input_revision。服务端按目标内容、版本和计划（含任务依赖）复算修订号。与初次预览一致时可直接确认。修订不符返回 409 PLAN_STALE，仍有缺口返回 409 MATERIAL_GAP。成功返回 201，目标转为 active。 |
 | 重开路线 | GET /goals/{id}/route 返回 goal_id 和已保存的 stages。各阶段的 steps 含 task_id、state、reason 和 material（章节标识、标题、链接等）。读取时复核章节，失效时 material 为 null，保留任务，不重新排名。未确认或不可见返回 404。 |
 
@@ -134,6 +134,38 @@
 | Entry | task_id（UUID）、title、goal_titles（字符串数组）、day、start_min（当日分钟，未排时日期和开始分钟均为 null）、minutes、old_day、old_start_min、completed 和 locked（布尔）、change（added、retained、moved、unplaced）、reason、deadline_impact（可为 null） |
 
 保存时间后，用返回的 Calendar.input_revision 和 current.id（无计划时为 null）预览。决定时回传候选的 base_plan_id 和 input_revision。过期返回 409 PLAN_STALE，需刷新后重新预览。确认有硬冲突的候选返回 409 PLAN_CONFLICT。第 4.3 节和第 5.4 节是 V1.0 设计，M3 用 items 中的 change 表达差异。
+
+<a id="m4"></a>**V0.1 M4 学习与续学。** [后端专项](m4-verification.md#证据位置)51 项已计入 pytest 全量。工作台和日历同时开始共享活动，两个请求分别返回 201 和 200，指向同一会话。结算响应丢失后同键重试找回原记录，换键重复结算返回 409。
+
+沿用 /api/v1 和[本人数据读取校验](#m3-session)。成功响应包在 data 内，会话、记录和困难列表用 data.items。所有 POST、PATCH 需 X-CSRF-Token 和 Idempotency-Key。会话 version 冲突返回 409。PATCH 用 If-Match 回传 ETag，不符返回 412。
+
+| 方法与路径 | 请求与结果 |
+| --- | --- |
+| GET /workspace | 保留原字段。study 含 week_start、duration_sec、record_count、tasks（可学活动）、sessions（运行中或暂停）、difficulties（未解决）。本周统计按唯一记录汇总 |
+| GET /study-sessions、GET /study-sessions/{id} | 运行中和暂停的会话列表，或单条 Session |
+| POST /study-sessions | task_id、recommendation_id（补学的困难 UUID）二选一。原任务可传 stop_at，新建时可传 item_id 核对材料。整项和短步骤复用原范围，补学按困难去重。新建返回 201，复用运行中或暂停的会话返回 200，另一项正在计时返回 409 SESSION_RUNNING |
+| POST /study-sessions/{id}/transitions | version、action（pause、resume、abandon、position）、position?、segment_sec?。position 动作须传位置。保存位置和放弃均不传本段秒数。正常暂停后 resume 不传秒数，仍在计时的会话用 resume 时须核对本段 |
+| POST /study-sessions/{id}/finish | version、result（completed、partial、unfinished）、duration_mode?（corrected、estimated、measured）、duration_sec?、remaining_min?（正整数）、position?、feeling?、note?。短步骤仅允许 partial 或 unfinished。201 返回 Record。同键重试复用记录，换键重复结算返回 409 SESSION_ALREADY_SETTLED 和记录引用 |
+| GET /records、GET /records/{id} | 列表可选 goal_id、start_day、end_day、limit（默认 30，范围 1～100）。不传日期时跨周取最近记录。单条返回 Record 和 ETag |
+| PATCH /records/{id} | 至少传一项 duration_sec、position、remaining_min。仅部分完成的原任务可填或清除剩余估时。返回更新后的 Record 和 ETag。[位置同步](05-database-design.md#m4)保留会话中的手动修改 |
+| GET /statistics | 可选 start_day、end_day、goal_id，默认本周。返回 duration_sec、record_count、start_day、end_day 和 days 数组，每天含 day、duration_sec、record_count |
+| POST /difficulties | 仅接受本人原练习的 session_id 或 record_id。都不传或一起传均返回 422，即使两者对应同一次学习。已放弃会话或补学返回 409。另传 category（knowledge、environment）、description?。201 返回 Difficulty |
+| GET /difficulties、GET /difficulties/{id} | Difficulty 列表可按 session_id、record_id、state 筛选。单条返回 Difficulty 和 ETag |
+| PATCH /difficulties/{id} | 传 record_id 首次补关联本人同一会话的记录，只递增 version，禁止改绑。或单独传 state=resolved、result?，同时更新 source_version，advice 置空。旧补学建议再开始或恢复返回 409 STATE_CONFLICT，已学时间仍可据实结算 |
+| POST /recommendations | 保留 stage，新增 scene=fragment、device（phone、computer）、available_min=15，可选 goal_id、task_id、difficulty_id。返回 items（Activity 数组）和 gaps（字符串数组）。[知识困难补学](08-algorithm-design.md#m4)预计 12 分钟，可无匹配 |
+
+**[计时与结算](../backend/app/study_sessions.py)。** 当前登录会话与本段开始时不同（含同日重登）、本段跨本地日期或超过 4 小时，暂停或继续前须提交本段实学秒数 segment_sec。不得超过本段经过时长，未核对不能直接按计时结算。本人也可修正总时长或采用仍有效的估时。按失效估时结算返回 422。
+
+**[记录与统计](../backend/app/records.py)。** 记录按本地结算日归属，跨日不拆分。日期筛选含 start_day、不含 end_day。省略起始日时取本周一，省略结束日时取起始日后第 7 天。起止日相同或倒置返回 422。两者都省略时，统计取本周，记录列表可跨周。[学习记录页](../frontend/src/RecordsView.vue)请求最近 100 笔，页首用时只汇总本周。
+
+| 后端对象与[前端类型](../frontend/src/study.ts) | 主要返回字段 |
+| --- | --- |
+| Activity | task_id（UUID）、recommendation_id（UUID 或 null）、title、material（沿用 M2，可空）、completion_rule、device（computer、any）、reason、estimated_min（整项剩余或步骤估时，可空）、estimate_source（initial、user、unknown、position、step）、scope_kind（task、step）、stop_at 和 position（可空字符串）、topic_id、goal_ids |
+| Session → Attempt | id（UUID）、state（running、paused、settled、abandoned）、version、task_id、recommendation_id、scope_kind、estimated_min、stop_at、position、title、material、completion_rule、started_at、segment_started_at、segment_sec、elapsed_sec（含当前段）、pauses、record_id |
+| Record → Entry | id（UUID）、task_id、session_id、result、duration_sec、duration_mode、position、remaining_min、local_day、title、goal_count、scope_kind、recommendation_id、feeling、note、version、etag |
+| Difficulty | id（UUID）、task_id、title、session_id、record_id、category、description、state（open、resolved）、version、source_version、reviewed、advice、resolution、etag |
+
+见[存储与去重](05-database-design.md#m4)和[学习交互](09-ui-design.md#m4)。第 4.3～4.5 节和第 5 节的完整示例为 V1.0 设计。
 
 ### 4.1 账号、登录与个人数据 <a id="api1"></a>
 

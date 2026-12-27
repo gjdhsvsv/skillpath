@@ -55,6 +55,8 @@ export interface Goal extends GoalInfo {
 }
 interface Pick { resource_id: string; title: string; reason: string }
 export interface Step {
+  task_id?: string
+  state?: 'pending' | 'completed'
   topic_id: string
   title: string
   minutes: number
@@ -107,11 +109,11 @@ export function requestWriter(token: string) {
   const csrf = { 'X-CSRF-Token': token }
   // Reuse a key only for the same command when the response was lost.
   const requests = new Map<string, { input: string; key: string }>()
-  async function write<T>(method: 'put' | 'post' | 'delete', url: string, data?: object, tag?: string) {
+  async function write<T>(method: 'put' | 'post' | 'delete' | 'patch', url: string, data?: object, tag?: string, savedKey?: string) {
     const version = tag === '*' ? { 'If-None-Match': '*' } : tag ? { 'If-Match': tag } : {}
     const input = JSON.stringify([method, data, tag])
     const prior = requests.get(url)
-    const key = prior?.input === input ? prior.key : crypto.randomUUID()
+    const key = savedKey ?? (prior?.input === input ? prior.key : crypto.randomUUID())
     requests.set(url, { input, key })
     try {
       const response = await client.request<Result<T>>({

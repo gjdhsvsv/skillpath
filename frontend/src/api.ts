@@ -1,4 +1,5 @@
 import axios from 'axios'
+import type { Study } from './study'
 
 export interface Session {
   account: { id: string; username: string; role: 'learner' | 'admin' }
@@ -7,6 +8,7 @@ export interface Session {
 
 export interface Workspace {
   account_id: string
+  study: Study
   goals: {
     id: string
     title: string

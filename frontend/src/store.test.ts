@@ -20,7 +20,10 @@ const second: Session = {
   account: { id: 'second', username: 'second', role: 'learner' },
   csrf_token: 'next-token',
 }
-const empty: Workspace = { account_id: 'second', goals: [], recent: null }
+const empty: Workspace = {
+  account_id: 'second', goals: [], recent: null,
+  study: { week_start: '2026-12-21', duration_sec: 0, record_count: 0, tasks: [], sessions: [], difficulties: [] },
+}
 
 beforeEach(() => {
   vi.restoreAllMocks()

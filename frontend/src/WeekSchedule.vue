@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { CalendarDays, Check, Layers, LockKeyhole, MoveRight, Timer } from '@lucide/vue'
 import { clock, days, offsetDay, shortDate, weekday, type Calendar, type Entry, type Plan } from './calendar'
+import StartStudy from './StartStudy.vue'
 
 const props = defineProps<{ cal: Calendar; plan?: Plan | null; readonly: boolean }>()
 const emit = defineEmits<{ cancel: [day: number]; edit: [] }>()
@@ -88,6 +89,7 @@ function fits(task: Entry) {
             </p>
             <p v-if="preview">{{ task.reason }}</p>
             <p v-if="task.deadline_impact" class="cut-label">{{ task.deadline_impact }}</p>
+            <StartStudy v-if="!preview && !readonly && !task.completed" :task-id="task.task_id" :title="task.title" compact />
           </div>
         </article>
       </section>

@@ -4,8 +4,10 @@ import { useRouter } from 'vue-router'
 import { LogOut, RefreshCw } from '@lucide/vue'
 import Brand from './Brand.vue'
 import { useAccount } from './store'
+import { useStudy } from './study'
 
 const account = useAccount()
+const flow = useStudy()
 const router = useRouter()
 const tabs = 'BroadcastChannel' in window ? new BroadcastChannel('skillpath-session') : null
 
@@ -47,7 +49,7 @@ onUnmounted(() => {
 
 watch(() => router.currentRoute.value.path, (path) => {
   const name = path === '/login' ? '登录' : path === '/exercises' ? '练习素材'
-    : path === '/calendar' ? '学习日历' : path.startsWith('/goals/') ? '学习路线' : '我的工作台'
+    : path === '/calendar' ? '学习日历' : path === '/records' ? '学习记录' : path.startsWith('/goals/') ? '学习路线' : '我的工作台'
   document.title = name + ' · SkillPath'
 })
 </script>
@@ -71,6 +73,7 @@ watch(() => router.currentRoute.value.path, (path) => {
         <nav aria-label="主导航">
           <RouterLink to="/workspace">工作台</RouterLink>
           <RouterLink to="/calendar">学习日历</RouterLink>
+          <RouterLink to="/records">学习记录</RouterLink>
           <RouterLink to="/exercises">练习素材</RouterLink>
         </nav>
         <div class="account">
@@ -83,6 +86,12 @@ watch(() => router.currentRoute.value.path, (path) => {
       </div>
     </header>
     <main class="wrap content">
+      <div v-if="flow.message" role="alert" class="study-alert">{{ flow.message }}
+        <button class="quiet" @click="flow.message = ''; account.revalidate(true)">刷新核对</button>
+      </div>
+      <RouterLink v-if="$route.path !== '/workspace' && flow.active" class="study-banner" to="/workspace">
+        {{ flow.active.state === 'running' ? '计时中' : '已暂停' }} · {{ flow.active.title }}　返回学习
+      </RouterLink>
       <RouterView v-if="account.workspace" :key="account.session.account.id + $route.path" />
       <p v-else role="status">正在加载工作台…</p>
     </main>

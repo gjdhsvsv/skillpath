@@ -11,6 +11,7 @@ import { learning, optionsOf, type Domain, type Form, type Goal, type Preview, t
 import { useGoalDraft } from './useGoalDraft'
 import LearningStages from './LearningStages.vue'
 import GoalAssistant from './GoalAssistant.vue'
+import StartStudy from './StartStudy.vue'
 import './goals.css'
 
 const account = useAccount()
@@ -48,7 +49,7 @@ const sessionMinutes = computed({
 const { message, error, conflict } = editor
 const plan = computed(() => preview.value?.plan)
 const steps = computed(() => (confirmed.value?.stages ?? plan.value?.stages ?? []).flatMap(s => s.steps))
-const first = computed(() => steps.value[0])
+const first = computed(() => steps.value.find(s => s.state !== 'completed'))
 const minutes = computed(() => steps.value.reduce((sum, step) => sum + step.minutes, 0))
 
 function mode(value: Form['mode']) {
@@ -188,14 +189,15 @@ async function discard() {
       <p>{{ goal.criteria }}</p>
       <section v-if="first" class="first-step">
         <div>
-          <span class="caption">从这里开始 · {{ first.minutes }} 分钟</span>
+          <span class="caption">{{ first === steps[0] ? '从这里开始' : '接下来' }} · {{ first.minutes }} 分钟</span>
           <h2>{{ first.title }}</h2>
           <p>{{ first.completion_rule }}</p>
         </div>
         <div class="actions">
           <a v-if="first.material" class="primary" :href="first.material.url" target="_blank" rel="noopener noreferrer">
-            打开第一节 <ExternalLink :size="16" />
+            {{ first === steps[0] ? '打开第一节' : '打开下一节' }} <ExternalLink :size="16" />
           </a>
+          <StartStudy v-if="first.task_id" :title="first.title" :task-id="first.task_id" />
           <RouterLink to="/exercises" class="secondary">查看练习素材</RouterLink>
           <RouterLink to="/calendar" class="secondary">安排学习时间</RouterLink>
         </div>

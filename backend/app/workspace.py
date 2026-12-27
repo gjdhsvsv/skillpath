@@ -7,7 +7,12 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import text
 
 from app.auth import Current
+from app.difficulties import Difficulty, reports
 from app.http import Database, Result
+from app.records import totals
+from app.study_options import Activity, options
+from app.study_sessions import Session, open_sessions
+from app.week import planning_context
 
 router = APIRouter()
 
@@ -35,10 +40,20 @@ class RecentRecord(BaseModel):
     goal_count: int
 
 
+class Study(BaseModel):
+    week_start: date
+    duration_sec: int
+    record_count: int
+    tasks: list[Activity]
+    sessions: list[Session]
+    difficulties: list[Difficulty]
+
+
 class Workspace(BaseModel):
     account_id: UUID
     goals: list[GoalSummary]
     recent: RecentRecord | None
+    study: Study
 
 
 @router.get("/workspace")
@@ -46,6 +61,8 @@ def workspace(
     request: Request, current: Current, db: Database, query: Annotated[WorkspaceQuery, Query()]
 ) -> Result[Workspace]:
     params = {"uid": current.user_id, "day": query.day or date.max}
+    ctx = planning_context(db, current.user_id)
+    week = totals(db, ctx.uid, ctx.monday)
     rows = db.execute(
         text("""
         SELECT g.public_id AS id, g.title, g.criteria, g.state, g.version,
@@ -65,7 +82,7 @@ def workspace(
     row = (
         db.execute(
             text("""
-        SELECT t.title, r.local_day, r.duration_sec,
+        SELECT coalesce(r.title,t.title) AS title, r.local_day, r.duration_sec,
                (SELECT count(*) FROM task_goals
                  WHERE user_id = r.user_id AND task_id = r.task_id) AS goal_count
           FROM study_records r JOIN tasks t ON (t.user_id, t.id) = (r.user_id, r.task_id)
@@ -81,5 +98,13 @@ def workspace(
         account_id=current.session.account.id,
         goals=goals,
         recent=RecentRecord.model_validate(row) if row else None,
+        study=Study(
+            week_start=ctx.monday,
+            duration_sec=week.duration_sec,
+            record_count=week.record_count,
+            tasks=options(db, ctx.uid) if goals else [],
+            sessions=open_sessions(db, ctx.uid),
+            difficulties=reports(db, ctx.uid, "open"),
+        ),
     )
     return Result(data=data, trace_id=request.state.trace_id)
