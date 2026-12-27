@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { explain } from './api'
+import { tabs } from './store'
 import type { Candidate, Consents, Draft, Form, learning } from './learning'
 
 const props = defineProps<{
@@ -21,6 +22,7 @@ const changed = computed(() => consent.value && (enabled.value !== consent.value
   allowed.value !== consent.value.items[0].allowed))
 let tag = ''
 let revision = 0
+let authorization = 0
 
 function clear() {
   revision++
@@ -28,16 +30,41 @@ function clear() {
   error.value = ''
 }
 watch(() => props.form, clear, { deep: true, flush: 'sync' })
-onUnmounted(clear)
+function invalidate() {
+  authorization++
+  clear()
+  consent.value = undefined
+  error.value = '授权需要重新核对。'
+}
+function receive({ data }: MessageEvent) {
+  if (data === 'consents') invalidate()
+}
+async function recheck() {
+  if (!candidate.value || saving.value) return
+  const current = revision
+  try {
+    const latest = await props.api.consents()
+    if (current === revision && (latest.tag !== tag || !latest.value.available)) invalidate()
+  } catch {
+    if (current === revision) invalidate()
+  }
+}
+onUnmounted(() => {
+  clear()
+  tabs?.removeEventListener('message', receive)
+  window.removeEventListener('focus', recheck)
+})
 
 async function sync(save = false) {
   if (saving.value) return
   clear()
   saving.value = true
+  const current = authorization
   try {
     const result = save
       ? await props.api.permit(enabled.value, allowed.value, tag)
       : await props.api.consents()
+    if (current !== authorization) return
     consent.value = result.value
     tag = result.tag
     enabled.value = result.value.ai_enabled
@@ -47,10 +74,15 @@ async function sync(save = false) {
     // A missing PUT response leaves the choice unknown. Read it back before enabling a call.
     consent.value = undefined
   } finally {
+    if (save) tabs?.postMessage('consents')
     saving.value = false
   }
 }
-onMounted(() => sync())
+onMounted(() => {
+  tabs?.addEventListener('message', receive)
+  window.addEventListener('focus', recheck)
+  sync()
+})
 
 async function parse() {
   if (parsing.value || !props.form.description.trim()) return
@@ -77,6 +109,7 @@ async function parse() {
       <summary>AI 整理目标与授权</summary>
       <p v-if="consent.available" class="hint">点击“请 AI 整理”才会将上面这句话和 Python 方向发送至{{ consent.provider_name }}（{{ consent.model }}）。调用可能消耗校内额度。请勿填写个人信息或密钥。</p>
       <label class="check"><input v-model="enabled" type="checkbox" :disabled="saving" @change="clear" />启用外部 AI</label>
+      <p v-if="consent.items[1]?.allowed" class="hint">关闭总开关并保存，会同时撤回知识困难的自动分析授权。</p>
       <label class="check"><input v-model="allowed" type="checkbox" :disabled="saving" @change="clear" />允许解析当前目标描述</label>
       <button v-if="changed" class="secondary" type="button" :disabled="saving" @click="sync(true)">保存授权设置</button>
       <button v-else-if="consent.available && enabled && allowed" class="secondary" type="button"

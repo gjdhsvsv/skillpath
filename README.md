@@ -2,9 +2,9 @@
 
 SkillPath 帮助自主学习者选择合适的课程、视频和教材，把多个学习目标安排进同一份日历，并根据实际学习进度和遇到的困难调整计划。
 
-**当前进度 · V0.1 / M4**　可以从月报目标直接开始练习，按需安排学习时间。关闭页面后可找回已保存的位置，选择合适的短活动，再回到电脑继续原练习。日志、作息和外部模型都可跳过。
+**当前进度 · V0.1 / M5，待用户验收**　可以从月报目标直接开始练习，按需安排学习时间。关闭页面后可找回已保存的位置，先复习卡住的步骤，再回到电脑继续原练习。困难建议可选，日志、作息和外部模型都可跳过。
 
-[本机启动](#run) · [M1 验证记录与素材清单](docs/m1-verification.md) · [M2 验证记录](docs/m2-verification.md)
+[本机启动](#run) · [V0.1 验收步骤与验证结果](docs/m5-verification.md) · [四项实验与试用记录表](docs/v0.1-experiments.md) · [M1 验证记录与素材清单](docs/m1-verification.md)
 
 [V0.1 最小原型实施方案](docs/v0.1-implementation-plan.md) · [产品设计](docs/01-product-design.md) · [学习流程图](docs/diagrams/03-learning-flow.svg) · [开发路线](docs/12-roadmap.md#milestones) · [首版验收](docs/10-test-plan.md#release)
 
@@ -27,7 +27,7 @@ SkillPath 帮助自主学习者选择合适的课程、视频和教材，把多�
 
 | 版本 | 计划交付 | 当前状态 |
 | --- | --- | --- |
-| V0.1 核心原型 | M1～M5 各取最小步骤，走通月报案例、一次双目标重排及四项实验 | [目标解析与选材](docs/m2-verification.md#tongji)、[双目标改期](docs/m3-verification.md)、[轻量记录和续学](docs/m4-verification.md)。首批 4 份资料、10 个章节已获本机演示推荐许可 |
+| V0.1 核心原型 | M1～M5 各取最小步骤，走通月报案例、一次双目标重排及四项实验的可执行部分 | [目标解析与选材](docs/m2-verification.md#tongji)、[双目标改期](docs/m3-verification.md)、[轻量记录和续学](docs/m4-verification.md)、[可选困难分析](docs/m5-verification.md)。首批 4 份资料、10 个章节已获本机演示推荐许可 |
 | V1.0 受邀多用户首版 | 原型后补齐各组需求，M6 统测多目标、管理、个人数据与运行能力，逐项验证 53 项必须需求 | 待开发与验收 |
 | 后续版本 | 优先改善中断恢复与资源匹配，再评估跨平台进度同步和多维度学习评估 | 按试用结果调整 |
 
@@ -68,6 +68,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\ops\start.ps1
 4. 在工作台填「学习位置」，点「记录位置」后可以关页。重登先核对最后一段实际学习的时间。也可以点「结束学习」，选择完成情况，再点「保存记录」。进入「学习记录」可修正时长和位置。
 5. 在「统一表头」练习时点「遇到困难」，选「知识没弄懂」，填写「各门店金额列的名称不一样」，保存困难。原练习选「部分完成」。点「手机 15 分钟」做复习，回到电脑重试后由自己「标记解决」。只缺电脑时选「设备不方便」。
 
+想直接从「统一表头」演示，可在预览前展开「已会内容与选材偏好」，勾选「列出门店文件」「读取 Excel」「字典映射」。前端只监听本机。跨设备体验可在另一浏览器配置文件中登录同一账号，使用窄屏视口模拟手机。
+
 **体验改期**
 
 1. 登录 planner 打开「学习日历」。这是固定在 2026 年 12 月 22 日 18 时的双目标示例，普通账号使用实际日期。
@@ -95,6 +97,9 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\ops\start.ps1 -Environ
 # 只复跑 M4 的续学、困难、记录和改期
 .\backend\.venv\Scripts\python.exe .\backend\tests\browser_run.py --study
 
+# 只复跑 M5 的困难建议和授权。独立测试库，真实后台逻辑，本机合成模型响应
+.\backend\.venv\Scripts\python.exe .\backend\tests\browser_run.py --reviews
+
 # 保持 demo 运行，在另一个终端用本机 Chrome 验证登录、隔离和下载
 npm.cmd --prefix frontend run test:e2e
 ```
@@ -103,13 +108,15 @@ npm.cmd --prefix frontend run test:e2e
 
 原型仅供本机合成数据演示。种子文件仍保留预览状态，demo 初始化时只启用已复核的清单，test 使用同版副本。dev 不导入演示账号或自动发布。浏览器验收使用本机 5175 端口、完成后自动清理临时账号。后续能力见[里程碑](docs/12-roadmap.md#milestones)。
 
-### 可选的目标解析
+### 可选的目标解析与困难建议
 
 默认只使用本机规则。真实解析仅支持 demo 的单一部署目标，默认是同济大学人工智能服务平台 `https://agi.tongji.edu.cn/v1` 上的 `Qwen4-35B-A3B`。如需调整，按[部署说明](docs/11-deployment.md)在用户目录的 `.skillpath/skillpath-demo-v01/goal_provider.json` 设置 `base_url` 和 `model`，重启后重新核对授权。网页不能指定地址或模型。
 
 确认数据范围和校内额度后，将同济凭据单独放在该私有目录的 `tongji_api_key` 文件，仅给需要的 demo 进程设置 `SP_GOAL_AI=1`。凭据不得进入仓库、命令行、日志、聊天或报告。
 
 在「一句话描述」展开「AI 整理目标与授权」，核对平台和模型，分别确认开关和用途并保存。点击「请 AI 整理」才会发送目标描述与 Python 方向。建议可拒绝或编辑，创建目标仍需本人确认。使用后可撤销授权并关闭进程开关。失败时保留草稿，可选本机预览或手填。详见 [AI 设计](docs/07-ai-design.md#m2)。
+
+**知识困难单独授权。** 默认不启动 Worker。没有模型也能保存反馈、按规则复习和解决困难。只有部署方明确启用 [M5 困难服务](docs/11-deployment.md#review-worker)，本人在「遇到困难」或「学习记录」中开启并保存「允许分析知识困难」后，才会自动分析符合条件的新反馈。建议可以修改后采用或拒绝，不自动更改计划。当前验收使用上述 `--reviews`，不需要开启外部请求。同济平台的单次目标解析授权已用完。
 
 ## 设计文档
 

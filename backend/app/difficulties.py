@@ -4,11 +4,12 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Request, Response
-from pydantic import BaseModel, ConfigDict, Field, computed_field
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
 from sqlalchemy import Connection, text
 
 from app.auth import Current
 from app.http import Database, Problem, Result
+from app.review_jobs import enqueue
 from app.week import planning_context
 from app.writes import begin_write, check_version
 
@@ -23,6 +24,16 @@ class Report(BaseModel):
     record_id: UUID | None = None
     category: Category
     description: str | None = Field(default=None, max_length=600)
+    # A local-only retry still refers to the same report. Keep the queue gate
+    # out of the idempotency fingerprint, which covers the feedback itself.
+    review_auth_rev: int | None = Field(default=None, strict=True, ge=0, exclude=True)
+
+    @field_validator("review_auth_rev")
+    @classmethod
+    def explicit_revision(cls, value: int | None) -> int:
+        if value is None:
+            raise ValueError("请提供授权版本，或传 0 仅保存在本机。")
+        return value
 
 
 class Change(BaseModel):
@@ -44,6 +55,7 @@ class Difficulty(BaseModel):
     resolution: str | None
     version: int
     source_version: int
+    job_id: UUID | None
     reviewed: bool
 
     @computed_field
@@ -69,6 +81,8 @@ class Difficulties(BaseModel):
 
 _QUERY = """
     SELECT d.id,t.public_id AS task_id,t.title,d.session_id,r.public_id AS record_id,
+           (SELECT j.id FROM review_jobs j WHERE j.user_id=d.user_id AND j.source_id=d.id
+                  AND j.source_version=d.source_version) AS job_id,
            d.description,d.state,d.category,d.version,d.source_version,d.resolution,
            EXISTS(SELECT 1 FROM study_records v WHERE v.user_id=d.user_id
                   AND v.recommendation_id=d.id AND v.result='completed') AS reviewed
@@ -171,6 +185,15 @@ def report(
                 "description": body.description or "",
             },
         ).scalar_one()
+        if (
+            body.category == "knowledge"
+            and body.description
+            and body.review_auth_rev != 0
+            and request.app.state.review_enabled
+        ):
+            enqueue(
+                db, request, uid, did, 1, automatic=True, expected_revision=body.review_auth_rev
+            )
         write.remember(str(did))
     return detail(did, request, response, current, db)
 
@@ -211,7 +234,7 @@ def change(
             if value.state == "open":
                 db.execute(
                     text("""
-                    UPDATE difficulties SET state='resolved',resolution=:result,version=version+1,
+                    UPDATE difficulties SET state='resolved',resolution=:result,suggestion=NULL,version=version+1,
                         source_version=source_version+1,updated_at=now() WHERE user_id=:uid AND id=:did
                 """),
                     {**params, "result": body.result},

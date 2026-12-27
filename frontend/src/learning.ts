@@ -38,8 +38,13 @@ export interface Consents {
   provider_name: string
   model: string | null
   available: boolean
+  review_available: boolean
+  auth_rev: number
   ai_enabled: boolean
-  items: [{ purpose: 'goal_parse'; category: 'goal_draft'; allowed: boolean }]
+  items: [
+    { purpose: 'goal_parse'; category: 'goal_draft'; allowed: boolean },
+    { purpose: 'difficulty_review'; category: 'difficulty'; allowed: boolean },
+  ]
 }
 interface GoalInfo {
   title: string
@@ -182,9 +187,10 @@ export function learning(token: string) {
       const res = await client.get<Result<Consents>>('/me/consents')
       return { value: res.data.data, tag: String(res.headers.etag) }
     },
-    async permit(enabled: boolean, allowed: boolean, tag: string) {
+    async permit(enabled: boolean, allowed: boolean, tag: string, purpose: 'goal_parse' | 'difficulty_review' = 'goal_parse') {
+      const category = purpose === 'goal_parse' ? 'goal_draft' : 'difficulty'
       const res = await client.put<Result<Consents>>('/me/consents', {
-        ai_enabled: enabled, items: [{ purpose: 'goal_parse', category: 'goal_draft', allowed }],
+        ai_enabled: enabled, items: [{ purpose, category, allowed }],
       }, { headers: { ...csrf, 'If-Match': tag } })
       return { value: res.data.data, tag: String(res.headers.etag) }
     },

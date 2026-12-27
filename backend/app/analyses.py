@@ -1,15 +1,12 @@
-"""Opt-in goal parsing. Never keep a database transaction open across a provider call."""
+"""Opt-in model operations. Never hold a database transaction across a provider call."""
 
-import os
-import re
 from collections.abc import Callable
-from typing import Literal
-from unicodedata import normalize
+from typing import Literal, Self
 from uuid import UUID
 
 from fastapi import APIRouter, Request, Response
 from psycopg.types.json import Jsonb
-from pydantic import BaseModel, ConfigDict, Field, PositiveInt
+from pydantic import BaseModel, ConfigDict, Field, PositiveInt, model_validator
 from sqlalchemy import Connection, Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -19,46 +16,19 @@ from app.drafts import Source, source_changed
 from app.goal_candidate import GoalCandidate, GoalInput
 from app.goal_provider import Parsed, ProviderFailure, parse_goal, reservation, validate_candidate
 from app.http import Database, Problem, Result, active_goal_provider
+from app.model_access import key_loader, private
+from app.review_jobs import Job, ReviewRequest, submit_review
 from app.writes import begin_write, check_version, fingerprint
 
 router = APIRouter()
-MONTH_LIMIT = 20_000_000
 CALL_LIMIT = 5
 type BeforePost = Callable[[], None]
 type Parser = Callable[[GoalInput, BeforePost], Parsed]
 
-# Only short practice descriptions may leave the machine. Never try to
-# rewrite a potentially private sentence into a different learning goal.
-_PRIVATE = re.compile(
-    r"@|://|www\.|(?:\?|&)[\w-]+=|姓名|我叫|学号|身份证|账号|手机号码?|电话|微信|密码|密钥|口令|"
-    r"(?:\d[\s().-]*){7,}|(?:token|secret|password|api[_ -]?key|bearer)\b|\bsk-[\w-]+",
-    re.IGNORECASE,
-)
-
 
 def configured_parser(settings: Settings, config: GoalProvider | None) -> Parser | None:
-    # A deployment opt-in is separate from the learner's own permission.
-    if settings.environment != "demo" or os.getenv("SP_GOAL_AI") != "1" or not config:
-        return None
-    filename = "tongji_api_key"
-    key_file = settings.directory / filename
-
-    def load_key() -> str:
-        try:
-            if (
-                os.getenv("SP_GOAL_AI") != "1"
-                or settings.goal_provider() != config
-                or key_file.is_symlink()
-                or key_file.stat().st_size > 4096
-            ):
-                raise ProviderFailure("AI_NOT_SENT")
-            return settings.secret(filename)
-        except (OSError, ValueError):
-            raise ProviderFailure("AI_NOT_SENT") from None
-
-    try:
-        load_key()
-    except ProviderFailure:
+    load_key = key_loader(settings, config, "SP_GOAL_AI")
+    if not config or not load_key:
         return None
 
     def invoke(draft: GoalInput, before_post: BeforePost) -> Parsed:
@@ -76,20 +46,30 @@ def configured_parser(settings: Settings, config: GoalProvider | None) -> Parser
 
 class Permission(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    purpose: Literal["goal_parse"]
-    category: Literal["goal_draft"]
+    purpose: Literal["goal_parse", "difficulty_review"]
+    category: Literal["goal_draft", "difficulty"]
     allowed: bool
 
 
 class Preferences(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     ai_enabled: bool
-    items: list[Permission] = Field(min_length=1, max_length=1)
+    items: list[Permission] = Field(min_length=1, max_length=2)
+
+    @model_validator(mode="after")
+    def validate_items(self) -> Self:
+        expected = {"goal_parse": "goal_draft", "difficulty_review": "difficulty"}
+        if len({p.purpose for p in self.items}) != len(self.items) or any(
+            expected[p.purpose] != p.category for p in self.items
+        ):
+            raise ValueError("授权与数据类别必须一一对应。")
+        return self
 
 
 class Consents(Preferences):
     auth_rev: int
     available: bool
+    review_available: bool
     provider_name: str = "同济大学人工智能服务平台"
     model: str | None
 
@@ -98,33 +78,39 @@ def consent_tag(account: UUID, revision: int, config: GoalProvider | None) -> st
     return f'"{account}.{revision}.{fingerprint(config.scope if config else None)[:16]}"'
 
 
-def preferences(db: Connection, uid: int, available: bool, config: GoalProvider | None) -> Consents:
+@router.get("/me/consents")
+def get_consents(
+    request: Request, response: Response, current: Current, db: Database
+) -> Result[Consents]:
+    config = active_goal_provider(request)
     row = db.execute(
-        text("SELECT ai_enabled,allow_goal_parse,auth_rev,goal_target FROM users WHERE id=:uid"),
-        {"uid": uid},
+        text("""
+        SELECT ai_enabled,allow_goal_parse,auth_rev,goal_target,allow_difficulty_review,review_target
+        FROM users WHERE id=:uid
+    """),
+        {"uid": current.user_id},
     ).one()
-    return Consents(
+    value = Consents(
         ai_enabled=row.ai_enabled,
         auth_rev=row.auth_rev,
-        available=available,
+        available=config is not None and request.app.state.goal_parser is not None,
+        review_available=config is not None and request.app.state.review_enabled,
         model=config.model if config else None,
         items=[
             Permission(
                 purpose="goal_parse",
                 category="goal_draft",
                 allowed=bool(config and row.allow_goal_parse and row.goal_target == config.scope),
-            )
+            ),
+            Permission(
+                purpose="difficulty_review",
+                category="difficulty",
+                allowed=bool(
+                    config and row.allow_difficulty_review and row.review_target == config.scope
+                ),
+            ),
         ],
     )
-
-
-@router.get("/me/consents")
-def get_consents(
-    request: Request, response: Response, current: Current, db: Database
-) -> Result[Consents]:
-    config = active_goal_provider(request)
-    available = config is not None and request.app.state.goal_parser is not None
-    value = preferences(db, current.user_id, available, config)
     response.headers["ETag"] = consent_tag(current.session.account.id, value.auth_rev, config)
     return Result(data=value, trace_id=request.state.trace_id)
 
@@ -134,33 +120,67 @@ def put_consents(
     body: Preferences, request: Request, response: Response, current: Current, db: Database
 ) -> Result[Consents]:
     config = active_goal_provider(request)
-    allowed = body.items[0].allowed
-    if allowed and not config:
+    requested = {p.purpose: p.allowed for p in body.items}
+    if any(requested.values()) and not config:
         raise disabled()
-    params = {
-        "uid": current.user_id,
-        "on": body.ai_enabled,
-        "allowed": allowed,
-        "target": config.scope if config and allowed else None,
-    }
-    rev = db.execute(
-        text("SELECT auth_rev FROM users WHERE id=:uid FOR UPDATE"), params
-    ).scalar_one()
-    check_version(request, consent_tag(current.session.account.id, rev, config))
-    updated = db.scalar(
+    uid = current.user_id
+    old = db.execute(
         text("""
-        UPDATE users SET ai_enabled=:on, allow_goal_parse=:allowed, goal_target=:target,auth_rev=auth_rev+1
-         WHERE id=:uid AND (ai_enabled<>:on OR allow_goal_parse<>:allowed
-                           OR goal_target IS DISTINCT FROM :target) RETURNING auth_rev
+        SELECT ai_enabled,allow_goal_parse,auth_rev,goal_target,allow_difficulty_review,review_target
+        FROM users WHERE id=:uid FOR NO KEY UPDATE
     """),
-        params,
+        {"uid": uid},
+    ).one()
+    check_version(request, consent_tag(current.session.account.id, old.auth_rev, config))
+    # A change in deployment never transfers the unused permission to the new model.
+    target = config.scope if config else None
+    goal = requested.get("goal_parse", old.allow_goal_parse and old.goal_target == target)
+    review = body.ai_enabled and requested.get(
+        "difficulty_review", old.allow_difficulty_review and old.review_target == target
     )
-    if updated:
+    goal_target = target if goal else None
+    review_target = target if review else None
+    master_changed = body.ai_enabled != old.ai_enabled
+    goal_changed = master_changed or goal != old.allow_goal_parse or goal_target != old.goal_target
+    review_changed = (
+        master_changed
+        or review != old.allow_difficulty_review
+        or review_target != old.review_target
+    )
+    # The form shares an ETag. Keep other in-flight work valid on a single-purpose change.
+    if goal_changed or review_changed:
+        db.execute(
+            text("""
+            UPDATE users SET ai_enabled=:on,allow_goal_parse=:goal,goal_target=:goal_target,
+                allow_difficulty_review=:review,review_target=:review_target,auth_rev=auth_rev+1,
+                goal_rev=CASE WHEN :goal_changed THEN auth_rev+1 ELSE goal_rev END,
+                review_rev=CASE WHEN :review_changed THEN auth_rev+1 ELSE review_rev END
+            WHERE id=:uid
+        """),
+            {
+                "uid": uid,
+                "on": body.ai_enabled,
+                "goal": goal,
+                "review": review,
+                "goal_target": goal_target,
+                "review_target": review_target,
+                "goal_changed": goal_changed,
+                "review_changed": review_changed,
+            },
+        )
+    if goal_changed:
         db.execute(
             text(
                 "UPDATE edit_drafts SET candidate=NULL WHERE user_id=:uid AND candidate IS NOT NULL"
             ),
-            params,
+            {"uid": uid},
+        )
+    if review_changed:
+        db.execute(
+            text(
+                "UPDATE difficulties SET suggestion=NULL WHERE user_id=:uid AND suggestion IS NOT NULL"
+            ),
+            {"uid": uid},
         )
     return get_consents(request, response, current, db)
 
@@ -189,7 +209,7 @@ def check_scope(
         raise disabled()
     user = db.execute(
         text("""
-        SELECT ai_enabled, allow_goal_parse, auth_rev, goal_target FROM users WHERE id=:uid FOR UPDATE
+        SELECT ai_enabled, allow_goal_parse, goal_rev, goal_target FROM users WHERE id=:uid FOR NO KEY UPDATE
     """),
         {"uid": uid},
     ).one()
@@ -197,7 +217,7 @@ def check_scope(
         not user.ai_enabled
         or not user.allow_goal_parse
         or user.goal_target != config.scope
-        or (revision is not None and revision != user.auth_rev)
+        or (revision is not None and revision != user.goal_rev)
     ):
         raise Problem(403, "CONSENT_REQUIRED", "目标解析尚未授权或授权已更改，请核对授权。")
     row = db.execute(
@@ -211,14 +231,14 @@ def check_scope(
         raise source_changed()
     if not row.description.strip():
         raise Problem(422, "VALIDATION_FAILED", "请先写下想学什么。")
-    if _PRIVATE.search(normalize("NFKC", row.description)):
+    if private(row.description):
         raise Problem(
             422, "PRIVATE_INPUT", "描述可能含个人信息、链接或凭据，未发送。请删减或改用本机预览。"
         )
-    return user.auth_rev, GoalInput(description=row.description, direction="python"), row.candidate
+    return user.goal_rev, GoalInput(description=row.description, direction="python"), row.candidate
 
 
-def reserve(db: Connection, params: dict, amount: int) -> UUID:
+def reserve(db: Connection, params: dict, amount: int, monthly_tokens: int) -> UUID:
     # One local PostgreSQL lock covers the short check-and-reserve transaction.
     db.execute(text("SELECT pg_advisory_xact_lock(71810402)"))
     usage = db.execute(
@@ -232,12 +252,12 @@ def reserve(db: Connection, params: dict, amount: int) -> UUID:
     ).one()
     if usage.active >= CALL_LIMIT:
         raise Problem(429, "AI_BUSY", "解析服务繁忙，可先在本机预览。")
-    if usage.accounted + amount > MONTH_LIMIT:
+    if usage.accounted + amount > monthly_tokens:
         raise Problem(503, "AI_BUDGET_EXHAUSTED", "本月解析额度不足，可先在本机预览。")
     return db.execute(
         text("""
-        INSERT INTO ai_calls(user_id,source_id,source_version,auth_rev,reserved_tokens,base_url,model,template_version)
-        VALUES(:uid,:source,:v,:rev,:amount,:base_url,:model,'goal-2')
+        INSERT INTO ai_calls(user_id,source_id,source_version,auth_rev,reserved_tokens,base_url,model,template_version,purpose)
+        VALUES(:uid,:source,:v,:rev,:amount,:base_url,:model,:template,:purpose)
         ON CONFLICT (user_id,purpose,source_id,source_version) DO UPDATE
           SET state='reserved', auth_rev=excluded.auth_rev, reserved_tokens=excluded.reserved_tokens,
               base_url=excluded.base_url, model=excluded.model, template_version=excluded.template_version,
@@ -245,7 +265,7 @@ def reserve(db: Connection, params: dict, amount: int) -> UUID:
           WHERE ai_calls.state='cancelled'
         RETURNING id
     """),
-        {**params, "amount": amount},
+        {"purpose": "goal_parse", "template": "goal-2", **params, "amount": amount},
     ).scalar_one()
 
 
@@ -257,12 +277,16 @@ def verify_again(
     return check_scope(db, request, body, uid, revision)[1]
 
 
-@router.post("/analyses")
-def analyse(body: AnalysisRequest, request: Request, response: Response) -> Result[Analysis]:
+@router.post("/analyses", responses={202: {"model": Result[Job]}})
+def analyse(
+    body: AnalysisRequest | ReviewRequest, request: Request, response: Response
+) -> Result[Analysis] | Result[Job]:
     engine: Engine = request.app.state.engine
     trace = request.state.trace_id
     with engine.begin() as db:
         uid = require_identity(request, db).user_id
+        if isinstance(body, ReviewRequest):
+            return submit_review(db, request, response, uid, body)
         write = begin_write(request, response, db, uid, body)
         revision, draft, candidate = check_scope(db, request, body, uid)
         config: GoalProvider = request.app.state.goal_provider
@@ -298,7 +322,7 @@ def analyse(body: AnalysisRequest, request: Request, response: Response) -> Resu
             if not write.replay:
                 write.remember(str(prior.id))
             return Result(data=Analysis(analysis_id=prior.id, candidate=candidate), trace_id=trace)
-        call = reserve(db, params, reservation(draft, config))
+        call = reserve(db, params, reservation(draft, config), config.monthly_tokens)
         write.remember(str(call))
 
     params["id"] = call

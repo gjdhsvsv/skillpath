@@ -6,7 +6,7 @@
 | 验收对象 | V0.1 核心原型、V1.0 受邀多用户首版。首个学习领域为 Python |
 | 依据 | [产品问题](01-product-design.md) · [SRS 验收场景](02-SRS.md#acceptance) · [架构验证](03-architecture.md#verification) · [需求与模块](04-module-design.md#trace) |
 | 详细规则 | [数据库验证](05-database-design.md#validation) · [接口验收](06-api-design.md#verification) · [AI 服务](07-ai-design.md#tests) · [算法](08-algorithm-design.md#checks) · [UI 交互](09-ui-design.md#checks) |
-| 执行状态 | 下文是验收目标与预期。已执行范围和实测结果分别见 [M1](m1-verification.md) 和 [M2](m2-verification.md)，未覆盖项仍待验证 |
+| 执行状态 | 下文是验收目标与预期。已执行范围和实测结果分别见 [M1](m1-verification.md)、[M2](m2-verification.md)、[M3](m3-verification.md)、[M4](m4-verification.md)和 [M5](m5-verification.md)。[四项实验](v0.1-experiments.md)区分程序回放与真人观察，未覆盖项仍待验证 |
 
 **阅读索引**　[验收策略](#strategy) · [环境与数据](#fixtures) · [端到端流程](#e2e) · [功能需求矩阵](#functional) · [接口和事务](#integration) · [算法](#rules) · [AI 与学习效果](#ai) · [性能](#performance) · [安全与恢复](#safety) · [可用性与扩展](#experience) · [验收场景追踪](#trace) · [版本结论与证据](#release)
 

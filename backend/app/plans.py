@@ -76,8 +76,7 @@ def calendar_view(db: Connection, ctx: Context, week: date) -> Calendar:
             if activity.blocked:
                 cal.conflicts.append(f"「{activity.title}」的{activity.blocked}。")
             elif any(
-                not work[key].task.completed and work[key].task.former is None
-                for key in task.after
+                not work[key].task.completed and work[key].task.former is None for key in task.after
             ):
                 cal.conflicts.append(f"「{activity.title}」的前置尚未完成，请重新安排。")
     return cal

@@ -17,12 +17,14 @@ from app import (
     goals,
     plans,
     records,
+    review_jobs,
     routes,
     study_sessions,
     workspace,
 )
 from app.config import Settings
 from app.http import Problem
+from app.model_access import key_loader
 
 logger = logging.getLogger("skillpath")
 
@@ -69,6 +71,10 @@ def create_app(settings: Settings) -> FastAPI:
         logger.warning("Invalid goal provider configuration. Using local previews only.")
         api.state.goal_provider = None
     api.state.goal_parser = analyses.configured_parser(settings, api.state.goal_provider)
+    api.state.review_enabled = (
+        key_loader(settings, api.state.goal_provider, "SP_DIFFICULTY_AI") is not None
+    )
+    api.include_router(review_jobs.router, prefix="/api/v1")
     for module in (
         auth,
         workspace,

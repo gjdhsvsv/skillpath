@@ -31,6 +31,16 @@ def test_missing_file_uses_tongji_defaults(demo):
     assert config.model == "Qwen4-35B-A3B"
     assert config.host == "agi.tongji.edu.cn"
     assert config.path == "/v1/chat/completions"
+    assert config.monthly_tokens == 20_000_000
+
+
+@pytest.mark.parametrize("limit", [0, 15000, 20_000_000])
+def test_protected_deployment_can_limit_both_uses_without_changing_provider(demo, limit):
+    values = {"base_url": BASE_URL, "model": OTHER_MODEL, "monthly_tokens": limit}
+    (demo.directory / "goal_provider.json").write_text(json.dumps(values), encoding="utf-8")
+    config = demo.goal_provider()
+    assert config.monthly_tokens == limit
+    assert config.scope == GoalProvider(model=OTHER_MODEL).scope
 
 
 def test_private_config_preserves_api_prefix_and_normalizes_trailing_slash(demo):
@@ -65,6 +75,11 @@ def assert_redacted(error, caplog, *values):
         pytest.param({"model": "private test model"}, id="model-with-spaces"),
         pytest.param({"model": "private-test\nmodel"}, id="model-with-newline"),
         pytest.param({"model": 42}, id="non-string-model"),
+        pytest.param({"monthly_tokens": True}, id="boolean-budget"),
+        pytest.param({"monthly_tokens": 0.1}, id="fractional-budget"),
+        pytest.param({"monthly_tokens": -1}, id="negative-budget"),
+        pytest.param({"monthly_tokens": 20_000_001}, id="over-maximum-budget"),
+        pytest.param({"monthly_tokens": "200"}, id="string-budget"),
     ],
 )
 def test_invalid_provider_rejected_by_constructor_and_file_loader(demo, caplog, change):

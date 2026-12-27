@@ -5,7 +5,7 @@
 | 设计基线 | V1.0 · 2026 年 12 月 27 日 · 第六阶段 |
 | 上游依据 | [产品设计](01-product-design.md) · [需求与验收](02-SRS.md) · [系统架构](03-architecture.md) · [模块详细设计](04-module-design.md) · [数据库设计](05-database-design.md) |
 | 使用对象 | Vue 前端、FastAPI 后端、测试人员和课程评审 |
-| 状态 | 2026-12-27 [M4 本地验证](m4-verification.md)通过 pytest 425 项、Vitest 16 项、Chrome 新增学习组 11 例，静态检查与构建通过。尚未进行用户验收。原型接口见 [M2](#m2)、[M3](#m3) 和 [M4](#m4)，完整接口目录为 V1.0 设计。 |
+| 状态 | 原型接口见 [M2](#m2)、[M3](#m3)、[M4](#m4) 和 [M5 本机回归](#m5)。[M4 本地验证](m4-verification.md#证据位置)保留该阶段结果。[原型覆盖盘点](v0.1-coverage.md)列出 V1.0 完整接口与当前实现的差距。 |
 
 **阅读索引**　[调用约定](#contract) · [会话与权限](#access) · [幂等与并发](#writes) · [接口目录](#catalog) · [关键交互](#examples) · [后台与流式响应](#async) · [断网与错误](#recovery) · [验收](#verification)
 
@@ -80,9 +80,9 @@
 
 ### 3.1 请求标识解决重复提交
 
-第 4 节标记 **K** 的请求必须提交 `Idempotency-Key`，值为客户端为一次业务操作生成的 UUID。同一操作的重试保持原键、路径、参数、请求体和版本条件不变。修改内容或刷新候选后重新提交使用新键。X-Request-ID 只用于追踪每次尝试。
+第 4 节标记 **K** 的请求必须提交 `Idempotency-Key`，值为客户端为一次业务操作生成的 UUID。同一操作的重试保持原键、路径、业务内容和版本条件不变。[困难反馈重试](#m5)可以将入队条件收紧为仅本机保存。修改业务内容或刷新候选后重新提交使用新键。X-Request-ID 只用于追踪每次尝试。
 
-1. 先核验当前身份、CSRF、对象访问范围和敏感操作条件，再按主体、操作和幂等键查找[请求去重记录](05-database-design.md#g7)。未登录注册使用独立注册上下文。输入指纹包含业务参数和版本条件，排除明文凭据及每次变化的追踪号。
+1. 先核验当前身份、CSRF、对象访问范围和敏感操作条件，再按主体、操作和幂等键查找[请求去重记录](05-database-design.md#g7)。未登录注册使用独立注册上下文。输入指纹包含业务参数和版本条件，排除明文凭据及每次变化的追踪号。[M5 提交困难](#m5)的 review_auth_rev 仅用于判断是否自动入队，不计入业务幂等指纹。
 2. 同一键和相同输入已经成功时，重新检查结果的可见性，返回原业务对象或既有作业引用，响应头增加 Idempotency-Replayed: true。重放先于对新写入的版本比较，防止上次成功写入本身造成冲突。结果已删除或无权查看时不恢复对象、不重发外部调用。
 3. 同键不同输入返回 409 IDEMPOTENCY_MISMATCH。原请求仍在处理时返回 409 REQUEST_IN_PROGRESS，附 Retry-After。业务事实、去重结果及必要作业同一事务提交。明确回滚后允许按原键重试。
 4. 建议保留请求键至少 24 小时，超出后应先核对当前结果。单会话唯一结算、补录 origin_key、日志提取条目、计划候选、邀请码和发布状态继续受业务约束保护。涉及计费且结果未知的请求先查状态，不自动重发。
@@ -149,7 +149,7 @@
 | GET /records、GET /records/{id} | 列表可选 goal_id、start_day、end_day、limit（默认 30，范围 1～100）。不传日期时跨周取最近记录。单条返回 Record 和 ETag |
 | PATCH /records/{id} | 至少传一项 duration_sec、position、remaining_min。仅部分完成的原任务可填或清除剩余估时。返回更新后的 Record 和 ETag。[位置同步](05-database-design.md#m4)保留会话中的手动修改 |
 | GET /statistics | 可选 start_day、end_day、goal_id，默认本周。返回 duration_sec、record_count、start_day、end_day 和 days 数组，每天含 day、duration_sec、record_count |
-| POST /difficulties | 仅接受本人原练习的 session_id 或 record_id。都不传或一起传均返回 422，即使两者对应同一次学习。已放弃会话或补学返回 409。另传 category（knowledge、environment）、description?。201 返回 Difficulty |
+| POST /difficulties | 仅接受本人原练习的 session_id 或 record_id。都不传或一起传均返回 422，即使两者对应同一次学习。已放弃会话或补学返回 409。另传 category（knowledge、environment）、description?。201 返回 Difficulty。[M5](#m5) 增加可选的 review_auth_rev |
 | GET /difficulties、GET /difficulties/{id} | Difficulty 列表可按 session_id、record_id、state 筛选。单条返回 Difficulty 和 ETag |
 | PATCH /difficulties/{id} | 传 record_id 首次补关联本人同一会话的记录，只递增 version，禁止改绑。或单独传 state=resolved、result?，同时更新 source_version，advice 置空。旧补学建议再开始或恢复返回 409 STATE_CONFLICT，已学时间仍可据实结算 |
 | POST /recommendations | 保留 stage，新增 scene=fragment、device（phone、computer）、available_min=15，可选 goal_id、task_id、difficulty_id。返回 items（Activity 数组）和 gaps（字符串数组）。[知识困难补学](08-algorithm-design.md#m4)预计 12 分钟，可无匹配 |
@@ -163,7 +163,7 @@
 | Activity | task_id（UUID）、recommendation_id（UUID 或 null）、title、material（沿用 M2，可空）、completion_rule、device（computer、any）、reason、estimated_min（整项剩余或步骤估时，可空）、estimate_source（initial、user、unknown、position、step）、scope_kind（task、step）、stop_at 和 position（可空字符串）、topic_id、goal_ids |
 | Session → Attempt | id（UUID）、state（running、paused、settled、abandoned）、version、task_id、recommendation_id、scope_kind、estimated_min、stop_at、position、title、material、completion_rule、started_at、segment_started_at、segment_sec、elapsed_sec（含当前段）、pauses、record_id |
 | Record → Entry | id（UUID）、task_id、session_id、result、duration_sec、duration_mode、position、remaining_min、local_day、title、goal_count、scope_kind、recommendation_id、feeling、note、version、etag |
-| Difficulty | id（UUID）、task_id、title、session_id、record_id、category、description、state（open、resolved）、version、source_version、reviewed、advice、resolution、etag |
+| Difficulty | id（UUID）、task_id、title、session_id、record_id、category、description、state（open、resolved）、version、source_version、reviewed、advice、resolution、etag。[M5](#m5) 增加 job_id（UUID 或 null） |
 
 见[存储与去重](05-database-design.md#m4)和[学习交互](09-ui-design.md#m4)。第 4.3～4.5 节和第 5 节的完整示例为 V1.0 设计。
 
@@ -264,7 +264,7 @@ M07 协调学习事实的输入。任务和目标归属均由服务端核验。�
 | `PUT /drafts/{kind}/{key}` | KV | base_version、content。首次使用创建条件 | 201 或 200 保存副本，返回新 ETag 和 key。目标草稿同时返回 source_ref、source_version，不改变正式对象 | FR-LEARN-06 |
 | `DELETE /drafts/{kind}/{key}` | KV | 指定草稿版本 | 204 放弃草稿。从目标草稿创建目标时由服务端在事务内清理同一版本 | FR-LEARN-06 |
 | `GET /difficulties` | — | topic_id?、state?、session_id?、record_id?、cursor? | 200 困难标识、版本、source_version、会话与记录引用、原始反馈、已采取措施和结果 | FR-HELP-01 |
-| `POST /difficulties` | K | category、description?、session_id?、record_id?、topic_id?、item_id? | 201 困难条目含 source_version，允许暂存和请求建议 | FR-HELP-01、FR-HELP-02 |
+| `POST /difficulties` | K | category、description?、session_id?、record_id?、topic_id?、item_id?、[review_auth_rev?](#m5) | 201 困难条目含 source_version，允许暂存和请求建议 | FR-HELP-01、FR-HELP-02 |
 | `GET /difficulties/{id}` | — | 本人困难条目 | 200 原始反馈、会话与记录引用、处理历史、状态、source_version 与 ETag | FR-HELP-01 |
 | `PATCH /difficulties/{id}` | KV | state?、action?、result?、record_id?，至少一项 | 200 更新后的困难、关联、source_version 与 ETag。只允许补关联到本人记录，不能改绑，不自动提升知识状态 | FR-HELP-01 |
 
@@ -542,13 +542,48 @@ Idempotency-Key: 36ba91c4-5840-43b4-866e-4b920413ab71
 
 <a id="m2-parse"></a>**V0.1 M2 可选同步解析。** [单一部署配置](11-deployment.md#tongji)指向同济大学人工智能服务平台，默认模型 Qwen4-35B-A3B。[Chrome 验收](../frontend/acceptance/goals.spec.ts)已验证页面展示平台、模型和校内额度提示，两项开关默认关闭。勾选、预览和保存授权均不触发解析。失败可手填或本地预览，见[用量与失败处理](07-ai-design.md#m2)。
 
-1. GET /me/consents 返回 available、ai_enabled、items、auth_rev 和供展示的 provider_name、model。配置非法时 model 为 null。响应头 ETag 绑定账号、授权版本与当前配置，PUT /me/consents 用 If-Match 回传，正文只传 ai_enabled 和一项授权组成的 items（purpose=goal_parse、category=goal_draft、allowed）。地址或模型变化须重新确认。浏览器不接收地址或密钥，也不能指定模型。
+1. GET /me/consents 返回 available、ai_enabled、items、auth_rev 和供展示的 provider_name、model。配置非法时 model 为 null。响应头 ETag 绑定账号、授权版本与当前配置，PUT /me/consents 用 If-Match 回传。M2 传 ai_enabled 和目标授权（purpose=goal_parse、category=goal_draft、allowed）。[M5](#m5) 扩展第二项。地址或模型变化须重新确认。浏览器不接收地址或密钥，也不能指定模型。
 2. 服务可用且两项开关都允许时，本人主动 POST /analyses（KB），传 purpose=goal_parse 和已保存草稿的 source_ref、source_version。命中常见隐私模式返回 422 PRIVATE_INPUT。后端在 TLS 建连后、向平台发送 POST 前复核配置、凭据、授权和来源版本。建连期间撤权返回 403 CONSENT_REQUIRED，草稿保留，解析请求不外发。成功返回 200、analysis_id 和可编辑的 candidate，无需轮询。
 3. 采用建议时保留原描述，用 manual 模式把 analysis_id 写入草稿 content。本人确认后，POST /goals 在顶层带相同 analysis_id 和最新草稿来源与版本。两次写入均复核当前配置、授权与来源。撤权后旧建议失效，继续采用返回 403 CONSENT_REQUIRED，可放弃建议重新手填。
 
 **[模拟复验](../backend/tests/test_analyses.py)。** 发送前数据库复查暂时失败，返回 503 SERVICE_UNAVAILABLE，取消预留，未发送请求。等待响应期间部署配置改变，返回 503 AI_DISABLED，丢弃候选并核算已知用量。本地规则预览仍可用。
 
 **实测边界。** 本次同济实测通过授权和草稿接口提交[合成月报目标](../data/test/goal.json)，POST /analyses 返回结构合规的候选和两个追问。拒绝后正式目标未变，本地规则预览仍可用。编辑采用、本人确认和重开首节由迁移前的模拟用例覆盖。
+
+<a id="m5"></a>**V0.1 M5 [本机终验](m5-verification.md#本机复现)（2026-12-27）。** 以 `1f23c14` 和当轮工作区变更为基线，Python 575/575（54.94 秒）、Vitest 20/20、[独立测试库 Chrome](../backend/tests/browser_run.py) 37/37 通过。另复跑 241 项授权、预算、协议与作业用例，全部通过，不重复累计。授权设置折叠后重开、[干净环境初始化与旧库升级](05-database-design.md#m5)均已验证，用户验收待进行。
+
+| Chrome 环境与分组 | 通过数 | 用时 |
+| --- | ---: | ---: |
+| 测试库 · 基础流程 | 3/3 | 7.0 秒 |
+| 测试库 · 目标与日历回归 | 13/13 | 29.6 秒 |
+| 测试库 · 学习 | 11/11 | 34.1 秒 |
+| 测试库 · [困难分析](../frontend/acceptance/reviews.spec.ts) | 10/10 | 18.2 秒 |
+| [演示库 · 工作台](../frontend/e2e/workspace.spec.ts)（另计） | 3/3 | 7.2 秒 |
+
+演示库首轮通过 2/3。断言在全页查找「30 分钟」，把周统计和最近学习中的时长误判为重复记录。改为分别核对两个区域，并打开学习记录确认只有一条，复跑通过。
+
+**此前的独立专项复验。** 后端协议、预算、授权与作业专项 230 项，前端单测 20 项，Chrome `--reviews` 9/9（16.6 秒）。该轮数字单列，不与本次全量相加。困难分析两轮均使用独立测试库，[实际 Worker 逻辑](07-ai-design.md#m5)接收合成响应，未向模型平台发送请求。
+
+沿用 /api/v1、data 包装和[本人会话校验](#m3-session)。写请求带 X-CSRF-Token，各 POST 另带 Idempotency-Key。
+
+| 接口 | 输入与返回 |
+| --- | --- |
+| GET /me/consents | 保留 M2 字段，增加 review_available（布尔值）。auth_rev 仍是 ETag 和表单使用的全局授权版本。单独调整[月度额度](07-ai-design.md#m5-budget)不改变地址和模型的授权绑定。items 按用途和类别固定为第一项 goal_parse / goal_draft、第二项 difficulty_review / difficulty，各带 allowed |
+| PUT /me/consents | 用 If-Match 回传 ETag。传 ai_enabled 与 items，后者可只含一项。同一配置下，单独改一项只使该用途的旧作业和候选失效。关闭总开关使两项均失效，即使省略困难项也清除该授权。重新同意只对新提交有效 |
+| POST /difficulties | 沿用 [M4 输入](#m4)，可选 review_auth_rev（严格整数，≥ 0，显式传 null 返回 422）。仍以 201 返回 Difficulty，增加 job_id（UUID 或 null）。自动入队规则见下文 |
+| POST /analyses | 部署就绪且已授权时，传 purpose=difficulty_review、source_ref（kind=difficulty，id 为困难 UUID）和 source_version。返回 Job。手动提交与自动登记按[同一来源版本](05-database-design.md#m5)去重。补关联仅改变困难的 version |
+| GET /jobs/{id} | 仅本人可读，返回 Job |
+| POST /jobs/{id}/decisions | 传作业 version、decision（accept 或 reject）。仅接受时可传修改后的 next_action，返回 Job |
+
+**首次提交困难。** 网页将提交时本人看到且已保存的全局 auth_rev 作为 review_auth_rev 发送。授权状态未知、变更未保存或本次仅在本机保存时，网页传 0。传 0 或版本与服务端全局 auth_rev 不符时，仍保存反馈并返回 201，job_id 为 null。只有正整数版本匹配时才继续检查入队条件。API 客户端省略该字段时，沿用服务端当前授权判定。
+
+自动入队还需部署就绪、本人已授权，且知识困难有具体描述并通过隐私检查。设备限制、空描述、命中隐私规则或未授权均不入队，规则建议仍可用。入队后按[困难分析版本 review_rev](05-database-design.md#m5)复核，单独修改目标解析授权不影响已有困难作业。
+
+**重试保存困难。** review_auth_rev 不计入[业务幂等指纹](#writes)。同一内容、同一请求键已有成功结果时，只返回原困难，不新增作业或重新分析。[网页重试](../frontend/src/study.ts)时，来源、类别和描述不变就沿用原键，授权版本变化则传 0。[工作台补存](../frontend/src/StudyBoard.vue)固定传 0。授权不明时保存失败，重试仍只在本机保存。Chrome 复验中，读取授权失败且首次保存响应丢失，恢复授权读取后仍以原键和 0 重试。返回 201、Idempotency-Replayed: true 和原困难，job_id 仍为 null。
+
+**Job** 含 id（UUID）、status（queued、running、cancelled、stale、failed、needs_review 或 succeeded）、version、source_id（困难 UUID）、source_version、error_code（字符串或 null）、result（ReviewCandidate 或 null）、decision（accept、reject 或 null）、chosen_action（字符串或 null）。
+
+**ReviewCandidate** 仅含 possible_cause、next_action、check，每项为 1～180 字符的文本，不含链接或外部编号。拒绝、撤权或解决困难后隐藏旧候选。各环节的复核和超时处理见 [M5 AI 约定](07-ai-design.md#m5)。
 
 **V1.0 完整设计。** `POST /analyses` 只接受预定义用途和已授权的来源。Web 可立即处理较短请求，长任务写入数据库后由 Worker 执行。提交后台分析的目标是 1 秒内确认受理。用户保存记录、日志或困难时如果已经自动登记相同分析，后续请求复用原作业。不会因为刷新页面再次收费。
 

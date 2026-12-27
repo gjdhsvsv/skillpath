@@ -9,6 +9,7 @@ from dotenv import dotenv_values
 from sqlalchemy import URL, Engine, create_engine
 
 ROOT = Path(__file__).resolve().parents[2]
+MAX_MONTH_TOKENS = 20_000_000
 ENVIRONMENTS = {
     "demo": ("skillpath-demo-v01", 55432),
     "dev": ("skillpath-dev", 55433),
@@ -22,6 +23,7 @@ class GoalProvider:
 
     base_url: str = "https://agi.tongji.edu.cn/v1"
     model: str = "Qwen4-35B-A3B"
+    monthly_tokens: int = MAX_MONTH_TOKENS
 
     def __post_init__(self) -> None:
         if not (
@@ -33,8 +35,10 @@ class GoalProvider:
             )
             and isinstance(self.model, str)
             and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,95}", self.model)
+            and type(self.monthly_tokens) is int
+            and 0 <= self.monthly_tokens <= MAX_MONTH_TOKENS
         ):
-            raise ValueError("请核对同济平台地址和模型名。")
+            raise ValueError("请核对同济平台地址、模型名和月度额度。")
         object.__setattr__(self, "base_url", self.base_url.rstrip("/"))
 
     @property
@@ -94,7 +98,10 @@ class Settings:
             if path.is_symlink() or path.stat().st_size > 2048:
                 raise ValueError
             config = json.loads(path.read_text(encoding="utf-8-sig"))
-            if not isinstance(config, dict) or set(config) != {"base_url", "model"}:
+            if not isinstance(config, dict) or set(config) not in (
+                {"base_url", "model"},
+                {"base_url", "model", "monthly_tokens"},
+            ):
                 raise ValueError
             return GoalProvider(**config)
         except (OSError, ValueError, TypeError, RecursionError):

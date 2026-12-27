@@ -2,8 +2,9 @@
 import { ref } from 'vue'
 import { CheckCircle2 } from '@lucide/vue'
 import { explain } from './api'
-import { useAccount } from './store'
+import { tabs, useAccount } from './store'
 import { useStudy, type Difficulty } from './study'
+import ReviewSuggestion from './ReviewSuggestion.vue'
 
 defineProps<{ items: Difficulty[] }>()
 const emit = defineEmits<{ changed: [] }>()
@@ -23,6 +24,8 @@ async function resolve(d: Difficulty) {
     emit('changed')
   } catch (err) { issue.value = explain(err) }
   finally {
+    tabs?.postMessage('review')
+    if (issue.value) flow.reviewRevision++
     saving.value = false
     await account.revalidate(true)
   }
@@ -43,6 +46,7 @@ async function resolve(d: Difficulty) {
       </div>
       <p v-if="d.description" class="obstacle-description">{{ d.description }}</p>
       <p v-if="d.advice" class="study-note">{{ d.advice }}</p>
+      <ReviewSuggestion v-if="d.state === 'open' && d.job_id" :key="d.job_id" :job-id="d.job_id" />
       <template v-if="d.state === 'open' && d.category === 'knowledge' && !d.reviewed && review(d)">
         <div v-if="review(d)?.estimated_min === null" class="study-line">
           <span class="study-note">剩余时间待定 · {{ review(d)?.position || '上次复习尚未结束' }}</span>

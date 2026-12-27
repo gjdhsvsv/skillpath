@@ -2,6 +2,10 @@ import { ref } from 'vue'
 import { defineStore } from 'pinia'
 import { api, explain, status, type Session, type Workspace } from './api'
 
+// Broadcast only invalidations. Always read personal content from the authenticated API.
+export const tabs = typeof window !== 'undefined' && 'BroadcastChannel' in window
+  ? new BroadcastChannel('skillpath-session') : null
+
 export const useAccount = defineStore('account', () => {
   const session = ref<Session | null>(null)
   const workspace = ref<Workspace | null>(null)

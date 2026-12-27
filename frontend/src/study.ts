@@ -55,6 +55,8 @@ export interface Entry extends Target {
 }
 export interface Difficulty {
   id: string
+  job_id: string | null
+  source_version: number
   task_id: string
   title: string
   category: 'knowledge' | 'environment'
@@ -77,8 +79,20 @@ export interface Study {
 export interface Feedback {
   category: Difficulty['category']
   description: string
+  review_auth_rev: number
   session_id?: string
   record_id?: string
+}
+
+export function reportRequest(body: Feedback, previous?: { body: Feedback; key: string }) {
+  const prior = previous?.body
+  if (!previous || !prior || body.category !== prior.category || body.description !== prior.description ||
+    body.session_id !== prior.session_id || body.record_id !== prior.record_id) {
+    return { body, key: crypto.randomUUID() }
+  }
+  // A retry can narrow permission but can never upgrade a local report to an external one.
+  return prior.review_auth_rev === body.review_auth_rev
+    ? previous : { key: previous.key, body: { ...prior, review_auth_rev: 0 } }
 }
 
 export function duration(sec: number) {
@@ -124,6 +138,7 @@ export const useStudy = defineStore('study', () => {
   const api = computed(() => studyApi(account.session?.csrf_token ?? ''))
   const busy = ref(false)
   const message = ref('')
+  const reviewRevision = ref(0)
   const switchTo = ref<Target>()
   const selected = ref<string>()
   const live = ref<string>()
@@ -138,13 +153,13 @@ export const useStudy = defineStore('study', () => {
     switchTo.value = selected.value = live.value = undefined
     busy.value = false
     message.value = ''
+    reviewRevision.value++
     unsent.value = {}
   }, { flush: 'sync' })
 
-  async function report(body: Feedback) {
-    const id = body.session_id ?? body.record_id!
-    const before = unsent.value[id]
-    const key = before && JSON.stringify(before.body) === JSON.stringify(body) ? before.key : crypto.randomUUID()
+  async function report(input: Feedback) {
+    const id = input.session_id ?? input.record_id!
+    const { body, key } = reportRequest(input, unsent.value[id])
     const token = account.session?.csrf_token
     try {
       const response = await api.value.write<Difficulty>('post', '/difficulties', body, undefined, key)
@@ -186,5 +201,5 @@ export const useStudy = defineStore('study', () => {
     else await account.revalidate(true)
     window.scrollTo(0, 0)
   }
-  return { study, api, busy, active, selected, live, switchTo, mark, open, message, unsent, report }
+  return { study, api, busy, active, selected, live, switchTo, mark, open, message, unsent, report, reviewRevision }
 })

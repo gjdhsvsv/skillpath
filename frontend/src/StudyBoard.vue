@@ -51,7 +51,8 @@ async function retry(body: Feedback) {
   busy.value = true
   retryError.value = ''
   try {
-    const d = await flow.report(body)
+    // A detached draft no longer has the editor's current consent state.
+    const d = await flow.report({ ...body, review_auth_rev: 0 })
     if (!d.record_id && result.value?.session_id === d.session_id) await flow.api.link(d, result.value)
     await account.revalidate(true)
   } catch (err) { retryError.value = explain(err) }

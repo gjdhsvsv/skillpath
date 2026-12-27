@@ -233,7 +233,10 @@ def test_one_analysis_across_retries_and_no_automatic_goal(
 def test_limits_preserve_rule_path(client, source, monkeypatch, limit, code, status):
     client.app.state.goal_parser = lambda *_: pytest.fail("no free budget or slot")
     permit(client)
-    monkeypatch.setattr(analyses, limit, 0)
+    if limit == "MONTH_LIMIT":
+        client.app.state.goal_provider = GoalProvider(monthly_tokens=0)
+    else:
+        monkeypatch.setattr(analyses, limit, 0)
     error(client.post(ANALYSE, json=source, headers=key()), code, status)
     assert (
         client.post("/api/v1/goal-previews", json={"template_id": "excel-monthly"}).status_code

@@ -1,4 +1,4 @@
-"""One goal_analysis request. Authorization, accounting and persistence belong to the caller."""
+"""Tongji chat transport and goal parsing. The caller owns authorization and accounting."""
 
 import json
 import re
@@ -10,6 +10,8 @@ from socket import SHUT_RDWR, socket
 from threading import Event, Timer
 from time import monotonic
 from unicodedata import normalize
+
+from pydantic import BaseModel
 
 from app.config import GoalProvider
 from app.goal_candidate import GoalCandidate, GoalInput
@@ -70,8 +72,7 @@ def validate_candidate(value: object) -> GoalCandidate:
     raise ProviderFailure("AI_INVALID_OUTPUT")
 
 
-def _body(draft: GoalInput, config: GoalProvider) -> bytes:
-    data = draft.model_dump(include={"description", "direction"}, exclude_none=True)
+def request_body(prompt: str, data: dict[str, str], config: GoalProvider) -> bytes:
     request = {
         "model": config.model,
         "chat_template_kwargs": {"reasoning_effort": "off"},
@@ -79,16 +80,25 @@ def _body(draft: GoalInput, config: GoalProvider) -> bytes:
         "response_format": {"type": "json_object"},
         "max_tokens": _MAX_TOKENS,
         "messages": [
-            {"role": "system", "content": _PROMPT},
+            {"role": "system", "content": prompt},
             {"role": "user", "content": json.dumps(data, ensure_ascii=False)},
         ],
     }
     return json.dumps(request, ensure_ascii=False).encode("utf-8")
 
 
-def reservation(draft: GoalInput, config: GoalProvider) -> int:
+def reserve_bytes(body: bytes) -> int:
     # Count the complete UTF-8 request plus headroom for provider message framing.
-    return len(_body(draft, config)) + 256 + _MAX_TOKENS
+    return len(body) + 256 + _MAX_TOKENS
+
+
+def _body(draft: GoalInput, config: GoalProvider) -> bytes:
+    data = draft.model_dump(include={"description", "direction"}, exclude_none=True)
+    return request_body(_PROMPT, data, config)
+
+
+def reservation(draft: GoalInput, config: GoalProvider) -> int:
+    return reserve_bytes(_body(draft, config))
 
 
 def _connect(host: str, deadline: float) -> tuple[HTTPSConnection, socket, float]:
@@ -196,7 +206,9 @@ def _json_object(text: str) -> dict[str, object]:
     return value
 
 
-def _candidate(data: dict[str, object]) -> tuple[GoalCandidate, bool]:
+def _candidate(
+    data: dict[str, object], validate: Callable[[object], BaseModel] = validate_candidate
+) -> tuple[BaseModel, bool]:
     match data:
         case {
             "choices": [
@@ -213,7 +225,7 @@ def _candidate(data: dict[str, object]) -> tuple[GoalCandidate, bool]:
         isinstance(value, str) and value.strip()
         for value in (message.get("reasoning_content"), message.get("reasoning"))
     )
-    return validate_candidate(_json_object(content)), reasoning_present
+    return validate(_json_object(content)), reasoning_present
 
 
 def _usage(usage: dict[str, object]) -> tuple[int | None, int | None]:
@@ -250,8 +262,14 @@ def _reasoning_tokens(usage: dict[str, object]) -> int | None:
     return count
 
 
-def _decode(payload: bytes, secret: str) -> Parsed:
-    data = _json_object(payload.decode("utf-8"))
+def decode_response[R](
+    payload: bytes, secret: str, validate: Callable[[object], BaseModel], result: Callable[..., R]
+) -> R:
+    try:
+        data = _json_object(payload.decode("utf-8"))
+    except (ValueError, RecursionError):
+        # No usable envelope or usage. Discard the decoder exception and its input.
+        data = {}
     usage = data.get("usage")
     if not isinstance(usage, dict):
         usage = {}
@@ -268,14 +286,19 @@ def _decode(payload: bytes, secret: str) -> Parsed:
     ):
         model = None
     try:
-        candidate, reasoning_present = _candidate(data)
-        fields = (candidate.title, candidate.criteria or "", *candidate.missing)
-        if any(secret in field for field in fields):
+        candidate, reasoning_present = _candidate(data, validate)
+        # Check decoded text, including the optional list of goal questions.
+        if any(
+            secret in field
+            for _, value in candidate
+            for field in (value if isinstance(value, list) else [value])
+            if isinstance(field, str)
+        ):
             raise ProviderFailure("AI_INVALID_OUTPUT")
     except (ProviderFailure, ValueError, RecursionError):
         pass
     else:
-        return Parsed(
+        return result(
             candidate,
             sent,
             received,
@@ -287,6 +310,10 @@ def _decode(payload: bytes, secret: str) -> Parsed:
     raise ProviderFailure("AI_INVALID_OUTPUT", sent, received)
 
 
+def _decode(payload: bytes, secret: str) -> Parsed:
+    return decode_response(payload, secret, validate_candidate, Parsed)
+
+
 def parse_goal(
     draft: GoalInput,
     secret: str,
@@ -295,8 +322,4 @@ def parse_goal(
     before_post: Callable[[], None] | None = None,
 ) -> Parsed:
     payload = _post(_body(draft, config), secret, config, before_post=before_post)
-    try:
-        return _decode(payload, secret)
-    except (ValueError, RecursionError):
-        pass
-    raise ProviderFailure("AI_INVALID_OUTPUT")
+    return _decode(payload, secret)

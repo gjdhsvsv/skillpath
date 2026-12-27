@@ -8,14 +8,18 @@ import shutil
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import replace
 from io import TextIOWrapper
 from pathlib import Path
 from threading import Thread
+from uuid import UUID
 
 import uvicorn
-from sqlalchemy import Connection, Engine, text
+from fastapi import FastAPI, Request, Response
+from psycopg import sql
+from sqlalchemy import Connection, Engine, event, text
 from starlette.exceptions import HTTPException
 from starlette.staticfiles import StaticFiles
 from starlette.types import Scope
@@ -50,10 +54,23 @@ STUDY_D04 = (
     "m4-report-retry",
 )
 STUDY = ("m4-monthly", "m4-step", *STUDY_D04)
+REVIEWS = (
+    "m5-off",
+    "m5-unsaved",
+    "m5-retry",
+    "m5-retry-local",
+    "m5-accept",
+    "m5-reject",
+    "m5-cancel",
+    "m5-withdraw",
+    "m5-timeout",
+    "m5-filter",
+)
 SUITES = {
     "baseline": (BASELINE, ("goals.spec.ts", "--grep-invert", "@regression")),
     "regression": (REGRESSION, ("goals.spec.ts", "calendar.spec.ts", "--grep", "@regression")),
     "study": (STUDY, ("study.spec.ts",)),
+    "reviews": (REVIEWS, ("reviews.spec.ts",)),
 }
 
 
@@ -101,11 +118,15 @@ def temporary_users(admin: Engine, cases: tuple[str, ...]):
                        AND to_regclass('public.difficulties') IS NOT NULL""")
         ):
             raise RuntimeError("请先用 ops/start.ps1 -Environment test 完成测试库迁移。")
+        if cases == REVIEWS and not db.scalar(
+            text("SELECT to_regclass('public.review_jobs') IS NOT NULL")
+        ):
+            raise RuntimeError("请先完成测试库的 M5 迁移。")
         ids = []
         for case, user in accounts.items():
             uid = create_learner(db, **user)
             ids.append(uid)
-            if case in D04_CASES or case in STUDY_D04:
+            if case in D04_CASES or case in STUDY_D04 or case in REVIEWS:
                 sample = json.loads(DEMO.read_text(encoding="utf-8"))
                 if case == "m4-shared":
                     # This learner completes the shared task through the UI.
@@ -114,7 +135,8 @@ def temporary_users(admin: Engine, cases: tuple[str, ...]):
     try:
         yield accounts
     finally:
-        # Plans, availability, stages, drafts and request keys cascade from these users.
+        # Review jobs cascade from difficulties. AI calls, plans, availability,
+        # drafts and request keys cascade from their owners.
         tables = (
             "login_sessions",
             "difficulties",
@@ -130,6 +152,91 @@ def temporary_users(admin: Engine, cases: tuple[str, ...]):
             for table in tables:
                 db.execute(text(f"DELETE FROM {table} WHERE user_id=ANY(:ids)"), {"ids": ids})
             db.execute(text("DELETE FROM users WHERE id=ANY(:ids)"), {"ids": ids})
+        if cases == REVIEWS:
+            with admin.connect() as db:
+                left = db.scalar(
+                    text("""SELECT (SELECT count(*) FROM users WHERE id=ANY(:ids))
+                                 + (SELECT count(*) FROM review_jobs WHERE user_id=ANY(:ids))
+                                 + (SELECT count(*) FROM ai_calls WHERE user_id=ANY(:ids))"""),
+                    {"ids": ids},
+                )
+            if left:
+                raise RuntimeError("本轮临时账号、作业或调用账目清理不完整。")
+            print(f"已核对本轮 {len(ids)} 个临时账号，账号、作业和调用账目均无残留。")
+
+
+def install_review_worker(api: FastAPI, accounts: dict[str, dict[str, str]]) -> None:
+    """Expose a single deterministic worker step on the temporary reviews app only."""
+    from app.auth import Current
+    from app.config import GoalProvider, Settings
+    from app.goal_provider import ProviderFailure
+    from app.http import Database, Problem
+    from app.review_provider import ReviewCandidate, Reviewed, ReviewInput
+    from app.worker import run_once
+    from app.writes import begin_write
+
+    settings: Settings = api.state.settings
+    if (
+        settings.environment != "test"
+        or api.state.goal_parser is not None
+        or set(accounts) != set(REVIEWS)
+    ):
+        raise RuntimeError("本机合成响应仅用于 reviews 测试组。")
+    scenarios = {user["username"]: name for name, user in accounts.items()}
+    api.state.review_enabled = True
+
+    @api.post("/_test/reviews/{job_id}", include_in_schema=False)
+    def step(job_id: UUID, request: Request, response: Response, current: Current, db: Database):
+        scenario = scenarios.get(current.session.account.username)
+        if not request.client or request.client.host != HOST or not scenario:
+            raise Problem(403, "FORBIDDEN", "仅限本轮临时账号。")
+        uid = current.user_id
+        if not db.scalar(
+            text("SELECT 1 FROM review_jobs WHERE user_id=:uid AND id=:jid"),
+            {"uid": uid, "jid": job_id},
+        ):
+            raise Problem(404, "NOT_FOUND", "未找到本人的测试作业。")
+        write = begin_write(request, response, db, uid)
+        if write.replay:
+            return {"data": json.loads(write.replay)}
+        calls = 0
+
+        def reviewer(_draft: ReviewInput, before_post: Callable[[], None]) -> Reviewed:
+            nonlocal calls
+            before_post()
+            calls += 1
+            if scenario == "m5-timeout":
+                raise ProviderFailure("AI_TIMEOUT")
+            return Reviewed(
+                ReviewCandidate(
+                    possible_cause="组合筛选时，两个条件可能没有分别加括号。",
+                    next_action="先分别检查两个筛选条件，再合并。",
+                    check="挑一行同时满足两个条件的数据核对。",
+                ),
+                input_tokens=80,
+                output_tokens=36,
+            )
+
+        # run_once normally claims the oldest job across all users. This updatable
+        # view is private to these connections and disappears on disposal.
+        engine = settings.engine()
+
+        @event.listens_for(engine, "connect")
+        def scope_queue(connection, _record):
+            connection.execute(
+                sql.SQL("""CREATE TEMP VIEW review_jobs AS
+                    SELECT * FROM public.review_jobs WHERE user_id={} AND id={}
+                    WITH LOCAL CHECK OPTION""").format(sql.Literal(uid), sql.Literal(job_id))
+            )
+            connection.commit()
+
+        try:
+            advanced = run_once(engine, GoalProvider(), reviewer)
+        finally:
+            engine.dispose()
+        result = {"advanced": advanced, "calls": calls}
+        write.remember(json.dumps(result))
+        return {"data": result}
 
 
 @contextmanager
@@ -192,6 +299,7 @@ def main() -> int:
         ("baseline", "只运行初版三项浏览器基线"),
         ("regression", "只运行 M2、M3 回归场景"),
         ("study", "只运行 M4 学习与续学场景"),
+        ("reviews", "只运行 M5 困难建议与授权场景（本机合成响应）"),
     ):
         group.add_argument(
             f"--{suite}", dest="suite", action="store_const", const=suite, help=help_text
@@ -234,9 +342,12 @@ def main() -> int:
             try:
                 with api.state.engine.connect() as db:
                     check_database(db)
-                with temporary_users(admin, cases) as accounts, serve(api):
-                    result = run_chrome(npm, accounts, filters)
-                    status = status or result
+                with temporary_users(admin, cases) as accounts:
+                    if name == "reviews":
+                        install_review_worker(api, accounts)
+                    with serve(api):
+                        result = run_chrome(npm, accounts, filters)
+                        status = status or result
             finally:
                 api.state.engine.dispose()
         return status

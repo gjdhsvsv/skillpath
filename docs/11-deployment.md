@@ -5,7 +5,7 @@
 | 设计基线 | V1.0 · 第十一阶段 · 对应讨论 11.1～11.4 |
 | 使用对象 | Windows 本地开发者、课堂演示人员、Linux 单机部署与维护人员 |
 | 范围 | 本地可演示，提供 Linux 单机受邀运行方案。课程验收无需购买服务器、域名或付费模型 |
-| 交付状态 | V0.1 按[本机启动说明](../README.md#run)运行。2026-12-27 [M2 本地回归](m2-verification.md)及[同济平台迁移](#tongji)复验通过，另完成 1 次真实解析。完整 Compose、Worker 和 Linux 运维仍为 V1.0 设计 |
+| 交付状态 | V0.1 按[本机启动说明](../README.md#run)运行。[M2](m2-verification.md#tongji)曾完成 1 次真实目标解析。[M5](m5-verification.md)包含可选的[本机 Worker](#review-worker)，使用合成响应验证。完整 Compose 与 Linux 运维仍为 V1.0 设计 |
 | 设计依据 | [首版范围](02-SRS.md#scope) · [部署架构](03-architecture.md#deployment) · [数据保留](05-database-design.md#retention) · [接口与会话](06-api-design.md#access) · [AI 服务](07-ai-design.md#budget) · [验收与恢复](10-test-plan.md#safety) |
 
 **阅读索引**　[环境](#environments) · [目录与配置](#configuration) · [Compose](#compose) · [初始化](#bootstrap) · [本地开发](#development) · [课堂演示](#demo) · [Linux 部署](#production) · [AI 服务](#ai) · [监控与清理](#operations) · [备份](#backup) · [升级与回退](#upgrade) · [故障恢复](#recovery) · [验收](#checks)
@@ -83,6 +83,7 @@ skillpath-srs/
 | DB_PASSWORD_FILE | 容器内 /run/secrets/db_password | Web 和 Worker 读取本环境运行账号密码，开发时填本机路径 |
 | SP_BACKEND_IMAGE、SP_GATEWAY_IMAGE | 本地演示标签或正式镜像摘要 | Web、Worker 和初始化工具共用后端发布版本，网关内含配套的前端构建产物 |
 | SP_GOAL_AI | M2 默认关闭 | 仅 demo 进程显式设为 1 时检查[同济平台配置](#tongji)。测试使用本地模拟 |
+| SP_DIFFICULTY_AI | M5 默认关闭 | 仅 demo 的 Web 和独立 Worker 均显式启用时才可走完[困难分析](#review-worker)，与目标解析分开 |
 | AI_MODE | V1.0 设计值 rules、mock、real | 默认 rules。正式环境拒绝 mock。real 缺少有效配置时停用外部调用并提示管理员 |
 | SP_KEY_DIR | V1.0 宿主机受保护的模型密钥目录 | 只有真实模式需要。密钥不可写入前端、普通环境模板或数据库正文 |
 | SP_STATUS_DIR | Linux 示例 /var/lib/skillpath/status | 仅放脱敏状态摘要，供后台读取。不得挂载 Docker 控制套接字 |
@@ -278,7 +279,7 @@ V0.1 只用下表前两位学习者和[月报样本](v0.1-implementation-plan.md
 
 ## 5. Windows 本地开发 <a id="development"></a>
 
-以下 PowerShell 命令以仓库根目录为起点。M2 常规启动使用 [ops/start.ps1](../ops/start.ps1)，模型默认关闭。准备脚本 ops/prepare.ps1 生成环境专属配置与凭据引用，保留已有内容。开发 CLI 从 SP_ENV_FILE 读取本机设置。演示库映射到 127.0.0.1:55432，容器内的 db:5432 仅在 Compose 网络中解析。
+以下 PowerShell 命令以仓库根目录为起点。V0.1 常规启动使用 [ops/start.ps1](../ops/start.ps1)，模型默认关闭。准备脚本 ops/prepare.ps1 生成环境专属配置与凭据引用，保留已有内容。开发 CLI 从 SP_ENV_FILE 读取本机设置。演示库映射到 127.0.0.1:55432，容器内的 db:5432 仅在 Compose 网络中解析。
 
 ### 5.1 第一次准备 <a id="prototype"></a>
 
@@ -308,7 +309,7 @@ npm --prefix frontend ci
 
 ### 5.2 启动三个本机进程
 
-下列分步命令为完整首版设计。M2 只需 Web 和 Vue，跳过 Worker。各终端从根目录开始。第一个运行 Web。
+下列分步命令为完整首版设计。V0.1 规则演示和目标解析只需 Web 和 Vue，跳过 Worker。验证困难建议请看[原型专用步骤](#review-worker)。各终端从根目录开始。第一个运行 Web。
 
 ```powershell
 $env:SP_ENV_FILE = (Resolve-Path -LiteralPath '.env.demo.v01').Path
@@ -423,14 +424,15 @@ docker compose version
 
 ## 8. AI 服务配置与授权 <a id="ai"></a>
 
-<a id="tongji"></a>**V0.1 M2 同济大学人工智能服务平台。** 目标解析只使用一组受保护的部署配置。规则路径无需密钥。单次真实验收已结束，后续回归仅用本地模拟，不再外发。
+<a id="tongji"></a>**V0.1 同济大学人工智能服务平台。** 目标解析和困难分析使用同一组受保护的部署配置。规则路径无需密钥。单次真实目标解析验收已结束，后续回归仅用本地模拟。
 
-1. **服务配置。** 在现有受保护的演示目录中，`goal_provider.json` 仅含下列两个非机密字段，禁止写入密钥。[Settings.goal_provider()](../backend/app/config.py) 在文件缺失时使用下列默认值。文件存在但内容非法时关闭外部解析，不回退到其他地址。
+1. **服务配置。** 在本机用户目录的 `.skillpath/skillpath-demo-v01/goal_provider.json` 中填写地址和模型。M5 可选 monthly_tokens，取 0～20,000,000 的整数，0 会阻止新请求通过预算检查。禁止写入密钥或额外字段。[Settings.goal_provider()](../backend/app/config.py) 在文件缺失时使用下列默认值。旧的两字段配置继续有效。文件存在但内容非法时关闭外部解析。
 
    ```json
    {
      "base_url": "https://agi.tongji.edu.cn/v1",
-     "model": "Qwen4-35B-A3B"
+     "model": "Qwen4-35B-A3B",
+     "monthly_tokens": 20000000
    }
    ```
 
@@ -444,7 +446,18 @@ docker compose version
 
 **同济单次实测。** 另在隔离 demo 进程完成[唯一一次同济真实请求](07-ai-design.md#tongji-result)，旧平台调用 0 次。拒绝候选后已撤销测试授权、清理临时草稿并退出。
 
-以下第 8.1～8.3 节为 V1.0 运行设计，不用于 M2 回归。M2 不使用 AI_MODE 切换服务，不自动重发，5 个并发名额占满时返回 429 AI_BUSY。
+<a id="review-worker"></a>**V0.1 M5 困难服务。** 在已初始化的演示目录执行下列命令，可以安全检查关闭路径。关闭时 Worker 直接退出，不读取队列。验证排队、撤权、修改建议、拒绝和超时请用 [README 的独立测试入口](../README.md#run)，无需真实平台权限。
+
+```powershell
+$env:SP_DIFFICULTY_AI = '0'
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\ops\worker.ps1 -Once
+```
+
+只有新的外部调用范围和额度已经获得明确许可，才考虑启用真实服务。分别在 Web 与 Worker 的 demo 终端设置 SP_DIFFICULTY_AI 为 1。按 README 启动 Web，在另一个终端单独运行上方的 Worker 命令。`-Once` 至多处理一份作业，去掉该参数会持续领取，直至 Ctrl+C。目标解析开关保持独立。启动 Worker 前核对已有授权和未处理作业，停止 Web 不会自动停止独立 Worker。撤回分析许可应在本人账号保存授权变更，停止进程不等于撤回。
+
+修改服务地址、模型或月额度后重启两个进程。单独修改预算不转移用途许可。共享月额度按上海时区计算，在途最多 5 项，Web 满员返回 429，后台等待可用名额。Worker 未启动时仍可保存记录和复习。超时后发送结果未知，保留用量预留和名额，作业待核对，不自动重发。详见[原型授权与恢复](07-ai-design.md#m5)。
+
+以下第 8.1～8.3 节为 V1.0 运行设计。V0.1 不使用 AI_MODE 切换服务。
 
 ### 8.1 模式选择
 

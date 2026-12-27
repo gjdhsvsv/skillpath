@@ -93,9 +93,9 @@ def check_candidate(
         SELECT c.source_id, c.source_version FROM ai_calls c
           JOIN users u ON c.user_id=u.id
          WHERE c.id=:id AND c.user_id=:uid AND c.purpose='goal_parse'
-           AND c.state='succeeded' AND c.auth_rev=u.auth_rev
+           AND c.state='succeeded' AND c.auth_rev=u.goal_rev
            AND u.goal_target=:target AND c.base_url=:base_url AND c.model=:model
-           AND u.ai_enabled AND u.allow_goal_parse FOR UPDATE OF u
+           AND u.ai_enabled AND u.allow_goal_parse FOR NO KEY UPDATE OF u
     """),
         {
             "id": analysis_id,

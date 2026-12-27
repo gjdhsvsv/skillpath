@@ -5,7 +5,7 @@
 | 设计基线 | V1.0 · 2026 年 12 月 27 日 · 第五阶段 |
 | 适用范围 | 单个 PostgreSQL 数据库，受邀多用户，共享公共知识与资源，个人学习数据相互隔离 |
 | 上游依据 | [产品设计](01-product-design.md) · [软件需求规格](02-SRS.md) · [系统架构](03-architecture.md) · [模块详细设计](04-module-design.md) |
-| 状态 | 本文描述 V1.0 逻辑模型与建议物理约束。V0.1 的 PostgreSQL 本地验证见 [M2 记录](m2-verification.md)、[M3 周计划](#m3)和 [M4 学习记录](#m4)。生产表和容量仍待验证。 |
+| 状态 | 本文描述 V1.0 逻辑模型与建议物理约束。V0.1 的 PostgreSQL 本地验证见 [M2 记录](m2-verification.md)、[M3 周计划](#m3)、[M4 学习记录](#m4)和 [M5 困难分析](#m5)。实际覆盖范围见[原型盘点](v0.1-coverage.md)。 |
 
 **阅读索引**　[设计依据](#overview) · [ER 图](#diagrams) · [数据字典](#dictionary) · [约束与事务](#transactions) · [统计与查询](#queries) · [保留与清理](#retention) · [验证清单](#validation)
 
@@ -183,11 +183,27 @@
 
 ### 3.7 模型、作业、去重与审计 <a id="g7"></a>
 
-**V0.1 的落地范围**　只有同步目标解析。按 [0003](../backend/migrations/versions/0003_goal_analysis.py) 和 [0004](../backend/migrations/versions/0004_tongji.py) 建表，以下三处支持[同济接口](07-ai-design.md#m2)，无需新增调度表。
+**V0.1 M2 同步目标解析。** [0003](../backend/migrations/versions/0003_goal_analysis.py) 和 [0004](../backend/migrations/versions/0004_tongji.py) 为[同济目标解析](07-ai-design.md#m2)保存以下数据。
 
 - `users` 的总开关、用途授权与 `auth_rev` 配合 `goal_target`，授权只对指定地址和模型生效。迁移撤销旧用途许可，清除未采用的候选，保留旧调用的原模型。
 - `ai_calls` 按账号、用途、草稿及其版本去重。记录请求地址和模型、模板版本、授权版本、预留量、状态、时间和错误码。响应只摘录可用的模型标识、输入与输出 Token 数、有无思考内容及可用的思考 Token 数。思考量不重复计入预算，不能核实的用量留空，按预留量控制预算。
 - `edit_drafts.candidate` 只保存通过校验且仍获授权的候选。账本不保存草稿正文、密钥、原始响应或思考文本。拒绝或放弃建议不会新增正式目标。
+
+<a id="m5"></a>**V0.1 M5 困难分析（[0007_reviews](../backend/migrations/versions/0007_reviews.py)）。** 自动登记与手动提交共用同一作业。[补关联](#m4)只增 version，不触发新分析。解决困难时递增 source_version，旧候选失效。
+
+- `users` 增加 allow_difficulty_review 和 review_target。全局 auth_rev 用于 ETag 和表单。goal_rev、review_rev 分别保存目标解析、困难分析授权最近一次变更时的全局版本。迁移时两者均取原 auth_rev。
+- [修改授权](../backend/app/analyses.py)时全局版本递增，只有受影响的用途同步到新版本，其旧作业和候选失效。关闭总开关时两项均失效，清除困难授权，重新同意只对新提交生效。
+- `ai_calls.auth_rev` 按用途记录当时的 goal_rev 或 review_rev。`review_jobs.auth_rev` 记录当时的 review_rev。作业以 UUID 为主键，按 (user_id, source_id, source_version) 唯一，联合外键限定本人的困难。候选 suggestion 与采纳的 chosen_action 留在 `difficulties`，拒绝、撤权或解决后不再返回旧候选。
+- Web 与 Worker 通过 `ai_calls` 共同核对[月度额度与并发名额](07-ai-design.md#m5-budget)。作业入队与实际调用分开计数，调用超时标记作业为 needs_review，不重复发送。见[作业接口](06-api-design.md#m5)与[发送前复核](07-ai-design.md#m5)。
+
+**独立专项复验。** [作业测试](../backend/tests/test_review_jobs.py)中，单改目标授权保留已排队的困难作业和有效候选，单改困难授权也能复用原目标候选。自动与手动提交同一来源只登记一次。早期 Chrome 专项结束后，独立测试库中该轮 9 组临时账号、作业和调用账目均无残留。
+
+**[本机终验](m5-verification.md#本机复现)。** Chrome 困难分析组扩至 10 例，结束后该组临时账号、作业和调用账目均无残留。费用估算和跨月核对仍是[原型盘点 F41](v0.1-coverage.md)列出的缺口。
+
+| 数据库验证 | 2026-12-27 本机结果 |
+| --- | --- |
+| 干净环境初始化 | 临时源码副本按锁文件从本机缓存安装依赖。一次性 PostgreSQL 17 空容器两轮初始化均为 2 个账号、2 个目标、5 个任务、1 笔记录、8 个知识点、4 份资料、10 章、1 个模板。两个合成账号登录、退出正常，AI 授权默认关闭。四个练习包构建成功 |
+| 既有演示库升级 | 从 0004 升至 0007，保留 M2 唯一一笔获授权的模型调用和 D04 的 5 项安排、1 笔 1,800 秒读表记录。困难授权和后台作业均为 0，无新增调用或授权 |
 
 **V1.0 · M09、M10、共享基础设施 · 7 张表**　后台作业是一项业务请求，模型调用是一次实际尝试，两者分开计数。审计和请求去重只保存执行所需的最小引用。
 

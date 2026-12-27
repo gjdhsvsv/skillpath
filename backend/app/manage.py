@@ -47,8 +47,12 @@ def grant_runtime(db: Connection, settings: Settings) -> None:
                                      elapsed_sec, pauses, ended_at) ON study_sessions TO skillpath_app;
         GRANT INSERT, UPDATE (duration_sec,duration_mode,remaining_min,position,version)
             ON study_records TO skillpath_app;
-        GRANT SELECT, INSERT, UPDATE (record_id,state,resolution,version,source_version,updated_at)
+        GRANT SELECT, INSERT, UPDATE (record_id,state,resolution,version,source_version,updated_at,
+                                     suggestion,chosen_action)
             ON difficulties TO skillpath_app;
+        GRANT SELECT,INSERT,UPDATE (status,version,decision,error_code,started_at,finished_at)
+            ON review_jobs TO skillpath_app;
+        GRANT UPDATE (allow_difficulty_review,review_target,goal_rev,review_rev) ON users TO skillpath_app;
         GRANT UPDATE (ai_enabled,allow_goal_parse,auth_rev,goal_target) ON users TO skillpath_app;
         GRANT SELECT,INSERT,UPDATE (state,started_at,finished_at,error_code,input_tokens,output_tokens,
                                     auth_rev,reserved_tokens,created_at,base_url,model,template_version,

@@ -3,13 +3,12 @@ import { onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { LogOut, RefreshCw } from '@lucide/vue'
 import Brand from './Brand.vue'
-import { useAccount } from './store'
+import { tabs, useAccount } from './store'
 import { useStudy } from './study'
 
 const account = useAccount()
 const flow = useStudy()
 const router = useRouter()
-const tabs = 'BroadcastChannel' in window ? new BroadcastChannel('skillpath-session') : null
 
 async function sync() {
   await account.enter()
@@ -38,7 +37,10 @@ async function checkSession() {
   if (!account.session) await router.replace('/login')
 }
 
-if (tabs) tabs.onmessage = sync
+if (tabs) tabs.onmessage = ({ data }) => {
+  if (data === 'changed') void sync()
+  else if (data === 'review' || data === 'consents') flow.reviewRevision++
+}
 window.addEventListener('pageshow', resume)
 document.addEventListener('visibilitychange', checkSession)
 onUnmounted(() => {

@@ -7,6 +7,7 @@ import { useStudy, duration, outcomes, type Difficulty, type Entry } from './stu
 import ObstacleList from './ObstacleList.vue'
 import TimeInput from './TimeInput.vue'
 import ReportDifficulty from './ReportDifficulty.vue'
+import ReviewConsent from './ReviewConsent.vue'
 
 const account = useAccount()
 const flow = useStudy()
@@ -20,6 +21,7 @@ const editing = ref<Entry>()
 const actual = ref<number | null>(null)
 const position = ref('')
 const remaining = ref<number | ''>('')
+const revision = ref(0)
 const unbound = (e: Entry) => difficulties.value.filter(d => d.session_id === e.session_id && !d.record_id)
 
 async function load() {
@@ -85,6 +87,7 @@ async function link(d: Difficulty, e: Entry) {
       <span v-if="flow.study" class="study-summary"><Clock3 :size="17" />本周 {{ duration(flow.study.duration_sec) }}</span>
     </div>
     <p class="study-note">按结束当天归档，跨目标共享的学习只计一次。这里显示最近 100 条。</p>
+    <ReviewConsent settings @revision="revision = $event" />
     <p v-if="message" class="study-banner" role="status">{{ message }}</p>
     <p v-if="issue" class="study-alert" role="alert">{{ issue }}
       <button class="quiet" :disabled="busy" @click="editing = undefined; load()">刷新核对</button>
@@ -112,7 +115,7 @@ async function link(d: Difficulty, e: Entry) {
         </div>
       </form>
       <button v-else-if="e.session_id" class="quiet" :disabled="busy || !!editing" @click="edit(e)"><PencilLine :size="16" />修正记录</button>
-      <ReportDifficulty v-if="e.session_id && !e.recommendation_id" :record-id="e.id" @saved="load()" />
+      <ReportDifficulty v-if="e.session_id && !e.recommendation_id" :record-id="e.id" :record-revision="revision" @saved="load()" />
       <button v-for="d in unbound(e)" :key="d.id" class="secondary" :disabled="busy" @click="link(d,e)">补关联困难</button>
       <ObstacleList :items="difficulties.filter(d => d.session_id === e.session_id)" @changed="load" />
     </article>
