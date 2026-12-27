@@ -195,16 +195,16 @@ function goalNames(ids: string[]) {
         @open="open" @create="edit()" @changed="perform(loadContext)" />
       <template v-else>
         <form class="lib-panel lib-filters" @submit.prevent="perform(()=>loadPage())">
-          <label>搜索资料<input v-model.trim="filters.q" maxlength="200" placeholder="名称、作者、章节或来源" /></label>
-          <label v-if="tab==='mine'">目标
+          <label class="lib-long">搜索资料<input v-model.trim="filters.q" maxlength="200" placeholder="名称、作者、章节或来源" /></label>
+          <label v-if="tab==='mine'" class="lib-long">目标
             <select v-model="selectedGoal"><option value="">全部目标</option>
               <option v-for="g in context.goals" :key="g.id" :value="g.id">{{ g.title }}</option>
             </select>
           </label>
-          <label>资料类型<select v-model="filters.kind"><option value="">全部类型</option>
+          <label class="lib-long">资料类型<select v-model="filters.kind"><option value="">全部类型</option>
             <option v-for="(label,key) in kinds" :key="key" :value="key">{{ label }}</option>
           </select></label>
-          <label>知识点<select v-model="filters.topic_id"><option value="">全部知识点</option>
+          <label class="lib-long">知识点<select v-model="filters.topic_id"><option value="">全部知识点</option>
             <option v-for="(name,id) in context.topics" :key="id" :value="id">{{ name }}</option>
           </select></label>
           <label>语言<select v-model="filters.language"><option value="">不限</option><option value="zh-CN">中文</option><option value="en">英文</option></select></label>

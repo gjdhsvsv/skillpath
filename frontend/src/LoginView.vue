@@ -158,7 +158,7 @@ async function submit() {
 
 <style scoped>
 .login-actions { display: flex; justify-content: space-between; margin-top: 12px; color: var(--green); font-size: 14px; }
-.login-actions button { padding: 4px 0; }
+.login-actions button { min-height: 44px; padding: 8px 0; }
 .login-actions button:hover { text-decoration: underline; }
 .login-confirm { display: flex; gap: 8px; align-items: center; font-weight: 400; accent-color: var(--green); }
 .login-notice { border-left: 2px solid var(--green); padding: 10px 14px; background: var(--soft); color: var(--green); }

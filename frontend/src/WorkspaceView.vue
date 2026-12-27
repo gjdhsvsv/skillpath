@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { ArrowRight, ChartColumn, Check, FileSpreadsheet, Layers, Clock3, Compass, Plus, PencilLine } from '@lucide/vue'
+import { ArrowRight, BookOpen, Check, Layers, Clock3, Compass, Plus, PencilLine } from '@lucide/vue'
 import { useAccount } from './store'
 import { listDrafts, type DraftBrief } from './learning'
 import { explain } from './api'
@@ -36,7 +36,7 @@ onMounted(loadDrafts)
         <p class="caption">个人学习空间</p>
         <h1 id="workspace">我的工作台</h1>
       </div>
-      <RouterLink v-if="account.workspace.goals.length" class="primary create" to="/goals/new"><Plus :size="17" />新建学习目标</RouterLink>
+      <RouterLink v-if="account.workspace.goals.length" class="secondary create" to="/goals/new"><Plus :size="17" />新建学习目标</RouterLink>
       <RouterLink v-else class="badge" to="/goals">全部目标</RouterLink>
     </div>
 
@@ -64,24 +64,26 @@ onMounted(loadDrafts)
       <img src="/path.svg" alt="" />
     </div>
     <div v-if="account.workspace.goals.length" class="goals">
-      <article v-for="(goal, index) in account.workspace.goals" :key="goal.id" class="goal">
-        <span class="tile">
-          <ChartColumn v-if="index === 0" :size="24" />
-          <FileSpreadsheet v-else :size="24" />
-        </span>
-        <h2>{{ goal.title }}</h2>
-        <p>{{ goal.criteria }}</p>
-        <div v-if="goal.state === 'active'" class="progress-label">
-          <span>任务进度</span>
-          <b>已完成 {{ goal.completed_count }} / {{ goal.task_count }}</b>
+      <article v-for="goal in account.workspace.goals" :key="goal.id" class="goal">
+        <div class="goal-description">
+          <h2><BookOpen :size="20" aria-hidden="true" />{{ goal.title }}</h2>
+          <p>{{ goal.criteria }}</p>
         </div>
-        <progress v-if="goal.state === 'active'" :value="goal.completed_count" :max="goal.task_count || 1" :aria-label="goal.title + '任务进度'"></progress>
+        <div v-if="goal.state === 'active'" class="goal-progress">
+          <div class="progress-label">
+            <span>任务进度</span>
+            <b>已完成 {{ goal.completed_count }} / {{ goal.task_count }}</b>
+          </div>
+          <progress :value="goal.completed_count" :max="goal.task_count || 1" :aria-label="goal.title + '任务进度'"></progress>
+        </div>
         <p v-else class="pending">已保存目标，路线待确认</p>
-        <RouterLink v-if="!goal.is_sample" class="goal-link" :to="'/goals/' + goal.id">
-          {{ goal.state === 'pending' ? '继续选材' : '查看路线' }} <ArrowRight :size="16" />
-        </RouterLink>
-        <span v-else class="badge example">双目标示例</span>
-        <RouterLink class="study-link" :to="{ path: '/goals', query: { id: goal.id } }">管理目标</RouterLink>
+        <div class="goal-actions">
+          <RouterLink v-if="!goal.is_sample" class="goal-link" :to="'/goals/' + goal.id">
+            {{ goal.state === 'pending' ? '继续选材' : '查看路线' }} <ArrowRight :size="16" />
+          </RouterLink>
+          <span v-else class="badge example">双目标示例</span>
+          <RouterLink class="study-link" :to="{ path: '/goals', query: { id: goal.id } }">管理目标</RouterLink>
+        </div>
       </article>
     </div>
     <section v-if="account.workspace.recent" class="recent" aria-labelledby="recent">

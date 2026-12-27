@@ -128,13 +128,13 @@ watch(()=>props.context,()=>{
     <p v-if="!goals.length" class="lib-panel">暂无学习中的目标。可先创建目标并确认路线，再按阶段选材。 <RouterLink to="/goals/new">新建目标</RouterLink></p>
     <form v-else class="lib-panel" @submit.prevent="recommend">
       <fieldset class="lib-filters" :disabled="busy">
-        <label>学习目标<select v-model="goal"><option v-for="g in goals" :key="g.id" :value="g.id">{{ g.title }}</option></select></label>
-        <label>阶段<select v-model="stage"><option v-for="s in stages" :key="s.ordinal" :value="s.ordinal">{{ s.title }}</option></select></label>
+        <label class="lib-long">学习目标<select v-model="goal"><option v-for="g in goals" :key="g.id" :value="g.id">{{ g.title }}</option></select></label>
+        <label class="lib-long">阶段<select v-model="stage"><option v-for="s in stages" :key="s.ordinal" :value="s.ordinal">{{ s.title }}</option></select></label>
         <label>优先语言<select v-model="preferred"><option value="">沿用目标偏好</option><option value="zh-CN">中文</option><option value="en">英文</option></select></label>
         <label>单次可用分钟<input v-model.number="minutes" type="number" min="1" max="1440" placeholder="沿用原偏好" /></label>
         <label>最高难度<select v-model="level"><option :value="null">不限</option><option v-for="n in 5" :key="n" :value="n">{{ n }} / 5</option></select></label>
         <label class="lib-check"><input type="checkbox" v-model="free" />只看免费</label>
-        <button class="primary" :disabled="stage===undefined">重新匹配</button>
+        <button class="primary lib-long" :disabled="stage===undefined">重新匹配</button>
       </fieldset>
       <p class="lib-note" v-if="!stages.length">这个目标暂无可选阶段。</p>
       <p v-else class="lib-note">保留目标本身的语言和费用限制，先满足必做实践，再比较偏好。费用未知的资料不计入免费。</p>

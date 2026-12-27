@@ -49,7 +49,8 @@ function fits(task: Entry) {
       <div v-if="mode !== 'weekly'" class="day-strip" aria-label="按日期查看">
         <button v-for="d in calendarDays" :key="d.date"
           :aria-label="d.name + shortDate(d.date) + '，已排' + d.minutes + '分钟'"
-          :aria-pressed="focus === d.index" :class="{ today: d.date === cal.today }"
+          :aria-pressed="focus === d.index" :aria-current="d.date === cal.today ? 'date' : undefined"
+          :class="{ today: d.date === cal.today }"
           @click="focus = focus === d.index ? undefined : d.index">
           <span>{{ d.name }}</span>
           <strong>{{ Number(d.date.slice(-2)) }}</strong>

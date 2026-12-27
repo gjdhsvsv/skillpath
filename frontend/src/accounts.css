@@ -8,7 +8,7 @@
 }
 .account-page h1 { font-size: clamp(26px, 3vw, 32px); }
 .account-page h2, .account-page summary { font: 600 21px/1.55 var(--serif); }
-.account-page h3, .account-page .ac-row summary { font: 600 17px/1.5 var(--serif); }
+.account-page h3, .account-page .ac-row summary { font: 600 17px/1.5 var(--serif); color: var(--green); }
 .account-page p, .account-page .ac-actions { color: var(--muted); font-size: 14px; }
 .account-page p { margin-top: 6px; }
 .account-page .ac-head, .account-page .ac-actions, .account-page .ac-choices,
@@ -22,21 +22,21 @@
   color: var(--green); background: var(--soft); border-left: 3px solid currentColor;
 }
 .account-page .ac-error { color: var(--danger); background: var(--amber-soft); }
-.account-page .ac-actions { margin-top: 18px; }
+.account-page .ac-actions { margin-top: 20px; }
 .account-page .ac-inline { align-items: end; }
 .account-page .ac-inline > label { flex: 1 1 180px; }
 .account-page .ac-grid { display: grid; gap: 0 22px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.account-page label, .account-page legend { font-size: 14px; font-weight: 500; line-height: 1.6; margin: 16px 0 0; min-width: 0; }
+.account-page label, .account-page legend { font-size: 14px; font-weight: 600; line-height: 1.6; margin: 16px 0 0; min-width: 0; }
 .account-page fieldset { padding: 0; border: 0; min-width: 0; margin: 16px 0 0; }
 .account-page legend { padding: 0; margin: 0; font-weight: 600; }
 .account-page input:not([type="checkbox"]), .account-page select {
   display: block; margin-top: 6px; width: 100%; min-width: 0; max-width: 100%;
   background: var(--surface); color: var(--ink); padding: 9px 12px;
-  border: 1px solid var(--border); border-radius: var(--radius);
+  border: 1px solid var(--field); border-radius: var(--radius); min-height: 44px;
   font-family: inherit; font-size: 15px; font-weight: 400; line-height: 1.5;
 }
 .account-page .ac-choices { margin-top: 10px; }
-.account-page .ac-choices label { display: inline-flex; gap: 6px; align-items: center; margin: 0; font-weight: 400; }
+.account-page .ac-choices label { display: inline-flex; min-height: 38px; cursor: pointer; gap: 6px; align-items: center; margin: 0; font-weight: 400; }
 .account-page input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var(--green); flex: none; }
 .account-page .ac-danger { color: var(--danger); }
 .account-page .ac-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; background: var(--subtle); padding: 16px; }

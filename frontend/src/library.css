@@ -75,6 +75,7 @@
 .lib-wide { grid-column: 1 / -1; }
 .lib-filters { grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); }
 .lib-filters + p { margin-top: 14px; }
+.lib-filters .secondary { min-height: 44px; padding-block: 8px; border-color: var(--green); color: var(--green); }
 .lib-position { grid-template-columns: minmax(0, 1fr) auto; }
 .library label { display: grid; gap: 5px; min-width: 0; margin: 0; color: var(--ink); font-size: 14px; }
 .library :is(input:not([type="checkbox"]), select, textarea) {
@@ -83,11 +84,12 @@
   min-height: 44px;
   padding: 9px 10px;
   font-family: inherit;
+  font-weight: 400;
   font-size: 15px;
   line-height: 1.5;
   color: var(--ink);
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--field);
   border-radius: var(--radius);
 }
 .library textarea { resize: vertical; }
@@ -106,6 +108,11 @@
 .library .lib-danger { color: var(--danger); }
 @media (max-width: 620px) {
   .lib-fields, .lib-position { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .lib-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+  .library .lib-filters label { gap: 3px; line-height: 1.4; }
+  .library .lib-filters select { text-overflow: ellipsis; }
+  .lib-filters .lib-long { grid-column: 1/-1; }
+  .library .lib-filters :is(input, select) { padding-inline: 7px; }
   .lib-tabs { gap: 0 4px; }
   .lib-tabs button { padding-inline: 6px; }
   .library .primary, .library .secondary { padding-inline: 13px; }

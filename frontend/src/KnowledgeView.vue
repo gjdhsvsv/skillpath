@@ -198,14 +198,16 @@ async function save() {
 </template>
 
 <style scoped>
-.topic-search { display:flex; align-items:center; gap:10px; padding:12px 15px; background:var(--surface); border:1px solid var(--line); margin-bottom:12px; }
-.topic-search input { background:none; width:100%; min-width:0; border:0; }
+.topic-search { display:flex; align-items:center; gap:10px; padding:2px 14px; background:var(--surface); border:1px solid var(--field); border-radius:var(--radius); margin-bottom:12px; }
+.topic-search input { background:none; width:100%; min-width:0; min-height:44px; border:0; }
+.topic-search:focus-within { outline:2px solid var(--green); outline-offset:1px; }
+.topic-search input:focus-visible { outline:0; }
 .topic-chain { display:grid; grid-template-columns:1fr auto 1fr auto 1fr; gap:9px; color:var(--green); align-items:center; text-align:center; margin:24px 0; }
 .topic-chain > div { display:grid; gap:6px; min-width:0; }
 .topic-chain button,.focus-node { padding:10px 8px; border-radius:var(--radius); }
-.topic-chain button { background:var(--soft); color:var(--green); overflow-wrap:anywhere; }
-.topic-chain button:hover { box-shadow:inset 0 0 0 1px var(--green); }
-.focus-node { background:var(--green); color:var(--surface); }
+.topic-chain button { background:var(--surface); border:1px solid var(--border); color:var(--green); min-height:44px; overflow-wrap:anywhere; }
+.topic-chain button:hover { background:var(--soft); border-color:var(--green); }
+.focus-node { background:var(--green); color:var(--surface); padding-block:16px; }
 .focus-node small { color:var(--surface); }
 @media(max-width:540px) {
   .topic-chain { grid-template-columns:1fr; justify-items:center; }

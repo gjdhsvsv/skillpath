@@ -44,7 +44,7 @@ async function close() { if (await editor.leave()) emit('close') }
         <label>日期<input v-model="form.local_day" type="date" :max="today" required /></label>
       </div>
       <label>{{ kinds[kind] }}正文
-        <textarea v-model="form.body" rows="7" maxlength="20000" required
+        <textarea class="journal-text" v-model="form.body" rows="7" maxlength="20000" required
           :placeholder="kind === 'journal' ? '例如，今天看了半小时教程，又花 20 分钟练习合并表格。还不清楚怎样处理重名列。' : '随手记下要点、步骤，或下次想验证的问题。'"></textarea>
       </label>
       <p class="study-note">{{ kind === 'journal' ? '先保存原文，再按需提取活动。只写日志不会增加用时。' : '笔记只保存文字和关联，不提取活动。' }}</p>

@@ -26,10 +26,11 @@
 .sp-services .sp-actions p { margin: 0; }
 .sp-services [role="status"] { color: var(--green); }
 .sp-services .sp-warn { color: var(--amber); }
+.sp-services .sp-panel > p.sp-warn { padding: 10px 14px; border-left: 3px solid; background: var(--amber-soft); }
 .sp-services [role="alert"] { color: var(--danger); }
 .sp-services label, .sp-services legend { font-size: 15px; margin: 0; font-weight: 500; }
 .sp-services .sp-check { display: flex; gap: 11px; align-items: center; padding: 10px 0; }
-.sp-services .sp-master { color: var(--green); font-weight: 600; }
+.sp-services .sp-master { color: var(--green); font-weight: 600; padding: 14px 16px; background: var(--soft); border-radius: var(--radius); }
 .sp-services .sp-check input { width: 17px; height: 17px; margin: 0; flex: none; accent-color: var(--green); }
 .sp-services input:not([type="checkbox"]), .sp-services select, .sp-services textarea {
   max-width: 100%;
@@ -39,7 +40,7 @@
   font: inherit;
   color: var(--ink);
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--field);
   border-radius: var(--radius);
 }
 .sp-services .sp-field { display: grid; gap: 7px; margin-block: 14px; min-width: 0; }

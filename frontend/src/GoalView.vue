@@ -235,8 +235,8 @@ async function discard() {
           <RouterLink v-if="first.state === 'review'" to="/privacy?tab=bin" class="secondary">复核完成依据</RouterLink>
           <StartStudy v-else-if="first.task_id && first.material" :title="first.title" :task-id="first.task_id" :material="first.material" />
           <RouterLink v-else class="secondary" :to="{path: '/resources', query: {goal_id: goal.id}}">重新选材</RouterLink>
-          <RouterLink v-if="goal.template_id === MONTHLY" to="/exercises" class="secondary">查看练习素材</RouterLink>
-          <RouterLink to="/calendar" class="secondary">安排学习时间</RouterLink>
+          <RouterLink v-if="goal.template_id === MONTHLY" to="/exercises" class="quiet">查看练习素材</RouterLink>
+          <RouterLink to="/calendar" class="quiet">安排学习时间</RouterLink>
         </div>
       </section>
       <h2>学习路线 <small>{{ steps.length }} 步 · 约 {{ minutes }} 分钟</small></h2>

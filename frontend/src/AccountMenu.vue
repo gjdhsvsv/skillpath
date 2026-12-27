@@ -76,14 +76,18 @@ watch(() => route.fullPath, close)
   border: 1px solid var(--border); background: var(--surface); color: var(--ink);
   box-shadow: 0 10px 30px #19211e1c; border-radius: var(--radius); padding: 6px;
 }
-.personal-links a, .personal-links button { display: flex; align-items: center; gap: 10px; padding: 10px 14px; font-weight: 500; }
+.personal-links a, .personal-links button { display: flex; align-items: center; gap: 10px; padding: 10px 14px; min-height: 44px; font-weight: 500; }
 .personal-links button { width: 100%; border-top: 1px solid var(--line); }
 .personal-links button:hover { color: var(--green); background: var(--soft); }
 .personal-links a:nth-child(6) { border-top: 1px solid var(--line); }
 .personal-links a:hover, .personal-links a:focus-visible, .personal-links a.router-link-active { background: var(--soft); color: var(--green); }
-.personal-links :focus-visible { outline-color: var(--green); }
+.personal-links :focus-visible { outline-color: var(--green); outline-offset: -3px; }
+.personal-links a.router-link-active { font-weight: 600; box-shadow: inset 3px 0 var(--green); }
 .username { max-width: min(15vw, 150px); text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
-@media (min-width: 741px) and (max-width: 960px), (max-width: 380px) {
+@media (max-width: 740px) {
+  .username { max-width: min(26vw, 150px); }
+}
+@media (min-width: 741px) and (max-width: 960px), (max-width: 360px) {
   .username { display: none; }
 }
 </style>
