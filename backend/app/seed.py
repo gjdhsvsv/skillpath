@@ -2,7 +2,7 @@
 
 import hashlib
 import json
-from datetime import datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -102,12 +102,14 @@ def release_reviewed_sample(db: Connection, catalog: Catalog) -> None:
 
 
 def create_learner(db: Connection, username: str, password: str) -> int:
-    return db.execute(
+    uid = db.execute(
         text("""
         INSERT INTO users (username, password_hash) VALUES (:name, :password) RETURNING id
     """),
         {"name": username, "password": PasswordHasher().hash(password)},
     ).scalar_one()
+    db.execute(text("INSERT INTO planning_state(user_id) VALUES(:uid)"), {"uid": uid})
+    return uid
 
 
 def add_example_goals(db: Connection, uid: int, sample: dict[str, Any]) -> None:
@@ -174,6 +176,71 @@ def add_example_goals(db: Connection, uid: int, sample: dict[str, Any]) -> None:
                     "origin": "D04-" + task["code"],
                 },
             )
+    add_example_week(db, uid, sample)
+
+
+def add_example_week(db: Connection, uid: int, sample: dict[str, Any]) -> None:
+    """Install the fixed D04 clock and first plan once, including on M1/M2 upgrades."""
+    monday = date.fromisoformat(sample["week_start"])
+    start = time.fromisoformat(sample["start_time"])
+    end = time.fromisoformat(sample["end_time"])
+    minute = start.hour * 60 + start.minute
+    slots = [
+        {"weekday": day, "start_min": minute, "end_min": end.hour * 60 + end.minute}
+        for day in sample["weekdays"]
+    ]
+    params = {"uid": uid, "monday": monday, "today": monday + timedelta(days=1)}
+    if not db.scalar(
+        text("""UPDATE planning_state SET sample_day=:today
+                WHERE user_id=:uid AND sample_day IS NULL RETURNING user_id"""),
+        params,
+    ):
+        return
+    db.execute(
+        text("""INSERT INTO time_rules(user_id,week_start,scope,slots)
+                VALUES(:uid,:monday,'future',:slots)"""),
+        {**params, "slots": Jsonb(slots)},
+    )
+    db.execute(
+        text(
+            "UPDATE goals SET importance=2 WHERE user_id=:uid AND title=:title AND template_code IS NULL"
+        ),
+        {**params, "title": sample["goals"]["A"]["title"]},
+    )
+    available = sum(s["end_min"] - s["start_min"] for s in slots)
+    plan_id = db.scalar(
+        text("""
+        INSERT INTO weekly_plans(user_id,week_start,version_no,input_revision,basis,status,strategy,
+                                 available_min,cap_min,scheduled_min,confirmed_at)
+        VALUES(:uid,:monday,1,1,'D04','current','initial',:total,:cap,:scheduled,now()) RETURNING id
+        """),
+        {
+            **params,
+            "total": available,
+            "cap": available * 4 // 5,
+            "scheduled": sum(t["minutes"] for t in sample["tasks"]),
+        },
+    )
+    for task in sample["tasks"]:
+        db.execute(
+            text("""
+            INSERT INTO plan_entries(user_id,plan_id,task_id,title,goal_titles,day,start_min,
+                                    minutes,completed,locked,change,reason)
+            SELECT t.user_id,:plan,t.id,t.title,:goals,:day,:start,t.estimated_min,t.state='completed',
+                   :locked,'added','演示周原计划'
+              FROM tasks t WHERE t.user_id=:uid AND t.title=:title AND t.topic_code IS NULL
+            RETURNING task_id
+            """),
+            {
+                **params,
+                "plan": plan_id,
+                "title": task["title"],
+                "start": minute,
+                "day": monday + timedelta(days=task["day"] - 1),
+                "locked": task.get("locked", False),
+                "goals": [sample["goals"][code]["title"] for code in task["goals"]],
+            },
+        ).scalar_one()
 
 
 def insert_demo(db: Connection, settings: Settings, path: Path = DEMO) -> bool:
@@ -181,6 +248,9 @@ def insert_demo(db: Connection, settings: Settings, path: Path = DEMO) -> bool:
         raise ValueError("演示账号只能导入 V0.1 独立 demo 库。")
     sample = json.loads(path.read_text(encoding="utf-8"))
     if not first_import(db, "demo", sample["version"], sample):
+        uid = db.scalar(text("SELECT id FROM users WHERE username='planner'"))
+        if uid:
+            add_example_week(db, uid, sample)
         return False
     create_learner(db, "learner", settings.secret("learner"))
     uid = create_learner(db, "planner", settings.secret("planner"))

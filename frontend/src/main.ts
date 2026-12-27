@@ -6,6 +6,7 @@ import LoginView from './LoginView.vue'
 import WorkspaceView from './WorkspaceView.vue'
 import ExercisesView from './ExercisesView.vue'
 import GoalView from './GoalView.vue'
+import CalendarView from './CalendarView.vue'
 import { client, status } from './api'
 import { useAccount } from './store'
 import './style.css'
@@ -16,6 +17,7 @@ const router = createRouter({
     { path: '/', redirect: '/workspace' },
     { path: '/login', component: LoginView },
     { path: '/workspace', component: WorkspaceView },
+    { path: '/calendar', component: CalendarView },
     { path: '/exercises', component: ExercisesView },
     { path: '/goals/new', component: GoalView },
     { path: '/goals/:id', component: GoalView },
@@ -27,6 +29,14 @@ const router = createRouter({
 const app = createApp(App)
 app.use(createPinia())
 const account = useAccount()
+client.interceptors.request.use(config => {
+  // Bind private reads to the page's session even if another tab changed the cookie.
+  if (account.session && config.method === 'get' && config.url !== '/auth/session' &&
+      config.url?.startsWith('/') && !config.url.startsWith('//')) {
+    config.headers.set('X-CSRF-Token', account.session.csrf_token)
+  }
+  return config
+}, undefined, { synchronous: true })
 const initial = account.enter()
 router.beforeEach(async (to, from) => {
   await initial

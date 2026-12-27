@@ -110,8 +110,11 @@ def require_identity(request: Request, db: Database) -> Identity:
     current = find_identity(db, raw)
     if current is None:
         raise Problem(401, "SESSION_EXPIRED" if raw else "AUTH_REQUIRED", "请重新登录。")
-    if request.method not in {"GET", "HEAD"}:
+    write = request.method not in {"GET", "HEAD"}
+    if write:
         check_source(request)
+    # An already-open page can be using a cookie replaced by a different tab.
+    if write or "x-csrf-token" in request.headers:
         supplied = request.headers.get("x-csrf-token", "").encode()
         if not hmac.compare_digest(current.session.csrf_token.encode(), supplied):
             raise Problem(403, "CSRF_INVALID", "登录状态已变化，请刷新页面。")

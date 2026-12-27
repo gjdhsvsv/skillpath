@@ -38,6 +38,10 @@ def grant_runtime(db: Connection, settings: Settings) -> None:
         GRANT SELECT, INSERT ON request_keys, stages TO skillpath_app;
         GRANT INSERT ON goals, tasks, task_goals, task_links TO skillpath_app;
         GRANT UPDATE (state, version, route_options, input_revision) ON goals TO skillpath_app;
+        GRANT SELECT, UPDATE (revision) ON planning_state TO skillpath_app;
+        GRANT SELECT, INSERT, UPDATE (slots) ON time_rules TO skillpath_app;
+        GRANT SELECT, INSERT, UPDATE (status, confirmed_at) ON weekly_plans TO skillpath_app;
+        GRANT SELECT, INSERT ON plan_entries TO skillpath_app;
         GRANT UPDATE (ai_enabled,allow_goal_parse,auth_rev,goal_target) ON users TO skillpath_app;
         GRANT SELECT,INSERT,UPDATE (state,started_at,finished_at,error_code,input_tokens,output_tokens,
                                     auth_rev,reserved_tokens,created_at,base_url,model,template_version,

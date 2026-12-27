@@ -47,7 +47,7 @@ onUnmounted(() => {
 
 watch(() => router.currentRoute.value.path, (path) => {
   const name = path === '/login' ? '登录' : path === '/exercises' ? '练习素材'
-    : path.startsWith('/goals/') ? '学习路线' : '我的工作台'
+    : path === '/calendar' ? '学习日历' : path.startsWith('/goals/') ? '学习路线' : '我的工作台'
   document.title = name + ' · SkillPath'
 })
 </script>
@@ -70,6 +70,7 @@ watch(() => router.currentRoute.value.path, (path) => {
         <RouterLink to="/workspace" aria-label="SkillPath 首页"><Brand /></RouterLink>
         <nav aria-label="主导航">
           <RouterLink to="/workspace">工作台</RouterLink>
+          <RouterLink to="/calendar">学习日历</RouterLink>
           <RouterLink to="/exercises">练习素材</RouterLink>
         </nav>
         <div class="account">

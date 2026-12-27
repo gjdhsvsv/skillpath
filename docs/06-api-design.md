@@ -5,7 +5,7 @@
 | 设计基线 | V1.0 · 2026 年 12 月 27 日 · 第六阶段 |
 | 上游依据 | [产品设计](01-product-design.md) · [需求与验收](02-SRS.md) · [系统架构](03-architecture.md) · [模块详细设计](04-module-design.md) · [数据库设计](05-database-design.md) |
 | 使用对象 | Vue 前端、FastAPI 后端、测试人员和课程评审 |
-| 状态 | 2026-12-27 [本地回归](m2-verification.md)通过，Python 136 项、Vitest 11 项，Chrome M2 8/8、M1 3/3。另有 [1 次同济真实解析](07-ai-design.md#tongji-result)返回 200。后续回归仅用模拟。除 [V0.1 M2](#m2) 外均为 V1.0 设计。 |
+| 状态 | 2026-12-27 [M3 本地复验](m3-verification.md#复跑)通过，pytest 374 项、Vitest 14 项、隔离 Chrome 16 例，静态检查与构建通过。未进行用户验收。[M2 回归](m2-verification.md)及[单次同济解析](07-ai-design.md#tongji-result)单独记录。原型接口见 [M2](#m2) 和 [M3](#m3)，完整接口目录为 V1.0 设计。 |
 
 **阅读索引**　[调用约定](#contract) · [会话与权限](#access) · [幂等与并发](#writes) · [接口目录](#catalog) · [关键交互](#examples) · [后台与流式响应](#async) · [断网与错误](#recovery) · [验收](#verification)
 
@@ -26,13 +26,13 @@
 - 浏览器通过同源前缀 `/api/v1` 访问。开发期由 Vite 代理，演示和正式环境由 Nginx 转发。目录中的路径均省略此前缀。Worker 与业务模块沿用[内部接口](04-module-design.md#modules)，没有给浏览器调用的数据库、队列领取或直接模型代理端点。
 - JSON 使用 UTF-8 和 snake_case。请求体发送 `Content-Type: application/json`。例外为无正文响应、流式事件和导出文件。新增可选字段仍属 v1。删除字段、改变单位或改变既有业务含义需要新主版本及迁移说明。
 - 对外 ID 统一使用不透明字符串。示例中的前缀只为便于阅读，客户端原样回传。后端根据资源类型解析标识并校验归属，禁止直接返回数据库行、密码哈希、会话摘要、内部租约或模型密钥。
-- 业务时刻用含时区的 ISO 8601 字符串，日期用 YYYY-MM-DD。周起点为用户所在地的周一。查询日期范围使用含起点、不含终点的 start_day 和 end_day。作息规则的生效日期 start_date、end_date 均包含当日，区间时刻前闭后开。
+- 业务时刻用含时区的 ISO 8601 字符串，日期用 YYYY-MM-DD。周起点为用户所在地的周一。查询日期范围使用含起点、不含终点的 start_day 和 end_day，[M3 周日历](#m3)的 end_day 包含当周周日。作息规则的生效日期 start_date、end_date 均包含当日，区间时刻前闭后开。
 - 实际用时用 duration_sec，计划估时与预算字段以 _min 结尾。未知时长返回 null，统计同时给出 unknown_count。金额用十进制字符串并注明币种。PATCH 未传字段保持原值，显式 null 只允许清空可选字段。拒绝未知写入字段。
 - FastAPI 使用独立的请求模型与响应模型。实现阶段从路由和 Pydantic 模型生成 OpenAPI，目标地址为 `/api/v1/openapi.json`，交互文档为 `/api/v1/docs`。开发与测试环境开放，正式环境默认关闭或仅允许管理访问。路径和开放策略属于项目配置，参考 [FastAPI 的 OpenAPI 说明](https://fastapi.tiangolo.com/tutorial/first-steps/#openapi)。
 
 ### 1.2 响应和分页
 
-每次 HTTP 尝试都有独立的 X-Request-ID，服务端生成并回传，和 JSON 中的 trace_id 一致。JSON 成功响应带 data 和 trace_id，可选 meta。列表的 data 为数组。新建返回 201。存在可单独读取的新资源时附 Location，异步受理返回 202、作业地址与建议轮询间隔。204 不带 JSON 正文，追踪号仍在响应头。私有响应使用 Cache-Control: no-store。
+每次 HTTP 尝试都有独立的 X-Request-ID，服务端生成并回传，和 JSON 中的 trace_id 一致。JSON 成功响应带 data 和 trace_id，可选 meta。普通列表的 data 为数组，[M3 周计划列表](#m3)将数组放在 data.plans，以便一并返回输入修订号。新建返回 201。存在可单独读取的新资源时附 Location，异步受理返回 202、作业地址与建议轮询间隔。204 不带 JSON 正文，追踪号仍在响应头。私有响应使用 Cache-Control: no-store。
 
 普通列表采用 page 和 page_size，页码从 1 开始，默认每页 20 条，上限 100 条。连续记录、活动与审计采用 cursor 和 limit，默认 20、上限 100，按时间与标识稳定排序。游标绑定用户、排序和筛选条件，只能沿用同一查询。next_cursor 为 null 表示结束。以上数量为首版建议默认值，后续通过负载验证。
 
@@ -61,6 +61,8 @@
 3. 登录成功和查询本人登录状态时返回绑定当前会话的 csrf_token，前端仅在内存中保存。所有携登录会话的 POST、PUT、PATCH、DELETE 请求额外发送 X-CSRF-Token，服务端验证来源与令牌。令牌不进入 URL、审计或错误正文。参考 [OWASP 的 CSRF 防护指南](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html)。
 4. 换密、管理员重置、账号禁用或确认注销使旧登录会话失效。退出登录只结束登录会话，学习会话由本人决定如何结算。重新登录后重新获取 CSRF 令牌，不能把上一账号的待提交内容发送给新账号。
 5. 正式部署使用 HTTPS。仅本机开发或离线演示允许通过回环地址使用独立的开发 Cookie 名称和对应配置。开发配置不能带入在线环境。
+
+<a id="m3-session"></a>**M3 网页读取本人数据。** 已登录网页在请求本人数据的 GET 中也携带内存中现有的 X-CSRF-Token。若该令牌与当前 Cookie 对应的会话不匹配，服务端返回 403 CSRF_INVALID，网页通过 GET /auth/session 核验当前登录。该会话查询无需 X-CSRF-Token。这样可以识别另一标签页换号后仍在使用旧令牌的页面。原有写请求、来源和对象权限检查保持不变。
 
 ### 2.2 授权顺序
 
@@ -111,6 +113,28 @@
 
 选材仅限 [M1 清单](m1-verification.md)中已复核的 4 份资料、10 个章节，供本机演示推荐。除 published 状态外，还要核对资料、章节及知识映射。可选的[同步目标解析](#m2-parse)与本地预览分开。
 
+<a id="m3"></a>**V0.1 M3 日历与周计划。** 20 项 PostgreSQL 计划接口测试通过，已计入 pytest 全量。见 [P3 回放](m3-verification.md#p3-回放)和[第二轮 Chrome 验证](09-ui-design.md#m3)。[跨周复验](m3-verification.md#缺陷与复验)中，多级前置失效后，后周新预览不再排入受阻任务。后周已有确认计划时，保留原安排，日历提示冲突。重放已失效的时间保存请求也会返回冲突。
+
+沿用 /api/v1 和 Result 响应格式。下表列出成功响应的 data。仅可操作本人数据，过去周只读。已登录网页按[会话校验规则](#m3-session)在下列 GET 和 POST 请求中携带 X-CSRF-Token，POST 另带 Idempotency-Key。周一起算，普通账号使用服务端真实时间。D04 合成账号固定在北京时间 2026-12-22 周二 18:00，默认周起点为 2026-12-21。
+
+| 方法与路径 | 输入 | 成功响应和影响 |
+| --- | --- | --- |
+| GET /calendar | start_day? 为周一，end_day? 为同周周日（含）。省略时取服务端当前周 | 200 Calendar |
+| POST /calendar/rules | week_start、input_revision、scope、slots（Slot 数组） | 201 更新后的 Calendar。future 替换从该周起的每周作息，once 替换该周取消清单。传空数组撤销对应设置 |
+| POST /plans/previews | week_start、base_plan_id、input_revision | 201 候选 Plan，当前计划不变 |
+| POST /plans/{id}/decisions | decision 取 reject 或 confirm，另传 base_plan_id、input_revision | 200 Plan。拒绝保留日历例外和原计划。确认后再查 GET /calendar 取得最新修订号 |
+| GET /plans/{id} | 计划 UUID | 200 单个 Plan，跨账号查询返回 404 |
+| GET /plans | week_start、view 取 current 或 history | 200 对象，含 input_revision 和 plans（Plan 数组） |
+
+| 数据对象 | 字段与含义 |
+| --- | --- |
+| Slot | weekday 为 1～7，start_min 为 0～1439，end_min 为 1～1440。同日、左闭右开、结束晚于开始，起止按 30 分钟对齐 |
+| Calendar | week_start、today、now_min（周内分钟）、sample_clock（布尔）、timezone、input_revision（整数）、rules（每周作息）、cancelled（本周取消）、slots（合并重叠与相邻时段后扣除取消）。三组时段均为 Slot 数组。另含 available_min、cap_min、current（Plan 或 null）、conflicts（字符串数组） |
+| Plan | id（UUID）、week_start、version_no、base_plan_id（UUID，首次可为 null）、input_revision（创建时的整数修订号）、status（candidate、current、history、rejected）、strategy、available_min、cap_min、scheduled_min、conflicts（字符串数组）、items（Entry 数组） |
+| Entry | task_id（UUID）、title、goal_titles（字符串数组）、day、start_min（当日分钟，未排时日期和开始分钟均为 null）、minutes、old_day、old_start_min、completed 和 locked（布尔）、change（added、retained、moved、unplaced）、reason、deadline_impact（可为 null） |
+
+保存时间后，用返回的 Calendar.input_revision 和 current.id（无计划时为 null）预览。决定时回传候选的 base_plan_id 和 input_revision。过期返回 409 PLAN_STALE，需刷新后重新预览。确认有硬冲突的候选返回 409 PLAN_CONFLICT。第 4.3 节和第 5.4 节是 V1.0 设计，M3 用 items 中的 change 表达差异。
+
 ### 4.1 账号、登录与个人数据 <a id="api1"></a>
 
 M01、M02。除标记「匿名」的入口外均要求已登录。注销撤销限冷静期内重新验证本人。
@@ -119,7 +143,7 @@ M01、M02。除标记「匿名」的入口外均要求已登录。注销撤销�
 | --- | :---: | --- | --- | --- |
 | `POST /auth/registrations` | K | 匿名。username、password、invite_code | 201 账号摘要。最后一个名额并发只成功一次 | FR-ACC-01 |
 | `POST /auth/session` | — | 匿名。username、password | 200 账号摘要、角色、csrf_token，并设置 Cookie | FR-ACC-02、FR-ACC-05 |
-| `GET /auth/session` | — | 当前登录 Cookie | 200 当前账号、有效角色、csrf_token。过期返回 401 | FR-ACC-02 |
+| `GET /auth/session` | — | 当前登录 Cookie，无需 X-CSRF-Token | 200 当前账号、有效角色、csrf_token。过期返回 401 | FR-ACC-02 |
 | `DELETE /auth/session` | — | 当前会话 | 204 撤销会话并清除 Cookie | FR-ACC-02 |
 | `PUT /me/password` | — | current_password、new_password | 204 旧登录全部失效，要求重新登录 | FR-ACC-02、FR-ACC-03 |
 | `GET /me/profile` | — | 本人 | 200 档案、有效偏好、来源及 ETag。尚未建立时返回空视图和 exists=false | FR-ACC-04、FR-DATA-01 |
@@ -611,7 +635,8 @@ data: {"call_id":"call_5","status":"completed"}
 | --- | --- | --- |
 | 400 | INVALID_REQUEST、IDEMPOTENCY_KEY_REQUIRED | 修正请求格式或补全请求标识 |
 | 401 | AUTH_REQUIRED、SESSION_EXPIRED | 保留当前页面可恢复输入，要求重新登录 |
-| 403 | FORBIDDEN、CSRF_INVALID、CONSENT_REQUIRED | 拒绝越权或缺少授权的操作。撤权后不自行重新授权 |
+| 403 | CSRF_INVALID | 按[会话校验规则](#m3-session)核验当前登录。换号后清除上一账号的页面数据 |
+| 403 | FORBIDDEN、CONSENT_REQUIRED | 拒绝越权或缺少授权的操作。撤权后不自行重新授权 |
 | 404 | NOT_FOUND | 对象不存在或当前账号不可见。禁止泄露其他账号的数据 |
 | 409 | PLAN_STALE、SOURCE_CHANGED、SESSION_IN_PROGRESS、SESSION_ALREADY_SETTLED、STATE_CONFLICT | 刷新基准、加载已有记录或重新预览 |
 | 409 | IDEMPOTENCY_MISMATCH、REQUEST_IN_PROGRESS | 前者核对不同输入，后者遵循 Retry-After 查回原结果 |

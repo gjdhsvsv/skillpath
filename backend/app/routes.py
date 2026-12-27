@@ -217,6 +217,10 @@ def confirm_route(
             raise stale()
         if preview.plan.gaps:
             raise Problem(409, "MATERIAL_GAP", "还有步骤缺少合适材料，请调整选材条件。")
+        # A new route adds tasks to the learner's weekly planning pool.
+        db.execute(
+            text("UPDATE planning_state SET revision=revision+1 WHERE user_id=:uid"), {"uid": uid}
+        )
         persist_plan(db, uid, gid, preview.plan)
         db.execute(
             text("""

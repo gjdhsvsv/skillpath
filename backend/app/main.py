@@ -9,7 +9,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException
 from starlette.middleware.base import RequestResponseEndpoint
 
-from app import analyses, auth, drafts, goals, routes, workspace
+from app import analyses, auth, drafts, goals, plans, routes, workspace
 from app.config import Settings
 from app.http import Problem
 
@@ -58,7 +58,7 @@ def create_app(settings: Settings) -> FastAPI:
         logger.warning("Invalid goal provider configuration. Using local previews only.")
         api.state.goal_provider = None
     api.state.goal_parser = analyses.configured_parser(settings, api.state.goal_provider)
-    for module in (auth, workspace, drafts, goals, routes, analyses):
+    for module in (auth, workspace, drafts, goals, routes, analyses, plans):
         api.include_router(module.router, prefix="/api/v1")
 
     @api.middleware("http")

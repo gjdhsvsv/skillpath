@@ -103,9 +103,9 @@ export function optionsOf(form: Options): Options {
   }
 }
 
-export function learning(token: string) {
+export function requestWriter(token: string) {
   const csrf = { 'X-CSRF-Token': token }
-  // A lost response can be retried in this editor without creating a second goal.
+  // Reuse a key only for the same command when the response was lost.
   const requests = new Map<string, { input: string; key: string }>()
   async function write<T>(method: 'put' | 'post' | 'delete', url: string, data?: object, tag?: string) {
     const version = tag === '*' ? { 'If-None-Match': '*' } : tag ? { 'If-Match': tag } : {}
@@ -126,6 +126,12 @@ export function learning(token: string) {
       throw err
     }
   }
+  return write
+}
+
+export function learning(token: string) {
+  const csrf = { 'X-CSRF-Token': token }
+  const write = requestWriter(token)
   async function read<T>(path: string) {
     return (await client.get<Result<T>>(path)).data.data
   }

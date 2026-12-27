@@ -26,7 +26,18 @@ HOST = "127.0.0.1"
 PORT = 5175
 ORIGIN = f"http://{HOST}:{PORT}"
 BASELINE = ("route", "draft", "expired")
-REGRESSION = ("logout", "minutes", "language", "conflict")
+D04_CASES = ("m3-d04", "m3-lock", "m3-race", "m3-retry")
+REGRESSION = (
+    "logout",
+    "minutes",
+    "language",
+    "conflict",
+    *D04_CASES,
+    "m3-empty",
+    "m3-route",
+    "m3-edit",
+    "m3-switch",
+)
 
 
 def check_build(frontend: Path) -> None:
@@ -59,7 +70,7 @@ def check_database(db: Connection) -> None:
 
 @contextmanager
 def temporary_users(admin: Engine, cases: tuple[str, ...]):
-    from app.seed import create_learner
+    from app.seed import DEMO, add_example_goals, create_learner
 
     accounts = {
         case: {"username": "b_" + secrets.token_hex(4), "password": secrets.token_urlsafe(24)}
@@ -67,13 +78,18 @@ def temporary_users(admin: Engine, cases: tuple[str, ...]):
     }
     with admin.begin() as db:
         check_database(db)
-        if not db.scalar(text("SELECT to_regclass('public.ai_calls') IS NOT NULL")):
+        if not db.scalar(text("SELECT to_regclass('public.weekly_plans') IS NOT NULL")):
             raise RuntimeError("请先用 ops/start.ps1 -Environment test 完成测试库迁移。")
-        ids = [create_learner(db, **user) for user in accounts.values()]
+        ids = []
+        for case, user in accounts.items():
+            uid = create_learner(db, **user)
+            ids.append(uid)
+            if case in D04_CASES:
+                add_example_goals(db, uid, json.loads(DEMO.read_text(encoding="utf-8")))
     try:
         yield accounts
     finally:
-        # Stages, drafts and request keys have ON DELETE CASCADE foreign keys.
+        # Plans, availability, stages, drafts and request keys cascade from these users.
         tables = ("login_sessions", "study_records", "task_links", "task_goals", "tasks", "goals")
         with admin.begin() as db:
             check_database(db)

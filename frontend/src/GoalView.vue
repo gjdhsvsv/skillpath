@@ -197,6 +197,7 @@ async function discard() {
             打开第一节 <ExternalLink :size="16" />
           </a>
           <RouterLink to="/exercises" class="secondary">查看练习素材</RouterLink>
+          <RouterLink to="/calendar" class="secondary">安排学习时间</RouterLink>
         </div>
       </section>
       <h2>学习路线 <small>{{ steps.length }} 步 · 约 {{ minutes }} 分钟</small></h2>
