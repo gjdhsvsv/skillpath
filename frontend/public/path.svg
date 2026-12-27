@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 640" width="800" height="640" preserveAspectRatio="none" fill="none">
+  <defs>
+    <linearGradient id="sky" x1="0" x2="0" y2="1">
+      <stop stop-color="#e2f3eb" stop-opacity="0"/>
+      <stop offset=".46" stop-color="#ffefd1"/>
+    </linearGradient>
+    <linearGradient id="sun" x1="0" x2="0" y2="1">
+      <stop stop-color="#ffd17e"/><stop offset="1" stop-color="#ffe7ab"/>
+    </linearGradient>
+    <linearGradient id="hills" x1="0" x2=".7" y2="1">
+      <stop stop-color="#83c5ac"/><stop offset="1" stop-color="#449888"/>
+    </linearGradient>
+    <linearGradient id="field" x1=".8" x2=".4" y2="1">
+      <stop stop-color="#b0d991"/><stop offset=".65" stop-color="#70b285"/><stop offset="1" stop-color="#479775"/>
+    </linearGradient>
+    <linearGradient id="trail" x1=".25" x2=".5" y2="1">
+      <stop stop-color="#ffefb8"/><stop offset="1" stop-color="#f8c787"/>
+    </linearGradient>
+    <g id="pine">
+      <path d="M-2 0V-39H2V0Z" fill="#295d52"/>
+      <path d="M0-106 -18-63 -11-66 -24-36 -15-40 -30-10Q0-15 30-10L15-40 24-36 11-66 18-63Z" fill="currentColor"/>
+      <path d="M0-106 -18-63 -11-66 -24-36 -15-40 -30-10 -6-15Z" fill="#fff" opacity=".12"/>
+    </g>
+    <g id="bush">
+      <path d="M0 0Q-18-19-12-25Q-5-29 1-9Q-1-37 7-35T8-8Q18-31 24-24T9-2Z" fill="currentColor"/>
+    </g>
+    <path id="bird" d="M0 0Q10-3 16 5Q18-4 29-6" stroke="#396e65" stroke-width="2.4" stroke-linecap="round"/>
+    <g id="strokes" stroke="#ffefaf" stroke-linecap="round" stroke-width="2.3">
+      <path d="m0 0 8-1m5 5 18-2m-35 6 9-1"/>
+    </g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0H800V530H0Z"/>
+  <circle cx="588" cy="171" r="102" fill="#fff2c6" opacity=".42"/>
+  <circle cx="588" cy="171" r="78" fill="url(#sun)"/>
+  <g fill="#fff" opacity=".74">
+    <path d="M-16 151h240q-18-10-50-10-7-24-37-19-19-35-61-28-30 5-37 29-27-5-55 8Z"/>
+    <path d="M510 200h212q-23-15-62-15-10-19-37-14-20-28-46-13-13 7-19 23-34 3-48 19Z"/>
+    <path d="M281 216h88q-10-8-25-7-17-24-36-3-16 0-27 10Z"/>
+  </g>
+  <use href="#bird" transform="translate(350 157) rotate(8)"/>
+  <use href="#bird" transform="translate(400 134) scale(.72)"/>
+  <use href="#bird" transform="translate(409 178) scale(.54)"/>
+  <path fill="#b1d8c9" d="M0 181 158 233 233 208 344 266 468 215 570 253 719 159 800 183V378H0Z"/>
+  <path fill="#94c8ba" d="M800 161 722 151 621 225 566 246 478 287 394 276 281 246 156 264 0 192V402H800Z"/>
+  <path fill="#d6ead6" d="m721 151-69 53 40-18 14 2 15-16 52 9Z"/>
+  <path fill="url(#hills)" d="M0 170Q78 178 188 259T486 315L800 254V474H0Z"/>
+  <path fill="#579e8d" d="M800 197Q742 208 665 252T391 330Q266 343 183 381H800Z"/>
+  <g color="#418779">
+    <use href="#pine" transform="translate(725 260) scale(.4)"/>
+    <use href="#pine" transform="translate(741 254) scale(.51)"/>
+    <use href="#pine" transform="translate(775 247) scale(.69)"/>
+    <use href="#pine" transform="translate(802 250) scale(.56)"/>
+  </g>
+  <path d="M0 278Q177 250 327 343T800 367V541H0Z" fill="#47957e"/>
+  <path d="M0 321Q96 277 248 349T537 348V441H0Z" fill="#65ae8b"/>
+  <g color="#2a7767">
+    <use href="#pine" transform="translate(108 319) scale(.73)"/>
+    <use href="#pine" transform="translate(146 332) scale(.55)"/>
+    <use href="#pine" transform="translate(189 344) scale(.42)"/>
+    <use href="#pine" transform="translate(208 347) scale(.34)"/>
+  </g>
+  <path stroke="#36594c" stroke-width="4" stroke-linecap="round" d="M529 300V227"/>
+  <path fill="#e38246" d="M531 227q16-1 27 6t30 2l-11 12 11 15q-15 4-31-4t-26-4Z"/>
+  <path fill="url(#field)" d="M0 408C220 469 374 261 552 293S705 308 800 269V640H0Z"/>
+  <path fill="#328369" d="M800 370Q708 367 624 398T372 453L800 596Z"/>
+  <path fill="#8dc17d" d="M0 383C189 305 300 439 474 447S720 391 800 400V640H0Z"/>
+  <path fill="url(#trail)" d="M527 292C462 306 407 331 465 341S606 342 601 367C594 404 282 408 320 457C358 505 755 489 644 640H290C586 503 235 530 255 453C269 396 563 398 576 369C584 348 439 359 435 335C430 318 492 300 527 292Z"/>
+  <path d="M0 446C108 429 198 472 268 513S358 578 473 571Q483 588 290 640H0Z" fill="#509f78"/>
+  <path d="M0 498C151 477 255 622 391 598L301 640H0Z" fill="#348269"/>
+  <path d="M800 476Q689 468 571 545T410 640H800Z" fill="#287860"/>
+  <g color="#1e6959">
+    <use href="#pine" transform="translate(61 452) scale(1.94)"/>
+    <use href="#pine" transform="translate(144 467) scale(1.32)"/>
+    <use href="#pine" transform="translate(201 468) scale(.72)"/>
+    <use href="#pine" transform="translate(664 405) scale(.71)"/>
+    <use href="#pine" transform="translate(709 406) scale(1.21)"/>
+  </g>
+  <g opacity=".63">
+    <use href="#strokes" x="344" y="373"/><use href="#strokes" x="262" y="409"/>
+    <use href="#strokes" x="505" y="437"/><use href="#strokes" x="159" y="505"/>
+    <use href="#strokes" x="244" y="543"/><use href="#strokes" x="609" y="338"/>
+  </g>
+  <g transform="translate(194 530) rotate(-4)">
+    <ellipse rx="66" ry="8" fill="#306f55" opacity=".34"/>
+    <rect x="-6" y="-152" width="12" height="156" rx="3" fill="#6d5334"/>
+    <path d="M-32-143H66L83-129 67-114H-32Z" fill="#a66a35"/>
+    <path d="M-32-148H66L83-134 67-119H-32Z" fill="#ffcf7e"/>
+    <path d="M-65-104H23V-76H-65L-80-90Z" fill="#bc783d"/>
+    <path d="M-65-108H23V-80H-65L-80-94Z" fill="#ffdd93"/>
+    <path d="M31-134H56m-7-6 7 6-7 6M-48-88l-7-6 7-6m-7 6h23" stroke="#8e5528" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <use href="#bush" x="11" y="6" color="#24654f"/>
+    <use href="#bush" transform="translate(-12 6) scale(-.74 .76)" color="#347a54"/>
+  </g>
+  <use href="#pine" transform="translate(785 506) scale(2.32)" color="#175e51"/>
+  <use href="#pine" transform="translate(691 542) scale(1.24)" color="#155c4e"/>
+  <use href="#pine" transform="translate(22 542) scale(2.46)" color="#15594d"/>
+  <path d="M0 509Q90 478 149 578Q223 562 303 640H0ZM800 453Q722 459 702 556Q592 544 530 640H800Z" fill="#125b4d"/>
+  <g color="#368168">
+    <use href="#bush" transform="translate(94 576) scale(1.36)"/>
+    <use href="#bush" transform="translate(248 618) scale(.84)"/>
+    <use href="#bush" transform="translate(743 527) scale(-1.53 1.53)"/>
+    <use href="#bush" transform="translate(596 613) scale(-1 1.1)"/>
+  </g>
+  <path fill="#104c44" d="M0 554Q89 533 157 640H0ZM800 522Q702 523 638 640H800Z"/>
+</svg>

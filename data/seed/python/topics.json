@@ -1,0 +1,10 @@
+[
+  {"code": "py.files", "name": "列出门店文件", "description": "用 Path.glob 找到当前输入目录下的 xlsx 文件，避开临时文件。", "minutes": 10, "difficulty": 1},
+  {"code": "py.read", "name": "读取 Excel", "description": "读取指定工作表，查看列名和行数。", "minutes": 15, "difficulty": 1},
+  {"code": "py.dict", "name": "字典映射", "description": "用键值对表达原名与标准列名的关系。", "minutes": 8, "difficulty": 1},
+  {"code": "py.rename", "name": "统一表头", "description": "对照不同门店的表头，辨别同义字段并改名。", "minutes": 12, "difficulty": 2},
+  {"code": "py.select", "name": "按列名筛选", "description": "只选择所需列，检查缺失或重复的列，避免按位置误配。", "minutes": 10, "difficulty": 2},
+  {"code": "py.concat", "name": "纵向合并", "description": "将所有门店表按行拼接，重建索引。", "minutes": 15, "difficulty": 2},
+  {"code": "py.check", "name": "核对汇总", "description": "检查明细行数、各店归属和销售额合计。", "minutes": 10, "difficulty": 2},
+  {"code": "py.export", "name": "写出工作表", "description": "将明细输出到源目录之外，不写入行索引，再次运行。", "minutes": 10, "difficulty": 2}
+]

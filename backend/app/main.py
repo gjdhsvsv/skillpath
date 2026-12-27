@@ -1,0 +1,91 @@
+import logging
+from contextlib import asynccontextmanager
+from uuid import uuid4
+
+from fastapi import FastAPI, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import SQLAlchemyError
+from starlette.exceptions import HTTPException
+from starlette.middleware.base import RequestResponseEndpoint
+
+from app import auth, workspace
+from app.config import Settings
+from app.http import Problem
+
+logger = logging.getLogger("skillpath")
+
+
+def failure(request: Request, error: Problem) -> JSONResponse:
+    return JSONResponse(
+        status_code=error.status,
+        content={
+            "error": {
+                "code": error.code,
+                "message": error.message,
+                "retryable": error.status in {429, 503},
+            },
+            "trace_id": request.state.trace_id,
+        },
+        headers={"Retry-After": str(error.retry_after)} if error.retry_after else {},
+    )
+
+
+def create_app(settings: Settings) -> FastAPI:
+    engine = settings.engine()
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        yield
+        engine.dispose()
+
+    api = FastAPI(
+        title="SkillPath",
+        version="0.1.0",
+        lifespan=lifespan,
+        docs_url="/api/v1/docs",
+        redoc_url=None,
+        openapi_url="/api/v1/openapi.json",
+    )
+    api.state.settings = settings
+    api.state.engine = engine
+    api.state.cookie = f"skillpath_{settings.environment}"
+    api.state.login_limit = auth.LoginLimit()
+    api.include_router(auth.router, prefix="/api/v1")
+    api.include_router(workspace.router, prefix="/api/v1")
+
+    @api.middleware("http")
+    async def trace(request: Request, call_next: RequestResponseEndpoint) -> Response:
+        request.state.trace_id = uuid4().hex
+        try:
+            response = await call_next(request)
+        except SQLAlchemyError as error:
+            logger.error("Database error %s %s", request.state.trace_id, type(error).__name__)
+            response = failure(
+                request, Problem(503, "SERVICE_UNAVAILABLE", "数据库暂不可用，请稍后重试。")
+            )
+        except Exception as error:
+            logger.error("Request error %s %s", request.state.trace_id, type(error).__name__)
+            response = failure(request, Problem(500, "INTERNAL_ERROR", "处理失败，请稍后重试。"))
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Request-ID"] = request.state.trace_id
+        return response
+
+    @api.exception_handler(Problem)
+    async def problem(request: Request, error: Problem) -> JSONResponse:
+        return failure(request, error)
+
+    @api.exception_handler(RequestValidationError)
+    async def invalid(request: Request, _: RequestValidationError) -> JSONResponse:
+        return failure(request, Problem(422, "VALIDATION_FAILED", "请检查输入内容。"))
+
+    @api.exception_handler(HTTPException)
+    async def http_error(request: Request, error: HTTPException) -> JSONResponse:
+        if error.status_code == 404:
+            return failure(request, Problem(404, "NOT_FOUND", "没有找到请求的内容。"))
+        return failure(request, Problem(error.status_code, "INVALID_REQUEST", "请检查请求格式。"))
+
+    return api
+
+
+app = create_app(Settings.load())

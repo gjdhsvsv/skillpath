@@ -2,7 +2,9 @@
 
 SkillPath 帮助自主学习者选择合适的课程、视频和教材，把多个学习目标安排进同一份日历，并根据实际学习进度和遇到的困难调整计划。
 
-**设计已冻结 · 2026 年 12 月 27 日**　12 份设计文档与 V0.1 实施方案构成开发基线。下一步按原型范围实现 Python 合并月报案例。新想法留到试用后评估。应用尚未开发，暂无可运行程序。
+**当前进度 · V0.1 / M1**　可以在 Windows 本机登录、退出、恢复会话、查看个人工作台和下载月报练习。演示使用两个独立的合成账号。目标创建、自动选材、排程、计时和外部 AI 尚未开放。
+
+[本机启动](#run) · [M1 验证记录与素材清单](docs/m1-verification.md)
 
 [V0.1 最小原型实施方案](docs/v0.1-implementation-plan.md) · [产品设计](docs/01-product-design.md) · [学习流程图](docs/diagrams/03-learning-flow.svg) · [开发路线](docs/12-roadmap.md#milestones) · [首版验收](docs/10-test-plan.md#release)
 
@@ -10,7 +12,7 @@ SkillPath 帮助自主学习者选择合适的课程、视频和教材，把多�
 
 > 我每个月都要合并十几份 Excel 表格，想学会用 Python 自动完成。平时晚上能学一小时，今天只有手机和 15 分钟。
 
-首版围绕这类具体学习目标设计。学习者可以直接选预设目标，查看推荐的第一节课和理由。今天只有手机时，系统可以安排短时复习，把需要电脑的表格练习留到合适的时段。学习者只需反馈完成情况，就能留下进度，下次从上次的位置继续。
+首版计划围绕这类具体学习目标设计。学习者可以直接选预设目标，查看推荐的第一节课和理由。今天只有手机时，系统可以安排短时复习，把需要电脑的表格练习留到合适的时段。学习者只需反馈完成情况，就能留下进度，下次从上次的位置继续。
 
 ## 产品设计
 
@@ -25,22 +27,61 @@ SkillPath 帮助自主学习者选择合适的课程、视频和教材，把多�
 
 | 版本 | 计划交付 | 当前状态 |
 | --- | --- | --- |
-| V0.1 核心原型 | M1～M5 各取最小步骤，走通月报案例、一次双目标重排及四项实验。M2 首次接入真实模型 | 设计冻结，待开发 |
+| V0.1 核心原型 | M1～M5 各取最小步骤，走通月报案例、一次双目标重排及四项实验。M2 首次接入真实模型 | M1 可运行，素材待人工复核 |
 | V1.0 受邀多用户首版 | 原型后补齐各组需求，M6 统测多目标、管理、个人数据与运行能力，逐项验证 53 项必须需求 | 待开发与验收 |
 | 后续版本 | 优先改善中断恢复与资源匹配，再评估跨平台进度同步和多维度学习评估 | 按试用结果调整 |
 
-第一个开发任务是[演示账号登录与空工作台](docs/12-roadmap.md#start)。长期方向是连接已有课程、视频、教材和实践项目的个人学习助手。用户可以关闭外部 AI，继续使用预设、推荐规则、计划和记录。
+2026 年 12 月 27 日冻结的 12 份主文档与 V0.1 实施方案是设计基线。以下命令适用于当前 M1，设计文档中后续里程碑的命令随开发逐步开放。
 
-## 安装与运行
+## 安装与运行 <a id="run"></a>
 
-当前只需用支持 Markdown 和 SVG 的阅读器打开本仓库。以下是应用实现后的运行约定。仓库尚无前后端源码、依赖锁文件、启动脚本或镜像，部署文档中的示例命令暂时不能直接执行。
+### 本机演示
 
-| 用途 | 计划使用的环境与启动方式 |
-| --- | --- |
-| [V0.1 本机演示](docs/11-deployment.md#prototype) | 用独立 demo 库显式导入空白和双目标两个学习者。本机运行 FastAPI、Worker 和 Vue，Docker 运行 PostgreSQL |
-| [Windows 本地开发](docs/11-deployment.md#development) | 准备 Git、Docker Compose、Python 与 uv、Node.js 与 npm。普通开发使用独立 dev 库，不导入演示账号 |
-| [V1.0 本地演示](docs/11-deployment.md#demo) | 用 Docker Compose 加载演示数据并在本机开放网页入口。无密钥可以走规则路径，真实模型演示另需有效配置与授权 |
-| [Linux 受邀运行](docs/11-deployment.md#production) | 使用 Nginx、Web、Worker 和 PostgreSQL，在独立配置下启用 HTTPS、监控、备份与恢复 |
+准备 Windows PowerShell、已启动的 Docker Desktop（Linux 容器与 Compose）、Python 3.12、uv、Node.js 24 和 npm。首次运行需要联网。无需模型密钥。以下命令均在 `skillpath-srs` 仓库根目录执行。
+
+如果本机没有 uv，可先安装一份仓库专用的工具。已有 uv 时可跳过。
+
+```powershell
+py -m pip install --target .\.tools\uv uv==0.14.0
+```
+
+启动演示。脚本准备本机凭据、安装锁定的依赖、创建独立的 PostgreSQL 17 数据库、执行迁移、显式载入演示账号并生成练习包。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\ops\start.ps1
+```
+
+等待 API 启动后，打开 [SkillPath 工作台](http://127.0.0.1:5173/)。使用该回环地址登录。前端将 `/api` 代理到本机 8000 端口。可查看 [API 文档](http://127.0.0.1:8000/api/v1/docs)。
+
+| 用户名 | 登录后可检查的内容 | 在自己的 PowerShell 中查看密码 |
+| --- | --- | --- |
+| learner | 空白工作台，无档案填写要求，可查看练习素材 | `Get-Content "$HOME\.skillpath\skillpath-demo-v01\learner"` |
+| planner | 两个预置目标，读表任务共享，最近记录只显示一次 30 分钟 | `Get-Content "$HOME\.skillpath\skillpath-demo-v01\planner"` |
+
+在不同浏览器配置文件中分别登录，或退出后再换账号。同一浏览器的普通标签页共享登录。密码首次随机生成，重复启动保留原账号和数据。请勿将用户目录下的凭据、环境文件或数据库卷加入仓库。
+
+按 Ctrl+C 停止前后端。数据库保留数据卷，可另行停止。下次仍执行同一启动命令。
+
+```powershell
+docker compose --env-file .env.demo.v01 -f compose.yaml -f compose.dev.yaml stop db
+```
+
+### 开发与测试
+
+```powershell
+# 准备普通开发库。不会创建演示账号
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\ops\start.ps1 -Environment dev -PrepareOnly
+
+# 使用独立测试库运行后端与前端测试，并进行类型检查和构建
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\ops\start.ps1 -Environment test
+
+# 保持 demo 运行，在另一个终端用本机 Chrome 验证登录、隔离和下载
+npm.cmd --prefix frontend run test:e2e
+```
+
+三套数据库都仅绑定 127.0.0.1，演示、开发、测试分别使用 55432、55433、55434。前后端共用 5173 和 8000，同一时间启动一套。若启动器报告端口占用，先检查已有进程。不要删除数据卷或覆盖凭据来解决连接问题。
+
+M1 仅供本机合成数据演示。素材以预览状态载入，尚未正式发布。后续能力见[里程碑](docs/12-roadmap.md#milestones)。
 
 ## 设计文档
 

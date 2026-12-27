@@ -1,0 +1,13 @@
+[
+  {"item_code": "glob", "topic_code": "py.files", "coverage": "practice", "guidance": "列出输入目录下全部工作簿，排除以 ~$ 开头的临时文件。"},
+  {"item_code": "dict", "topic_code": "py.dict", "coverage": "concept", "guidance": "把两个同义列名分别写成字典的键，指向同一列名。"},
+  {"item_code": "io", "topic_code": "py.read", "coverage": "practice", "guidance": "打开跟练工作簿，打印表头和行数。"},
+  {"item_code": "io", "topic_code": "py.export", "coverage": "practice", "guidance": "用 to_excel 写一份汇总，在输入目录外打开复查。"},
+  {"item_code": "read-excel", "topic_code": "py.read", "coverage": "practice", "guidance": "分别打印门店表格的 columns 和 shape，核对工作表。"},
+  {"item_code": "subset", "topic_code": "py.select", "coverage": "practice", "guidance": "打乱一份表的列顺序，按列名取出日期、门店和金额。"},
+  {"item_code": "statistics", "topic_code": "py.check", "coverage": "practice", "guidance": "对照源文件核实合并后的明细行数，按门店计算并复核金额合计。"},
+  {"item_code": "rename", "topic_code": "py.rename", "coverage": "practice", "guidance": "建立同义词映射，统一金额列名，遇到未知列名时先核对含义。"},
+  {"item_code": "concat", "topic_code": "py.concat", "coverage": "practice", "guidance": "把全部已统一字段的明细纵向拼接，检查重复表头和索引。"},
+  {"item_code": "write-excel", "topic_code": "py.export", "coverage": "practice", "guidance": "写出时排除索引，替换为新的一组输入再运行一次。"},
+  {"item_code": "load", "topic_code": "py.read", "coverage": "concept", "guidance": "用另一种读表方式查看工作表名称，了解工作簿结构。"}
+]

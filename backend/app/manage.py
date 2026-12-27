@@ -1,0 +1,116 @@
+"""Local database preparation. The API never connects as postgres."""
+
+import argparse
+from collections.abc import Sequence
+
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import Connection, text
+from sqlalchemy.exc import SQLAlchemyError
+
+from app.catalog import Catalog
+from app.config import ROOT, Settings
+from app.exercises import build_exercises
+from app.seed import insert_catalog, insert_demo
+
+
+def grant_runtime(db: Connection, settings: Settings) -> None:
+    # The bind parameter stays out of the DDL text. Never rotate an existing role at startup.
+    db.execute(
+        text("SELECT set_config('skillpath.runtime_password', :password, true)"),
+        {"password": settings.secret("db_password")},
+    )
+    db.execute(
+        text("""
+        DO $grant$
+        BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'skillpath_app') THEN
+                EXECUTE format('CREATE ROLE skillpath_app LOGIN PASSWORD %L',
+                               current_setting('skillpath.runtime_password'));
+            END IF;
+        END $grant$;
+        GRANT USAGE ON SCHEMA public TO skillpath_app;
+        GRANT SELECT ON users, goals, tasks, task_goals, task_links, study_records,
+                        topics, topic_edges, resources, resource_items, item_topics,
+                        goal_templates TO skillpath_app;
+        GRANT SELECT, INSERT, UPDATE (revoked_at) ON login_sessions TO skillpath_app;
+    """)
+    )
+
+
+def bootstrap(settings: Settings, sample: str | None = None) -> dict[str, int]:
+    if sample is not None and (settings.environment != "demo" or sample != "prototype"):
+        raise ValueError("--sample prototype 只用于独立 demo 环境。")
+    catalog = Catalog.load()
+    admin = settings.engine(admin=True)
+    try:
+        with admin.begin() as db:
+            db.execute(text("SELECT pg_advisory_xact_lock(71810401)"))
+            if db.scalar(text("SELECT current_database()")) != settings.database:
+                raise ValueError("数据库与当前配置不符。")
+            config = Config(str(ROOT / "backend/alembic.ini"))
+            config.attributes["connection"] = db
+            command.upgrade(config, "head")
+            grant_runtime(db, settings)
+            insert_catalog(db, catalog)
+            if sample:
+                insert_demo(db, settings)
+            counts = {
+                name: db.execute(text(f"SELECT count(*) FROM {name}")).scalar_one()
+                for name in (
+                    "users",
+                    "goals",
+                    "tasks",
+                    "study_records",
+                    "topics",
+                    "resources",
+                    "resource_items",
+                    "goal_templates",
+                )
+            }
+    finally:
+        admin.dispose()
+
+    runtime = settings.engine()
+    try:
+        with runtime.connect() as db:
+            db.execute(text("SELECT id FROM users LIMIT 1"))
+    finally:
+        runtime.dispose()
+    return counts
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    parser = argparse.ArgumentParser()
+    commands = parser.add_subparsers(dest="action", required=True)
+    init = commands.add_parser("bootstrap")
+    init.add_argument("--sample", choices=["prototype"])
+    commands.add_parser("check-seed")
+    commands.add_parser("exercises")
+    args = parser.parse_args(argv)
+    if args.action == "check-seed":
+        pack = Catalog.load()
+        print(pack.version, "· 本地预览，待人工审核")
+        for item in pack.items:
+            print(f"{item.title} ({item.minutes} min) {item.url}")
+        return
+    if args.action == "exercises":
+        build_exercises()
+        print("已生成四组练习输入。")
+        return
+    settings = Settings.load()
+    counts = bootstrap(settings, args.sample)
+    if args.sample:
+        build_exercises()
+    print(settings.database, " ".join(f"{key}={value}" for key, value in counts.items()))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, OSError) as error:
+        raise SystemExit(str(error)) from None
+    except SQLAlchemyError as error:
+        raise SystemExit(
+            f"数据库初始化失败 ({type(error).__name__})，请检查容器、凭据与迁移。"
+        ) from None

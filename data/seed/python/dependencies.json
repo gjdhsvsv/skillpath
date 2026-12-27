@@ -1,0 +1,9 @@
+[
+  {"from_code": "py.files", "to_code": "py.read", "kind": "required"},
+  {"from_code": "py.read", "to_code": "py.rename", "kind": "required"},
+  {"from_code": "py.dict", "to_code": "py.rename", "kind": "required"},
+  {"from_code": "py.rename", "to_code": "py.select", "kind": "required"},
+  {"from_code": "py.select", "to_code": "py.concat", "kind": "required"},
+  {"from_code": "py.concat", "to_code": "py.check", "kind": "required"},
+  {"from_code": "py.check", "to_code": "py.export", "kind": "required"}
+]

@@ -1,0 +1,77 @@
+{
+  "version": "prototype-1",
+  "week_start": "2026-12-21",
+  "weekdays": [
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "start_time": "19:00",
+  "end_time": "20:00",
+  "goals": {
+    "A": {
+      "title": "分析销售数据",
+      "criteria": "按门店筛选销售明细，独立完成分组汇总。"
+    },
+    "B": {
+      "title": "合并 Excel 月报",
+      "criteria": "独立合并指定目录的门店月报，核对明细和总额，新增一家门店后原脚本仍然可用。"
+    }
+  },
+  "tasks": [
+    {
+      "code": "T1",
+      "title": "读取表格",
+      "minutes": 30,
+      "day": 1,
+      "goals": [
+        "A",
+        "B"
+      ],
+      "completed": true
+    },
+    {
+      "code": "T2",
+      "title": "筛选数据",
+      "minutes": 45,
+      "day": 2,
+      "goals": [
+        "A"
+      ],
+      "after": "T1"
+    },
+    {
+      "code": "T3",
+      "title": "写入工作表",
+      "minutes": 45,
+      "day": 3,
+      "goals": [
+        "B"
+      ],
+      "after": "T1",
+      "locked": true
+    },
+    {
+      "code": "T4",
+      "title": "分组汇总",
+      "minutes": 60,
+      "day": 4,
+      "goals": [
+        "A"
+      ],
+      "after": "T2"
+    },
+    {
+      "code": "T5",
+      "title": "批量导出",
+      "minutes": 60,
+      "day": 5,
+      "goals": [
+        "B"
+      ],
+      "after": "T3"
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+[
+  {"code": "python", "title": "Python 3.12 中文文档", "kind": "reference", "url": "https://docs.python.org/zh-cn/3.12/", "language": "zh-CN", "cost": 0, "currency": "CNY", "checked_on": "2026-12-27", "status": "preview"},
+  {"code": "pandas-start", "title": "pandas 入门教程", "kind": "tutorial", "url": "https://pandas.pydata.org/docs/getting_started/intro_tutorials/", "language": "en", "cost": 0, "currency": "CNY", "checked_on": "2026-12-27", "status": "preview"},
+  {"code": "pandas-api", "title": "pandas API 参考", "kind": "reference", "url": "https://pandas.pydata.org/docs/reference/", "language": "en", "cost": 0, "currency": "CNY", "checked_on": "2026-12-27", "status": "preview"},
+  {"code": "openpyxl", "title": "openpyxl 入门教程", "kind": "tutorial", "url": "https://openpyxl.readthedocs.io/en/stable/tutorial.html", "language": "en", "cost": 0, "currency": "CNY", "checked_on": "2026-12-27", "status": "preview"}
+]

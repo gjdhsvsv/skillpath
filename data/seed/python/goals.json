@@ -1,0 +1,41 @@
+[
+  {
+    "code": "excel-monthly",
+    "title": "合并 Excel 月报",
+    "criteria": "独立合并指定目录的门店月报，核对明细和总额，新增一家门店后原脚本仍然可用。",
+    "stages": [
+      {
+        "title": "读取工作表",
+        "topics": [
+          "py.files",
+          "py.read"
+        ],
+        "milestone": "列出所有输入文件，能指出日期、门店、金额及各表的行数。"
+      },
+      {
+        "title": "统一字段",
+        "topics": [
+          "py.dict",
+          "py.rename",
+          "py.select"
+        ],
+        "milestone": "能解释同义列名，列的顺序变化后仍可正确取值。"
+      },
+      {
+        "title": "合并与核对",
+        "topics": [
+          "py.concat",
+          "py.check"
+        ],
+        "milestone": "逐行检查归属，无重复表头或遗漏，能够解释总额校验。"
+      },
+      {
+        "title": "写出与复用",
+        "topics": [
+          "py.export"
+        ],
+        "milestone": "输出到输入目录外，追加门店后不修改脚本即可复跑。"
+      }
+    ]
+  }
+]

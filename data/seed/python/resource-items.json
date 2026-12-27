@@ -1,0 +1,12 @@
+[
+  {"code": "glob", "resource_code": "python", "title": "pathlib · Path.glob", "position": 1, "minutes": 10, "device": "computer", "url": "https://docs.python.org/zh-cn/3.12/library/pathlib.html#pathlib.Path.glob"},
+  {"code": "dict", "resource_code": "python", "title": "数据结构 · 5.5 字典", "position": 2, "minutes": 8, "device": "any", "url": "https://docs.python.org/zh-cn/3.12/tutorial/datastructures.html#dictionaries"},
+  {"code": "io", "resource_code": "pandas-start", "title": "How do I read and write tabular data? · Excel", "position": 1, "minutes": 15, "device": "computer", "url": "https://pandas.pydata.org/docs/getting_started/intro_tutorials/02_read_write.html"},
+  {"code": "subset", "resource_code": "pandas-start", "title": "How do I select a subset of a DataFrame? · Select columns", "position": 2, "minutes": 10, "device": "computer", "url": "https://pandas.pydata.org/docs/getting_started/intro_tutorials/03_subset_data.html"},
+  {"code": "statistics", "resource_code": "pandas-start", "title": "How to calculate summary statistics · Aggregation", "position": 3, "minutes": 10, "device": "computer", "url": "https://pandas.pydata.org/docs/getting_started/intro_tutorials/06_calculate_statistics.html"},
+  {"code": "read-excel", "resource_code": "pandas-api", "title": "pandas.read_excel · Examples", "position": 1, "minutes": 12, "device": "computer", "url": "https://pandas.pydata.org/docs/reference/api/pandas.read_excel.html"},
+  {"code": "rename", "resource_code": "pandas-api", "title": "DataFrame.rename · Rename columns", "position": 2, "minutes": 12, "device": "computer", "url": "https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.rename.html"},
+  {"code": "concat", "resource_code": "pandas-api", "title": "pandas.concat · Combine DataFrame objects", "position": 3, "minutes": 15, "device": "computer", "url": "https://pandas.pydata.org/docs/reference/api/pandas.concat.html"},
+  {"code": "write-excel", "resource_code": "pandas-api", "title": "DataFrame.to_excel · Parameters and Examples", "position": 4, "minutes": 10, "device": "computer", "url": "https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.to_excel.html"},
+  {"code": "load", "resource_code": "openpyxl", "title": "Loading from a file", "position": 1, "minutes": 8, "device": "computer", "url": "https://openpyxl.readthedocs.io/en/stable/tutorial.html#loading-from-a-file"}
+]

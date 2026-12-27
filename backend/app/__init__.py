@@ -1,0 +1,1 @@
+"""SkillPath local prototype."""
