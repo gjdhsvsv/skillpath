@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1064" viewBox="0 0 1200 1064" role="img" aria-labelledby="title desc" xml:lang="zh-CN">
+<title id="title">SkillPath · 知识、证据与资源映射 ER 图</title>
+<desc id="desc">公共知识点与资源项通过映射关联。个人知识现状保留关键变化历史和独立依据。</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#496879"/></marker><marker id="ok" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#096c60"/></marker><marker id="alt" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#255ca0"/></marker><marker id="warn" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#97510d"/></marker><marker id="tri" markerWidth="13" markerHeight="13" refX="11" refY="6" orient="auto" viewBox="0 0 12 12">
+<path d="M1 1 L11 6 L1 11 Z" fill="#fff" stroke="#496879"/></marker></defs>
+<g font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, WenQuanYi Micro Hei, sans-serif">
+<rect x="0" y="0" width="1200" height="1064" rx="0" fill="#f7fafc" stroke="none" stroke-width="0"/>
+<rect x="34" y="28" width="6" height="46" rx="3" fill="#096c60" stroke="none" stroke-width="0"/>
+<text x="56" y="59" text-anchor="start" font-size="31" fill="#123449" font-weight="700">知识、证据与资源映射 ER 图</text>
+<text x="1164" y="52" text-anchor="end" font-size="16" fill="#096c60" font-weight="700">SKILLPATH    /    DATABASE    14</text>
+<path d="M34 94 H1166" stroke="#c9dbe1" stroke-width="1.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="36" y="128" text-anchor="start" font-size="16" fill="#445f70" font-weight="500">箭头由被引用表指向引用表。关系按起点、终点标注，N 表示零到多条，虚线表示逻辑依赖。</text>
+<rect x="40" y="156" width="292" height="132" rx="12" fill="#ffffff" stroke="#c9dbe1" stroke-width="1.6"/>
+<text x="186" y="189" text-anchor="middle" font-size="19" fill="#123449" font-weight="700">审核单</text>
+<text x="186" y="218" text-anchor="middle" font-size="18" fill="#123449" font-weight="600">content_reviews</text>
+<path d="M60 234 h252" stroke="#c9dbe1" stroke-width="1.3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="186" y="265" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">FK  resource_id  ·  domain_id</text>
+<rect x="454" y="156" width="292" height="132" rx="12" fill="#ebf3ff" stroke="#92b3db" stroke-width="1.6"/>
+<text x="600" y="189" text-anchor="middle" font-size="19" fill="#255ca0" font-weight="700">资源</text>
+<text x="600" y="218" text-anchor="middle" font-size="18" fill="#255ca0" font-weight="600">resources</text>
+<path d="M474 234 h252" stroke="#92b3db" stroke-width="1.3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="600" y="265" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">FK  owner_id  ·  scope</text>
+<rect x="868" y="156" width="292" height="132" rx="12" fill="#ebf3ff" stroke="#92b3db" stroke-width="1.6"/>
+<text x="1014" y="189" text-anchor="middle" font-size="19" fill="#255ca0" font-weight="700">章节与资源项</text>
+<text x="1014" y="218" text-anchor="middle" font-size="18" fill="#255ca0" font-weight="600">resource_items</text>
+<path d="M888 234 h252" stroke="#92b3db" stroke-width="1.3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="1014" y="265" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">FK  resource_id  ·  parent_id</text>
+<rect x="40" y="368" width="292" height="132" rx="12" fill="#ffffff" stroke="#c9dbe1" stroke-width="1.6"/>
+<text x="186" y="401" text-anchor="middle" font-size="19" fill="#123449" font-weight="700">学习领域</text>
+<text x="186" y="430" text-anchor="middle" font-size="18" fill="#123449" font-weight="600">domains</text>
+<path d="M60 446 h252" stroke="#c9dbe1" stroke-width="1.3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="186" y="477" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">PK  id  ·  version</text>
+<rect x="454" y="368" width="292" height="132" rx="12" fill="#e7f5f0" stroke="#7bbbaa" stroke-width="1.6"/>
+<text x="600" y="401" text-anchor="middle" font-size="19" fill="#096c60" font-weight="700">公共知识点</text>
+<text x="600" y="430" text-anchor="middle" font-size="18" fill="#096c60" font-weight="600">topics</text>
+<path d="M474 446 h252" stroke="#7bbbaa" stroke-width="1.3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="600" y="477" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">FK  domain_id</text>
+<rect x="868" y="368" width="292" height="132" rx="12" fill="#e7f5f0" stroke="#7bbbaa" stroke-width="1.6"/>
+<text x="1014" y="401" text-anchor="middle" font-size="19" fill="#096c60" font-weight="700">知识覆盖</text>
+<text x="1014" y="430" text-anchor="middle" font-size="18" fill="#096c60" font-weight="600">item_topics</text>
+<path d="M888 446 h252" stroke="#7bbbaa" stroke-width="1.3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="1014" y="477" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">FK  topic_id  ·  item_id</text>
+<rect x="40" y="580" width="292" height="132" rx="12" fill="#ffffff" stroke="#c9dbe1" stroke-width="1.6"/>
+<text x="186" y="613" text-anchor="middle" font-size="19" fill="#123449" font-weight="700">知识关系</text>
+<text x="186" y="642" text-anchor="middle" font-size="18" fill="#123449" font-weight="600">topic_edges</text>
+<path d="M60 658 h252" stroke="#c9dbe1" stroke-width="1.3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="186" y="689" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">FK  from_id  ·  to_id</text>
+<rect x="454" y="580" width="292" height="132" rx="12" fill="#e7f5f0" stroke="#7bbbaa" stroke-width="1.6"/>
+<text x="600" y="613" text-anchor="middle" font-size="19" fill="#096c60" font-weight="700">个人知识现状</text>
+<text x="600" y="642" text-anchor="middle" font-size="18" fill="#096c60" font-weight="600">topic_progress</text>
+<path d="M474 658 h252" stroke="#7bbbaa" stroke-width="1.3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="600" y="689" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">UK  user_id  +  topic_id</text>
+<rect x="868" y="580" width="292" height="132" rx="12" fill="#ebf3ff" stroke="#92b3db" stroke-width="1.6"/>
+<text x="1014" y="613" text-anchor="middle" font-size="19" fill="#255ca0" font-weight="700">知识变化历史</text>
+<text x="1014" y="642" text-anchor="middle" font-size="18" fill="#255ca0" font-weight="600">progress_changes</text>
+<path d="M888 658 h252" stroke="#92b3db" stroke-width="1.3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="1014" y="689" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">FK  progress_id  ·  seq</text>
+<rect x="40" y="792" width="292" height="132" rx="12" fill="#ffffff" stroke="#c9dbe1" stroke-width="1.6"/>
+<text x="186" y="825" text-anchor="middle" font-size="19" fill="#123449" font-weight="700">正式学习记录</text>
+<text x="186" y="854" text-anchor="middle" font-size="18" fill="#123449" font-weight="600">study_records</text>
+<path d="M60 870 h252" stroke="#c9dbe1" stroke-width="1.3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="186" y="901" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">PK  id</text>
+<rect x="454" y="792" width="292" height="132" rx="12" fill="#e7f5f0" stroke="#7bbbaa" stroke-width="1.6"/>
+<text x="600" y="825" text-anchor="middle" font-size="19" fill="#096c60" font-weight="700">知识依据</text>
+<text x="600" y="854" text-anchor="middle" font-size="18" fill="#096c60" font-weight="600">topic_evidence</text>
+<path d="M474 870 h252" stroke="#7bbbaa" stroke-width="1.3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="600" y="901" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">FK  progress_id  ·  change_id</text>
+<rect x="868" y="792" width="292" height="132" rx="12" fill="#ffffff" stroke="#c9dbe1" stroke-width="1.6"/>
+<text x="1014" y="825" text-anchor="middle" font-size="19" fill="#123449" font-weight="700">成果档案</text>
+<text x="1014" y="854" text-anchor="middle" font-size="18" fill="#123449" font-weight="600">outcomes</text>
+<path d="M888 870 h252" stroke="#c9dbe1" stroke-width="1.3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="1014" y="901" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">PK  id</text>
+<path d="M454 222 H333" stroke="#496879" stroke-width="2.05" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<path d="M186 368 V289" stroke="#496879" stroke-width="2.05" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<path d="M746 222 H867" stroke="#496879" stroke-width="2.05" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<path d="M1014 288 V367" stroke="#496879" stroke-width="2.05" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<path d="M746 434 H867" stroke="#496879" stroke-width="2.05" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<path d="M332 434 H453" stroke="#496879" stroke-width="2.05" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<path d="M489 500 V538 H186 V579" stroke="#496879" stroke-width="2.05" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<path d="M600 500 V579" stroke="#496879" stroke-width="2.05" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<path d="M746 646 H867" stroke="#496879" stroke-width="2.05" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<path d="M600 712 V791" stroke="#496879" stroke-width="2.05" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<path d="M1014 712 V752 H707 V791" stroke="#496879" stroke-width="2.05" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<path d="M332 858 H453" stroke="#496879" stroke-width="2.05" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<path d="M868 858 H747" stroke="#496879" stroke-width="2.05" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<rect x="347.5" y="209" width="91" height="26" rx="5" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="393" y="227" text-anchor="middle" font-size="15" fill="#445f70" font-weight="600">0..1 ∶ N</text>
+<rect x="140.5" y="315" width="91" height="26" rx="5" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="186" y="333" text-anchor="middle" font-size="15" fill="#445f70" font-weight="600">0..1 ∶ N</text>
+<rect x="775" y="209" width="64" height="26" rx="5" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="807" y="227" text-anchor="middle" font-size="15" fill="#445f70" font-weight="600">1 ∶ N</text>
+<rect x="982" y="315" width="64" height="26" rx="5" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="1014" y="333" text-anchor="middle" font-size="15" fill="#445f70" font-weight="600">1 ∶ N</text>
+<rect x="775" y="421" width="64" height="26" rx="5" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="807" y="439" text-anchor="middle" font-size="15" fill="#445f70" font-weight="600">1 ∶ N</text>
+<rect x="361" y="421" width="64" height="26" rx="5" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="393" y="439" text-anchor="middle" font-size="15" fill="#445f70" font-weight="600">1 ∶ N</text>
+<rect x="288" y="525" width="100" height="26" rx="5" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="338" y="543" text-anchor="middle" font-size="15" fill="#445f70" font-weight="600">1 ∶ N × 2</text>
+<rect x="568" y="527" width="64" height="26" rx="5" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="600" y="545" text-anchor="middle" font-size="15" fill="#445f70" font-weight="600">1 ∶ N</text>
+<rect x="775" y="633" width="64" height="26" rx="5" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="807" y="651" text-anchor="middle" font-size="15" fill="#445f70" font-weight="600">1 ∶ N</text>
+<rect x="568" y="739" width="64" height="26" rx="5" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="600" y="757" text-anchor="middle" font-size="15" fill="#445f70" font-weight="600">1 ∶ N</text>
+<rect x="806.5" y="739" width="91" height="26" rx="5" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="852" y="757" text-anchor="middle" font-size="15" fill="#445f70" font-weight="600">0..1 ∶ N</text>
+<rect x="347.5" y="845" width="91" height="26" rx="5" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="393" y="863" text-anchor="middle" font-size="15" fill="#445f70" font-weight="600">0..1 ∶ N</text>
+<rect x="761.5" y="845" width="91" height="26" rx="5" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="807" y="863" text-anchor="middle" font-size="15" fill="#445f70" font-weight="600">0..1 ∶ N</text>
+<rect x="36" y="988" width="1128" height="52" rx="11" fill="#edf3f6" stroke="none" stroke-width="1.6"/>
+<text x="600" y="1021" text-anchor="middle" font-size="17" fill="#445f70" font-weight="500">知识关系的两个端点都引用知识点。依据还可来自日志或自述，保留依据不要求改变当前等级。</text>
+</g>
+</svg>

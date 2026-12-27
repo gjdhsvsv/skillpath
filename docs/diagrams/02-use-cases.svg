@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="902" viewBox="0 0 1200 902" role="img" aria-labelledby="title desc" xml:lang="zh-CN">
+<title id="title">SkillPath · 系统用例图</title>
+<desc id="desc">学习者参与个人用例 UC-01 至 UC-08，管理员另有公共数据维护和服务管理两类用例。管理员也可以管理自己的学习空间。</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#496879"/></marker><marker id="ok" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#096c60"/></marker><marker id="alt" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#255ca0"/></marker><marker id="warn" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#97510d"/></marker><marker id="tri" markerWidth="13" markerHeight="13" refX="11" refY="6" orient="auto" viewBox="0 0 12 12">
+<path d="M1 1 L11 6 L1 11 Z" fill="#fff" stroke="#496879"/></marker></defs>
+<g font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, WenQuanYi Micro Hei, sans-serif">
+<rect x="0" y="0" width="1200" height="902" rx="0" fill="#f7fafc" stroke="none" stroke-width="0"/>
+<rect x="34" y="28" width="6" height="46" rx="3" fill="#096c60" stroke="none" stroke-width="0"/>
+<text x="56" y="59" text-anchor="start" font-size="31" fill="#123449" font-weight="700">系统用例图</text>
+<text x="1164" y="52" text-anchor="end" font-size="16" fill="#096c60" font-weight="700">SKILLPATH    /    SRS    02</text>
+<path d="M34 94 H1166" stroke="#c9dbe1" stroke-width="1.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="206" y="161" width="788" height="640" rx="15" fill="#fff" stroke="#829ca8" stroke-width="2"/>
+<text x="233" y="199" text-anchor="start" font-size="19" fill="#123449" font-weight="700">SkillPath 系统边界</text>
+<path d="M233 216 H965" stroke="#c9dbe1" stroke-width="1.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M1106 393 V125 H94 V391" stroke="#496879" stroke-width="1.9" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#tri)"/>
+<rect x="394" y="109" width="412" height="36" rx="5" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="600" y="132" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">管理员也可作为学习者管理本人的学习</text>
+<circle cx="94" cy="410" r="16" fill="#fff" stroke="#096c60" stroke-width="3"/>
+<path d="M94 426 v53 m-29 -32 h58 M68 514 l26 -35 26 35" stroke="#096c60" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="94" y="549" text-anchor="middle" font-size="21" fill="#096c60" font-weight="700">学习者</text>
+<circle cx="1106" cy="410" r="16" fill="#fff" stroke="#255ca0" stroke-width="3"/>
+<path d="M1106 426 v53 m-29 -32 h58 M1080 514 l26 -35 26 35" stroke="#255ca0" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="1106" y="549" text-anchor="middle" font-size="21" fill="#255ca0" font-weight="700">管理员</text>
+<path d="M123 447 L236 258" stroke="#496879" stroke-width="1.65" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="394" cy="258" rx="158" ry="31" fill="#e6f5ef" stroke="#096c60" stroke-width="1.6"/>
+<text x="394" y="264" text-anchor="middle" font-size="18" fill="#096c60" font-weight="600">UC-01   取得访问权限</text>
+<path d="M123 447 L236 329" stroke="#496879" stroke-width="1.65" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="394" cy="329" rx="158" ry="31" fill="#e6f5ef" stroke="#096c60" stroke-width="1.6"/>
+<text x="394" y="335" text-anchor="middle" font-size="18" fill="#096c60" font-weight="600">UC-02   建立目标与起点</text>
+<path d="M123 447 L236 400" stroke="#496879" stroke-width="1.65" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="394" cy="400" rx="158" ry="31" fill="#e6f5ef" stroke="#096c60" stroke-width="1.6"/>
+<text x="394" y="406" text-anchor="middle" font-size="18" fill="#096c60" font-weight="600">UC-03   选资源与路线</text>
+<path d="M123 447 L236 471" stroke="#496879" stroke-width="1.65" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="394" cy="471" rx="158" ry="31" fill="#e6f5ef" stroke="#096c60" stroke-width="1.6"/>
+<text x="394" y="477" text-anchor="middle" font-size="18" fill="#096c60" font-weight="600">UC-04   制定与调整计划</text>
+<path d="M123 447 L236 542" stroke="#496879" stroke-width="1.65" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="394" cy="542" rx="158" ry="31" fill="#e6f5ef" stroke="#096c60" stroke-width="1.6"/>
+<text x="394" y="548" text-anchor="middle" font-size="18" fill="#096c60" font-weight="600">UC-05   执行与记录学习</text>
+<path d="M123 447 L236 613" stroke="#496879" stroke-width="1.65" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="394" cy="613" rx="158" ry="31" fill="#e6f5ef" stroke="#096c60" stroke-width="1.6"/>
+<text x="394" y="619" text-anchor="middle" font-size="18" fill="#096c60" font-weight="600">UC-06   解决困难与恢复学习</text>
+<path d="M123 447 L236 684" stroke="#496879" stroke-width="1.65" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="394" cy="684" rx="158" ry="31" fill="#e6f5ef" stroke="#096c60" stroke-width="1.6"/>
+<text x="394" y="690" text-anchor="middle" font-size="18" fill="#096c60" font-weight="600">UC-07   确认目标成果</text>
+<path d="M123 447 L236 755" stroke="#496879" stroke-width="1.65" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="394" cy="755" rx="158" ry="31" fill="#e6f5ef" stroke="#096c60" stroke-width="1.6"/>
+<text x="394" y="761" text-anchor="middle" font-size="18" fill="#096c60" font-weight="600">UC-08   管理个人数据</text>
+<path d="M1077 447 L964 373" stroke="#496879" stroke-width="1.65" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M1077 447 L964 566" stroke="#496879" stroke-width="1.65" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="806" cy="373" rx="158" ry="31" fill="#eaf2ff" stroke="#255ca0" stroke-width="1.6"/>
+<text x="806" y="379" text-anchor="middle" font-size="18" fill="#255ca0" font-weight="600">UC-09   维护公共内容</text>
+<ellipse cx="806" cy="566" rx="158" ry="31" fill="#eaf2ff" stroke="#255ca0" stroke-width="1.6"/>
+<text x="806" y="572" text-anchor="middle" font-size="18" fill="#255ca0" font-weight="600">UC-10   维护账号与服务</text>
+<text x="806" y="436" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">知识依赖、章节映射、资源审核</text>
+<text x="806" y="629" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">邀请码、账号、模型、额度与审计</text>
+<rect x="34" y="825" width="1132" height="52" rx="10" fill="#edf3f6" stroke="none" stroke-width="0"/>
+<text x="600" y="858" text-anchor="middle" font-size="17" fill="#445f70" font-weight="400">直线表示角色参与。空心三角表示角色继承，管理员无权查阅其他学习者的私人日志。</text>
+</g>
+</svg>

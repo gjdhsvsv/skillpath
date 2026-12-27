@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1064" viewBox="0 0 1200 1064" role="img" aria-labelledby="title desc" xml:lang="zh-CN">
+<title id="title">SkillPath · 账号、档案与学习目标 ER 图</title>
+<desc id="desc">受邀用户有独立登录会话、授权、档案和目标。目标经目标知识范围关联公共知识点。</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#496879"/></marker><marker id="ok" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#096c60"/></marker><marker id="alt" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#255ca0"/></marker><marker id="warn" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#97510d"/></marker><marker id="tri" markerWidth="13" markerHeight="13" refX="11" refY="6" orient="auto" viewBox="0 0 12 12">
+<path d="M1 1 L11 6 L1 11 Z" fill="#fff" stroke="#496879"/></marker></defs>
+<g font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, WenQuanYi Micro Hei, sans-serif">
+<rect x="0" y="0" width="1200" height="1064" rx="0" fill="#f7fafc" stroke="none" stroke-width="0"/>
+<rect x="34" y="28" width="6" height="46" rx="3" fill="#096c60" stroke="none" stroke-width="0"/>
+<text x="56" y="59" text-anchor="start" font-size="31" fill="#123449" font-weight="700">账号、档案与学习目标 ER 图</text>
+<text x="1164" y="52" text-anchor="end" font-size="16" fill="#096c60" font-weight="700">SKILLPATH    /    DATABASE    13</text>
+<path d="M34 94 H1166" stroke="#c9dbe1" stroke-width="1.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="36" y="128" text-anchor="start" font-size="16" fill="#445f70" font-weight="500">箭头由被引用表指向引用表。关系按起点、终点标注，N 表示零到多条，虚线表示逻辑依赖。</text>
+<rect x="40" y="156" width="292" height="132" rx="12" fill="#ffffff" stroke="#c9dbe1" stroke-width="1.6"/>
+<text x="186" y="189" text-anchor="middle" font-size="19" fill="#123449" font-weight="700">登录会话</text>
+<text x="186" y="218" text-anchor="middle" font-size="18" fill="#123449" font-weight="600">login_sessions</text>
+<path d="M60 234 h252" stroke="#c9dbe1" stroke-width="1.3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="186" y="265" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">FK  user_id</text>
+<rect x="454" y="156" width="292" height="132" rx="12" fill="#ebf3ff" stroke="#92b3db" stroke-width="1.6"/>
+<text x="600" y="189" text-anchor="middle" font-size="19" fill="#255ca0" font-weight="700">邀请码</text>
+<text x="600" y="218" text-anchor="middle" font-size="18" fill="#255ca0" font-weight="600">invite_codes</text>
+<path d="M474 234 h252" stroke="#92b3db" stroke-width="1.3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="600" y="265" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">FK  issuer_id  ·  code_hash</text>
+<rect x="868" y="156" width="292" height="132" rx="12" fill="#ffffff" stroke="#c9dbe1" stroke-width="1.6"/>
+<text x="1014" y="189" text-anchor="middle" font-size="19" fill="#123449" font-weight="700">注销申请</text>
+<text x="1014" y="218" text-anchor="middle" font-size="18" fill="#123449" font-weight="600">closure_requests</text>
+<path d="M888 234 h252" stroke="#c9dbe1" stroke-width="1.3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="1014" y="265" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">FK  user_id  ·  due_at</text>
+<rect x="40" y="368" width="292" height="132" rx="12" fill="#ffffff" stroke="#c9dbe1" stroke-width="1.6"/>
+<text x="186" y="401" text-anchor="middle" font-size="19" fill="#123449" font-weight="700">场景授权</text>
+<text x="186" y="430" text-anchor="middle" font-size="18" fill="#123449" font-weight="600">consents</text>
+<path d="M60 446 h252" stroke="#c9dbe1" stroke-width="1.3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="186" y="477" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">FK  user_id  ·  purpose</text>
+<rect x="454" y="368" width="292" height="132" rx="12" fill="#e7f5f0" stroke="#7bbbaa" stroke-width="1.6"/>
+<text x="600" y="401" text-anchor="middle" font-size="19" fill="#096c60" font-weight="700">账号</text>
+<text x="600" y="430" text-anchor="middle" font-size="18" fill="#096c60" font-weight="600">users</text>
+<path d="M474 446 h252" stroke="#7bbbaa" stroke-width="1.3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="600" y="477" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">PK  id  ·  auth_rev</text>
+<rect x="868" y="368" width="292" height="132" rx="12" fill="#ffffff" stroke="#c9dbe1" stroke-width="1.6"/>
+<text x="1014" y="401" text-anchor="middle" font-size="19" fill="#123449" font-weight="700">基础档案</text>
+<text x="1014" y="430" text-anchor="middle" font-size="18" fill="#123449" font-weight="600">learner_profiles</text>
+<path d="M888 446 h252" stroke="#c9dbe1" stroke-width="1.3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="1014" y="477" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">UK  user_id</text>
+<rect x="40" y="580" width="292" height="132" rx="12" fill="#ffffff" stroke="#c9dbe1" stroke-width="1.6"/>
+<text x="186" y="613" text-anchor="middle" font-size="19" fill="#123449" font-weight="700">画像建议</text>
+<text x="186" y="642" text-anchor="middle" font-size="18" fill="#123449" font-weight="600">profile_suggestions</text>
+<path d="M60 658 h252" stroke="#c9dbe1" stroke-width="1.3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="186" y="689" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">FK  user_id  ·  state</text>
+<rect x="454" y="580" width="292" height="132" rx="12" fill="#e7f5f0" stroke="#7bbbaa" stroke-width="1.6"/>
+<text x="600" y="613" text-anchor="middle" font-size="19" fill="#096c60" font-weight="700">学习目标</text>
+<text x="600" y="642" text-anchor="middle" font-size="18" fill="#096c60" font-weight="600">goals</text>
+<path d="M474 658 h252" stroke="#7bbbaa" stroke-width="1.3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="600" y="689" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">FK  user_id  ·  domain_id</text>
+<rect x="868" y="580" width="292" height="132" rx="12" fill="#ebf3ff" stroke="#92b3db" stroke-width="1.6"/>
+<text x="1014" y="613" text-anchor="middle" font-size="19" fill="#255ca0" font-weight="700">学习领域</text>
+<text x="1014" y="642" text-anchor="middle" font-size="18" fill="#255ca0" font-weight="600">domains</text>
+<path d="M888 658 h252" stroke="#92b3db" stroke-width="1.3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="1014" y="689" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">PK  id  ·  code</text>
+<rect x="40" y="792" width="292" height="132" rx="12" fill="#ffffff" stroke="#c9dbe1" stroke-width="1.6"/>
+<text x="186" y="825" text-anchor="middle" font-size="19" fill="#123449" font-weight="700">时间规则</text>
+<text x="186" y="854" text-anchor="middle" font-size="18" fill="#123449" font-weight="600">time_rules</text>
+<path d="M60 870 h252" stroke="#c9dbe1" stroke-width="1.3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="186" y="901" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">FK  user_id  ·  kind</text>
+<rect x="454" y="792" width="292" height="132" rx="12" fill="#e7f5f0" stroke="#7bbbaa" stroke-width="1.6"/>
+<text x="600" y="825" text-anchor="middle" font-size="19" fill="#096c60" font-weight="700">目标知识范围</text>
+<text x="600" y="854" text-anchor="middle" font-size="18" fill="#096c60" font-weight="600">goal_topics</text>
+<path d="M474 870 h252" stroke="#7bbbaa" stroke-width="1.3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="600" y="901" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">FK  goal_id  ·  topic_id</text>
+<rect x="868" y="792" width="292" height="132" rx="12" fill="#ebf3ff" stroke="#92b3db" stroke-width="1.6"/>
+<text x="1014" y="825" text-anchor="middle" font-size="19" fill="#255ca0" font-weight="700">公共知识点</text>
+<text x="1014" y="854" text-anchor="middle" font-size="18" fill="#255ca0" font-weight="600">topics</text>
+<path d="M888 870 h252" stroke="#92b3db" stroke-width="1.3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="1014" y="901" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">FK  domain_id</text>
+<path d="M495 368 V318 H186 V289" stroke="#496879" stroke-width="2.05" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<path d="M648 288 V367" stroke="#496879" stroke-width="2.05" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<path d="M550 368 V289" stroke="#496879" stroke-width="2.05" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<path d="M706 368 V318 H1014 V289" stroke="#496879" stroke-width="2.05" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<path d="M454 434 H333" stroke="#496879" stroke-width="2.05" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<path d="M746 434 H867" stroke="#496879" stroke-width="2.05" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<path d="M487 500 V540 H186 V579" stroke="#496879" stroke-width="2.05" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<path d="M600 500 V579" stroke="#496879" stroke-width="2.05" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<path d="M868 646 H747" stroke="#496879" stroke-width="2.05" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<path d="M1014 712 V791" stroke="#496879" stroke-width="2.05" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<path d="M600 712 V791" stroke="#496879" stroke-width="2.05" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<path d="M868 858 H747" stroke="#496879" stroke-width="2.05" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<path d="M454 474 H391 V858 H333" stroke="#496879" stroke-width="2.05" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<rect x="311" y="305" width="64" height="26" rx="5" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="343" y="323" text-anchor="middle" font-size="15" fill="#445f70" font-weight="600">1 ∶ N</text>
+<rect x="602.5" y="317" width="91" height="26" rx="5" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="648" y="335" text-anchor="middle" font-size="15" fill="#445f70" font-weight="600">0..1 ∶ N</text>
+<rect x="504.5" y="317" width="91" height="26" rx="5" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="550" y="335" text-anchor="middle" font-size="15" fill="#445f70" font-weight="600">0..1 ∶ N</text>
+<rect x="823" y="305" width="64" height="26" rx="5" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="855" y="323" text-anchor="middle" font-size="15" fill="#445f70" font-weight="600">1 ∶ N</text>
+<rect x="361" y="421" width="64" height="26" rx="5" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="393" y="439" text-anchor="middle" font-size="15" fill="#445f70" font-weight="600">1 ∶ N</text>
+<rect x="761.5" y="421" width="91" height="26" rx="5" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="807" y="439" text-anchor="middle" font-size="15" fill="#445f70" font-weight="600">1 ∶ 0..1</text>
+<rect x="306" y="527" width="64" height="26" rx="5" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="338" y="545" text-anchor="middle" font-size="15" fill="#445f70" font-weight="600">1 ∶ N</text>
+<rect x="568" y="527" width="64" height="26" rx="5" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="600" y="545" text-anchor="middle" font-size="15" fill="#445f70" font-weight="600">1 ∶ N</text>
+<rect x="775" y="633" width="64" height="26" rx="5" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="807" y="651" text-anchor="middle" font-size="15" fill="#445f70" font-weight="600">1 ∶ N</text>
+<rect x="982" y="739" width="64" height="26" rx="5" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="1014" y="757" text-anchor="middle" font-size="15" fill="#445f70" font-weight="600">1 ∶ N</text>
+<rect x="568" y="739" width="64" height="26" rx="5" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="600" y="757" text-anchor="middle" font-size="15" fill="#445f70" font-weight="600">1 ∶ N</text>
+<rect x="775" y="845" width="64" height="26" rx="5" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="807" y="863" text-anchor="middle" font-size="15" fill="#445f70" font-weight="600">1 ∶ N</text>
+<rect x="359" y="737" width="64" height="26" rx="5" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="391" y="755" text-anchor="middle" font-size="15" fill="#445f70" font-weight="600">1 ∶ N</text>
+<rect x="36" y="988" width="1128" height="52" rx="11" fill="#edf3f6" stroke="none" stroke-width="1.6"/>
+<text x="600" y="1021" text-anchor="middle" font-size="17" fill="#445f70" font-weight="500">管理员可发出多个邀请码。账号也可由管理员直接创建，此时没有注册用码。</text>
+</g>
+</svg>

@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1158" viewBox="0 0 1200 1158" role="img" aria-labelledby="title desc" xml:lang="zh-CN">
+<title id="title">SkillPath · 后台任务处理流程图</title>
+<desc id="desc">已授权的学习分析与学习记录一起提交。Worker 领取并复核，申请共享额度，调用模型并校验结果。撤权、过期、超时和重复任务分别处理。</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#496879"/></marker><marker id="ok" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#096c60"/></marker><marker id="alt" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#255ca0"/></marker><marker id="warn" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#97510d"/></marker><marker id="tri" markerWidth="13" markerHeight="13" refX="11" refY="6" orient="auto" viewBox="0 0 12 12">
+<path d="M1 1 L11 6 L1 11 Z" fill="#fff" stroke="#496879"/></marker></defs>
+<g font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, WenQuanYi Micro Hei, sans-serif">
+<rect x="0" y="0" width="1200" height="1158" rx="0" fill="#f7fafc" stroke="none" stroke-width="0"/>
+<rect x="34" y="28" width="6" height="46" rx="3" fill="#096c60" stroke="none" stroke-width="0"/>
+<text x="56" y="59" text-anchor="start" font-size="31" fill="#123449" font-weight="700">后台任务处理流程图</text>
+<text x="1164" y="52" text-anchor="end" font-size="16" fill="#096c60" font-weight="700">SKILLPATH    /    ARCHITECTURE    08</text>
+<path d="M34 94 H1166" stroke="#c9dbe1" stroke-width="1.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="36" y="122" width="307" height="84" rx="12" fill="#e7f5f0" stroke="#7bbbaa" stroke-width="1.6"/>
+<text x="189.5" y="159" text-anchor="middle" font-size="19" fill="#096c60" font-weight="700">学习者结束活动</text>
+<text x="189.5" y="185" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">只提交任务状态即可</text>
+<rect x="397" y="122" width="421" height="84" rx="12" fill="#e7f5f0" stroke="#7bbbaa" stroke-width="1.6"/>
+<text x="607.5" y="159" text-anchor="middle" font-size="19" fill="#096c60" font-weight="700">Web  ·  同一事务提交</text>
+<text x="607.5" y="185" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">保存记录，符合条件时登记分析任务</text>
+<rect x="873" y="122" width="291" height="84" rx="12" fill="#e7f5f0" stroke="#7bbbaa" stroke-width="1.6"/>
+<text x="1018.5" y="159" text-anchor="middle" font-size="19" fill="#096c60" font-weight="700">返回已保存</text>
+<text x="1018.5" y="185" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">用户可继续学习</text>
+<path d="M343 164 H397" stroke="#096c60" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ok)"/>
+<path d="M818 164 H873" stroke="#096c60" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ok)"/>
+<path d="M608 206 V267" stroke="#255ca0" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#alt)"/>
+<text x="630" y="244" text-anchor="start" font-size="16" fill="#255ca0" font-weight="600">已登记且到期</text>
+<rect x="397" y="268" width="421" height="80" rx="12" fill="#ebf3ff" stroke="#92b3db" stroke-width="1.6"/>
+<text x="607.5" y="303" text-anchor="middle" font-size="19" fill="#255ca0" font-weight="700">Worker  ·  短事务领取</text>
+<text x="607.5" y="329" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">写入领取标识与有效期，提交后释放锁</text>
+<rect x="36" y="268" width="284" height="80" rx="12" fill="#edf3f6" stroke="#c9dbe1" stroke-width="1.6"/>
+<text x="178" y="303" text-anchor="middle" font-size="19" fill="#123449" font-weight="700">等待下次领取</text>
+<text x="178" y="329" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">等待名额或有限次重试</text>
+<path d="M320 308 H397" stroke="#496879" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<path d="M608 348 V392" stroke="#496879" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<rect x="397" y="393" width="421" height="80" rx="12" fill="#edf3f6" stroke="#c9dbe1" stroke-width="1.6"/>
+<text x="607.5" y="428" text-anchor="middle" font-size="19" fill="#123449" font-weight="700">复核执行条件</text>
+<text x="607.5" y="454" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">账号、授权、用途、数据版本与幂等性</text>
+<rect x="885" y="393" width="279" height="80" rx="12" fill="#fff4df" stroke="#dcaf6d" stroke-width="1.6"/>
+<text x="1024.5" y="428" text-anchor="middle" font-size="19" fill="#97510d" font-weight="700">终止或复用已有结果</text>
+<text x="1024.5" y="454" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">撤权、过期或已完成</text>
+<path d="M818 433 H885" stroke="#97510d" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#warn)"/>
+<path d="M608 473 V517" stroke="#496879" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<rect x="397" y="518" width="421" height="80" rx="12" fill="#ebf3ff" stroke="#92b3db" stroke-width="1.6"/>
+<text x="607.5" y="553" text-anchor="middle" font-size="19" fill="#255ca0" font-weight="700">申请全局额度</text>
+<text x="607.5" y="579" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">Web 与 Worker 共用 5 个名额和月预算</text>
+<rect x="885" y="518" width="279" height="80" rx="12" fill="#fff4df" stroke="#dcaf6d" stroke-width="1.6"/>
+<text x="1024.5" y="553" text-anchor="middle" font-size="19" fill="#97510d" font-weight="700">暂停付费调用</text>
+<text x="1024.5" y="579" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">预算不足时提供规则方案</text>
+<path d="M818 558 H885" stroke="#97510d" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#warn)"/>
+<path d="M397 558 H225 V348" stroke="#496879" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)" stroke-dasharray="7 6"/>
+<text x="246" y="533" text-anchor="start" font-size="16" fill="#445f70" font-weight="600">暂无名额</text>
+<path d="M608 598 V642" stroke="#496879" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<rect x="397" y="643" width="421" height="80" rx="12" fill="#ebf3ff" stroke="#92b3db" stroke-width="1.6"/>
+<text x="607.5" y="678" text-anchor="middle" font-size="19" fill="#255ca0" font-weight="700">出站前再查授权，按需调用模型</text>
+<text x="607.5" y="704" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">限定输入与输出，不持有数据库锁</text>
+<path d="M397 683 H100 V348" stroke="#496879" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)" stroke-dasharray="7 6"/>
+<text x="120" y="657" text-anchor="start" font-size="16" fill="#445f70" font-weight="600">明确可重试的失败</text>
+<rect x="885" y="643" width="279" height="80" rx="12" fill="#fff4df" stroke="#dcaf6d" stroke-width="1.6"/>
+<text x="1024.5" y="678" text-anchor="middle" font-size="19" fill="#97510d" font-weight="700">待核对或失败</text>
+<text x="1024.5" y="704" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">结果未知时避免重复付费</text>
+<path d="M818 683 H885" stroke="#97510d" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#warn)"/>
+<path d="M608 723 V767" stroke="#496879" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<rect x="397" y="768" width="421" height="80" rx="12" fill="#edf3f6" stroke="#c9dbe1" stroke-width="1.6"/>
+<text x="607.5" y="803" text-anchor="middle" font-size="19" fill="#123449" font-weight="700">结算用量，复核结果</text>
+<text x="607.5" y="829" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">领取标识、最新授权、版本和候选约束</text>
+<rect x="885" y="768" width="279" height="80" rx="12" fill="#fff4df" stroke="#dcaf6d" stroke-width="1.6"/>
+<text x="1024.5" y="803" text-anchor="middle" font-size="19" fill="#97510d" font-weight="700">丢弃无效建议</text>
+<text x="1024.5" y="829" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">保留必要审计与用量</text>
+<path d="M818 808 H885" stroke="#97510d" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#warn)"/>
+<path d="M608 848 V892" stroke="#096c60" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ok)"/>
+<rect x="397" y="893" width="421" height="80" rx="12" fill="#e7f5f0" stroke="#7bbbaa" stroke-width="1.6"/>
+<text x="607.5" y="928" text-anchor="middle" font-size="19" fill="#096c60" font-weight="700">保存有效候选与任务结果</text>
+<text x="607.5" y="954" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">同一事务完成，重复执行不重复生效</text>
+<path d="M608 973 V1012" stroke="#096c60" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ok)"/>
+<rect x="397" y="1013" width="421" height="60" rx="12" fill="#e7f5f0" stroke="#7bbbaa" stroke-width="1.6"/>
+<text x="607.5" y="1050" text-anchor="middle" font-size="18" fill="#096c60" font-weight="700">涉及正式变更时由本人确认并复核</text>
+<rect x="36" y="762" width="292" height="222" rx="12" fill="#ffffff" stroke="#c9dbe1" stroke-width="1.6"/>
+<text x="56" y="799" text-anchor="start" font-size="19" fill="#123449" font-weight="700">故障恢复</text>
+<text x="56" y="835" text-anchor="start" font-size="16" fill="#445f70" font-weight="500">领取过期后检查调用记录。</text>
+<text x="56" y="864" text-anchor="start" font-size="16" fill="#445f70" font-weight="500">未发送的任务可重新领取。</text>
+<text x="56" y="893" text-anchor="start" font-size="16" fill="#445f70" font-weight="500">已发送且结果未知的任务</text>
+<text x="56" y="922" text-anchor="start" font-size="16" fill="#445f70" font-weight="500">先核对状态与费用。</text>
+<text x="56" y="951" text-anchor="start" font-size="16" fill="#445f70" font-weight="500">原学习记录始终保留。</text>
+<rect x="36" y="1090" width="1128" height="52" rx="11" fill="#edf3f6" stroke="none" stroke-width="1.6"/>
+<text x="600" y="1123" text-anchor="middle" font-size="17" fill="#445f70" font-weight="500">图示为授权后的学习分析。周期清理等非模型任务按各自条件执行，无需申请模型额度。</text>
+</g>
+</svg>

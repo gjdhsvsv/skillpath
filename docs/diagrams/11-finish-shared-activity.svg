@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1403" viewBox="0 0 1200 1403" role="img" aria-labelledby="title desc" xml:lang="zh-CN">
+<title id="title">SkillPath · 结束共享学习活动与后台分析</title>
+<desc id="desc">结束会话时，一次事务写一条活动事实、更新共享任务、按需登记分析。提交后先返回，再由 Worker 经授权分析。</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#496879"/></marker><marker id="ok" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#096c60"/></marker><marker id="alt" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#255ca0"/></marker><marker id="warn" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#97510d"/></marker><marker id="tri" markerWidth="13" markerHeight="13" refX="11" refY="6" orient="auto" viewBox="0 0 12 12">
+<path d="M1 1 L11 6 L1 11 Z" fill="#fff" stroke="#496879"/></marker></defs>
+<g font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, WenQuanYi Micro Hei, sans-serif">
+<rect x="0" y="0" width="1200" height="1403" rx="0" fill="#f7fafc" stroke="none" stroke-width="0"/>
+<rect x="34" y="28" width="6" height="46" rx="3" fill="#096c60" stroke="none" stroke-width="0"/>
+<text x="56" y="59" text-anchor="start" font-size="31" fill="#123449" font-weight="700">结束共享学习活动与后台分析</text>
+<text x="1164" y="52" text-anchor="end" font-size="16" fill="#096c60" font-weight="700">SKILLPATH    /    MODULES    11</text>
+<path d="M34 94 H1166" stroke="#c9dbe1" stroke-width="1.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="36.5" y="121" width="191" height="82" rx="12" fill="#e7f5f0" stroke="#7bbbaa" stroke-width="1.6"/>
+<text x="132" y="157" text-anchor="middle" font-size="18" fill="#096c60" font-weight="700">学习者</text>
+<text x="132" y="183" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">快捷反馈</text>
+<path d="M132 203 V1308" stroke="#a0b6c1" stroke-width="1.55" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 6"/>
+<rect x="270.5" y="121" width="191" height="82" rx="12" fill="#ebf3ff" stroke="#92b3db" stroke-width="1.6"/>
+<text x="366" y="157" text-anchor="middle" font-size="18" fill="#255ca0" font-weight="700">应用服务</text>
+<text x="366" y="183" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">Web 或 Worker</text>
+<path d="M366 203 V1308" stroke="#a0b6c1" stroke-width="1.55" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 6"/>
+<rect x="504.5" y="121" width="191" height="82" rx="12" fill="#ffffff" stroke="#c9dbe1" stroke-width="1.6"/>
+<text x="600" y="157" text-anchor="middle" font-size="18" fill="#123449" font-weight="700">M07</text>
+<text x="600" y="183" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">学习执行</text>
+<path d="M600 203 V1308" stroke="#a0b6c1" stroke-width="1.55" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 6"/>
+<rect x="738.5" y="121" width="191" height="82" rx="12" fill="#ffffff" stroke="#c9dbe1" stroke-width="1.6"/>
+<text x="834" y="157" text-anchor="middle" font-size="18" fill="#123449" font-weight="700">M06</text>
+<text x="834" y="183" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">学习规划</text>
+<path d="M834 203 V1308" stroke="#a0b6c1" stroke-width="1.55" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 6"/>
+<rect x="972.5" y="121" width="191" height="82" rx="12" fill="#fff4df" stroke="#dcaf6d" stroke-width="1.6"/>
+<text x="1068" y="157" text-anchor="middle" font-size="18" fill="#97510d" font-weight="700">任务表与 M09</text>
+<text x="1068" y="183" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">登记与模型调用</text>
+<path d="M1068 203 V1308" stroke="#a0b6c1" stroke-width="1.55" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 6"/>
+<rect x="36" y="228" width="1128" height="40" rx="8" fill="#edf3f6" stroke="none" stroke-width="1.6"/>
+<text x="52" y="255" text-anchor="start" font-size="18" fill="#255ca0" font-weight="700">01   请求去重与会话核验</text>
+<path d="M132 327 H365" stroke="#096c60" stroke-width="2.15" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ok)"/>
+<rect x="172" y="301" width="154" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="249" y="317" text-anchor="middle" font-size="16" fill="#096c60" font-weight="600">结束会话并提交反馈</text>
+<path d="M366 408 H599" stroke="#096c60" stroke-width="2.15" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ok)"/>
+<rect x="406" y="361" width="154" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="483" y="377" text-anchor="middle" font-size="16" fill="#096c60" font-weight="600">校验归属、会话状态</text>
+<rect x="422" y="382" width="122" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="483" y="398" text-anchor="middle" font-size="16" fill="#096c60" font-weight="600">与本次请求标识</text>
+<path d="M600 468 H367" stroke="#496879" stroke-width="2.15" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)" stroke-dasharray="7 6"/>
+<rect x="406" y="442" width="154" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="483" y="458" text-anchor="middle" font-size="16" fill="#445f70" font-weight="600">返回会话与既有结果</text>
+<rect x="52" y="484" width="1096" height="46" rx="8" fill="#fff4df" stroke="none" stroke-width="1.6"/>
+<text x="600" y="514" text-anchor="middle" font-size="17" fill="#97510d" font-weight="600">若已经结束，返回既有记录或已结算提示。下面的写入流程仅在首次有效提交时执行。</text>
+<rect x="36" y="543" width="1128" height="40" rx="8" fill="#edf3f6" stroke="none" stroke-width="1.6"/>
+<text x="52" y="570" text-anchor="start" font-size="18" fill="#255ca0" font-weight="700">02   同一数据库事务内，重新核验并保存学习事实</text>
+<path d="M366 663 H599" stroke="#096c60" stroke-width="2.15" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ok)"/>
+<rect x="406" y="616" width="154" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="483" y="632" text-anchor="middle" font-size="16" fill="#096c60" font-weight="600">扣除暂停时长，写入</text>
+<rect x="414" y="637" width="138" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="483" y="653" text-anchor="middle" font-size="16" fill="#096c60" font-weight="600">一条共享活动记录</text>
+<path d="M366 723 H833" stroke="#096c60" stroke-width="2.15" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ok)"/>
+<rect x="451" y="697" width="298" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="600" y="713" text-anchor="middle" font-size="16" fill="#096c60" font-weight="600">更新同一任务的进度，保留两个目标关联</text>
+<path d="M366 783 H1067" stroke="#255ca0" stroke-width="2.15" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#alt)"/>
+<rect x="552" y="757" width="330" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="717" y="773" text-anchor="middle" font-size="16" fill="#255ca0" font-weight="600">符合触发条件且授权有效时登记一次分析任务</text>
+<rect x="52" y="799" width="1096" height="46" rx="8" fill="#fff4df" stroke="none" stroke-width="1.6"/>
+<text x="600" y="829" text-anchor="middle" font-size="17" fill="#97510d" font-weight="600">事务提交后才能返回成功。任一步写入失败则回滚，重发时仍使用同一请求标识。</text>
+<path d="M366 905 H133" stroke="#496879" stroke-width="2.15" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)" stroke-dasharray="7 6"/>
+<rect x="172" y="879" width="154" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="249" y="895" text-anchor="middle" font-size="16" fill="#445f70" font-weight="600">已保存，可继续学习</text>
+<rect x="36" y="918" width="1128" height="40" rx="8" fill="#edf3f6" stroke="none" stroke-width="1.6"/>
+<text x="52" y="945" text-anchor="start" font-size="18" fill="#255ca0" font-weight="700">03   只有已登记的分析任务进入后台流程</text>
+<path d="M366 1017 H1067" stroke="#255ca0" stroke-width="2.15" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#alt)"/>
+<rect x="508.15999999999997" y="991" width="417.68" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="717" y="1007" text-anchor="middle" font-size="16" fill="#255ca0" font-weight="600">Worker 领取任务，重新核对授权、来源版本和可用额度</text>
+<path d="M1068 1077 H367" stroke="#496879" stroke-width="2.15" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)" stroke-dasharray="7 6"/>
+<rect x="600" y="1051" width="234" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="717" y="1067" text-anchor="middle" font-size="16" fill="#445f70" font-weight="600">模型返回结构化候选或失败原因</text>
+<path d="M366 1158 H599" stroke="#096c60" stroke-width="2.15" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ok)"/>
+<rect x="414" y="1111" width="138" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="483" y="1127" text-anchor="middle" font-size="16" fill="#096c60" font-weight="600">核验最新记录版本</text>
+<rect x="414" y="1132" width="138" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="483" y="1148" text-anchor="middle" font-size="16" fill="#096c60" font-weight="600">保存有效分析候选</text>
+<path d="M366 1218 H133" stroke="#496879" stroke-width="2.15" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)" stroke-dasharray="7 6"/>
+<rect x="180" y="1192" width="138" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="249" y="1208" text-anchor="middle" font-size="16" fill="#445f70" font-weight="600">下次查询展示建议</text>
+<rect x="52" y="1234" width="1096" height="46" rx="8" fill="#e7f5f0" stroke="none" stroke-width="1.6"/>
+<text x="600" y="1264" text-anchor="middle" font-size="17" fill="#096c60" font-weight="600">分析失败或用户撤权不会撤销已保存记录。确认知识判断或修改计划时，另行调用 M04 或 M06。</text>
+<rect x="36" y="1324" width="1128" height="52" rx="11" fill="#edf3f6" stroke="none" stroke-width="1.6"/>
+<text x="600" y="1357" text-anchor="middle" font-size="17" fill="#445f70" font-weight="500">M08 按唯一活动汇总。两个目标均可查看同一次练习，全局只累计一次实际用时。</text>
+</g>
+</svg>

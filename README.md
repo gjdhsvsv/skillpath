@@ -1,95 +1,64 @@
-# SkillPath 第 33 小组
+# SkillPath · 智能个人学习管理系统
 
-SkillPath 用 Python 基础课程的24个知识点演示目标、计划、学习、测验和复习闭环。
+SkillPath 帮助自主学习者选择合适的课程、视频和教材，把多个学习目标安排进同一份日历，并根据实际学习进度和遇到的困难调整计划。
 
-第 33 小组第三阶段提交草稿、课堂演示与复跑入口见 [Assignment 3 提交索引](assignment3/README.md)。
+**设计已冻结 · 2026 年 12 月 27 日**　12 份设计文档与 V0.1 实施方案构成开发基线。下一步按原型范围实现 Python 合并月报案例。新想法留到试用后评估。应用尚未开发，暂无可运行程序。
 
-[12 月 15 日反馈与验收](assignment3/acceptance.md) ｜ [课堂演示](assignment3/SkillPath_Assignment3.pptx) ｜ [45.52 秒合成演示](assignment3/SkillPath_Assignment3_Demo.mp4) ｜ [试用准备](validation/phase3/trial.md)
+[V0.1 最小原型实施方案](docs/v0.1-implementation-plan.md) · [产品设计](docs/01-product-design.md) · [学习流程图](docs/diagrams/03-learning-flow.svg) · [开发路线](docs/12-roadmap.md#milestones) · [首版验收](docs/10-test-plan.md#release)
 
-组员开展真人试用前，请先看[执行方案、空白分析表与现场材料](validation/phase3/field-trial/)。参与者按环节领取材料，整包含正式试题。真实作答、档案和填过的表格请在仓库外保管。
+## 从一份月报开始
 
-## 第三阶段快速运行
+> 我每个月都要合并十几份 Excel 表格，想学会用 Python 自动完成。平时晚上能学一小时，今天只有手机和 15 分钟。
 
-Windows 安装 Python 3.10 或更高版本后，在项目目录双击 [start-skillpath.cmd](start-skillpath.cmd)。浏览器会打开本机服务。第一次建立独立演示库，之后使用同一个文件，方便隔天回访。关闭服务按 Ctrl+C。
+首版围绕这类具体学习目标设计。学习者可以直接选预设目标，查看推荐的第一节课和理由。今天只有手机时，系统可以安排短时复习，把需要电脑的表格练习留到合适的时段。学习者只需反馈完成情况，就能留下进度，下次从上次的位置继续。
 
-在项目根目录的 CMD 或 PowerShell 中，以下命令每次只选一条执行。
+## 产品设计
 
-| 命令 | 用途 |
+- **学习目标与档案**　支持课程、技能和项目成果三类目标。每个目标有独立的学习路径，共用个人学习档案和可用时间。
+- **知识与资源**　依据公共知识图谱和个人学习记录确定要学的内容。优先推荐一门主课程，按需补充其他资源，用户可以更换或导入自己的材料。
+- **计划与执行**　在日历上选择每周作息和临时变动，按空闲时长与设备获取碎片时间推荐。多个目标可共享一次学习活动。调整计划时先看差异，再由本人确认。
+- **记录与反馈**　系统整理学习记录，用户可以快捷反馈或补充日志。经用户授权后，AI 可协助识别困难并提出下一步建议。
+
+[学习效果评估设计](assignment3/product-design/learning-assessment.md)说明首版如何使用轻量反馈，以及未来如何升级为多维度综合评估。
+
+## 开发与版本计划
+
+| 版本 | 计划交付 | 当前状态 |
+| --- | --- | --- |
+| V0.1 核心原型 | M1～M5 各取最小步骤，走通月报案例、一次双目标重排及四项实验。M2 首次接入真实模型 | 设计冻结，待开发 |
+| V1.0 受邀多用户首版 | 原型后补齐各组需求，M6 统测多目标、管理、个人数据与运行能力，逐项验证 53 项必须需求 | 待开发与验收 |
+| 后续版本 | 优先改善中断恢复与资源匹配，再评估跨平台进度同步和多维度学习评估 | 按试用结果调整 |
+
+第一个开发任务是[演示账号登录与空工作台](docs/12-roadmap.md#start)。长期方向是连接已有课程、视频、教材和实践项目的个人学习助手。用户可以关闭外部 AI，继续使用预设、推荐规则、计划和记录。
+
+## 安装与运行
+
+当前只需用支持 Markdown 和 SVG 的阅读器打开本仓库。以下是应用实现后的运行约定。仓库尚无前后端源码、依赖锁文件、启动脚本或镜像，部署文档中的示例命令暂时不能直接执行。
+
+| 用途 | 计划使用的环境与启动方式 |
 | --- | --- |
-| `.\start-skillpath.cmd` | 继续本机 K09/K10 演示档案，数据在用户目录下的 `.skillpath-demo/group33-poc.sqlite3`。 |
-| `.\start-skillpath.cmd fresh` | 新建临时演示库，保留原文件。适合重复演示当天任务。 |
-| `.\start-skillpath.cmd learner` | 无样例成绩的独立学习档案，从 K01 先修学习起步。 |
-| [verify-skillpath.cmd](verify-skillpath.cmd) | 双击复验 55 项反馈专项，使用独立临时库。真实用户试用与目标主机验收另计。 |
-| `py -3 -B validation/check_learning_flow.py` | 无须等待 24 小时。自动启动临时本机服务并回放测验、排程、月报及兼容流程。 |
+| [V0.1 本机演示](docs/11-deployment.md#prototype) | 用独立 demo 库显式导入空白和双目标两个学习者。本机运行 FastAPI、Worker 和 Vue，Docker 运行 PostgreSQL |
+| [Windows 本地开发](docs/11-deployment.md#development) | 准备 Git、Docker Compose、Python 与 uv、Node.js 与 npm。普通开发使用独立 dev 库，不导入演示账号 |
+| [V1.0 本地演示](docs/11-deployment.md#demo) | 用 Docker Compose 加载演示数据并在本机开放网页入口。无密钥可以走规则路径，真实模型演示另需有效配置与授权 |
+| [Linux 受邀运行](docs/11-deployment.md#production) | 使用 Nginx、Web、Worker 和 PostgreSQL，在独立配置下启用 HTTPS、监控、备份与恢复 |
 
-在「今日任务」完成 K10 学习，从「开始今日测验」领卷。正式复测需已到复习日且距最近站内接触满 24 小时。要直接看跨日演示，可播放[课堂备用视频](assignment3/SkillPath_Assignment3_Demo.mp4)。[本轮实施及验证记录](validation/phase3/learning-flow.md)列出变更、实测和未放行事项。
+## 设计文档
 
-## 课程试点应用模式
+先读[原型开发与验收清单](docs/v0.1-implementation-plan.md#acceptance)了解课堂展示范围。以下 12 份主文档覆盖完整首版和后续方向。
 
-课程试点面向受邀学习者。学生登录后在浏览器中管理个人的 Python 基础学习目标、计划、练习与复习，并查看自己的测验证据。试点先邀请 5 人，在验证会话与记录隔离、代表性负载和备份恢复后，再扩至最多 20 人。人数指参与者总数。
+| 阶段 | 文档 | 主要内容 |
+| --- | --- | --- |
+| 01 | [产品设计说明](docs/01-product-design.md) | 用户问题、学习过程与产品定位 |
+| 02 | [软件需求规格说明书](docs/02-SRS.md) | 版本边界、角色、功能和验收场景 |
+| 03 | [系统架构设计](docs/03-architecture.md) | Vue 3、FastAPI、PostgreSQL 与后台任务 |
+| 04 | [模块详细设计](docs/04-module-design.md) | 业务职责、协作与调用顺序 |
+| 05 | [数据库设计](docs/05-database-design.md) | 数据关系、事务、历史与保留规则 |
+| 06 | [API 接口设计](docs/06-api-design.md) | 会话、请求、响应与错误处理 |
+| 07 | [AI 服务设计](docs/07-ai-design.md) | 授权、上下文、候选校验、费用与降级 |
+| 08 | [核心算法与业务规则](docs/08-algorithm-design.md) | 路线、资源、日历、知识与困难判断 |
+| 09 | [UI 与交互设计](docs/09-ui-design.md) | 页面、关键操作及异常状态 |
+| 10 | [测试与验收计划](docs/10-test-plan.md) | 测试用例、用户试用与验证证据 |
+| 11 | [部署与运行说明](docs/11-deployment.md) | 初始化、运行、升级、备份与故障恢复 |
+| 12 | [开发计划与未来升级方向](docs/12-roadmap.md) | 里程碑、需求分工、课程交付与后续版本 |
 
-试点目标为单台主机、单个 Web 实例，由 HTTPS 同源提供界面和 API。服务端通过登录会话识别学习者并校验记录归属，SQLite 使用持久卷并定期备份。导出和到期清理由进程内或同机任务处理。排程以规则生成，可选模型建议须经学习者同意，未授权、超预算或调用失败时继续使用规则方案。[设计报告 §2.1](31小组_SkillPath_Assignment2_设计报告.docx) · [部署架构 G03](models/phase2/G03_deployment.svg)
-
-## 第二阶段兼容入口
-
-[第 33 小组第三阶段单人 PoC](validation/phase3/README.md#第-2-期单人-poc)提供 K10、K09 正式题组、运行方式和 HTTP 验收。
-
-在项目根目录下启动本地服务，然后访问 [SkillPath 本地原型](http://127.0.0.1:8765/)。Windows 使用 Python Launcher，其他平台可用 `python3`。
-
-```powershell
-py -3 design/demo_server.py
-```
-
-上面的单档案命令监听 `127.0.0.1`，使用一份合成的学习者档案，通过同源 API 将数据保存在 `~/.skillpath-demo/skillpath.sqlite3`。如需一份新的演示数据，可以用 `--db` 指定另一个 SQLite 文件。直接在浏览器打开 [ui/index.html](ui/index.html) 可以查看预置资料和界面。测验提交、持久化、计划发布及数据权利流程请使用本地服务。
-
-试演可先从「学习路径」查看节点分数依据，再打开「计划调整」预览并确认方案。到「账户与数据」可以申请数据导出、删除日志、撤回授权或申请和撤销注销。导出压缩包含 JSON 和 CSV。演示服务使用确定性排程和样例题库。本机受邀登录、合成账号隔离、恢复及负载已实测。真实课堂邀测、HTTPS 对外部署与外部模型评测待验证。[多账户试点入口与验收](validation/phase3/README.md#第-3-期本地多账户技术候选)[演示 API 与数据说明](design/README_演示服务.md)
-
-## 知识点跟踪与学习月报
-
-在「学习路径」打开一个节点，可以一起看到近期测验说明和复习日期。复习到期时，节点保留此前的成绩与掌握度。打开「月度报告」查看本月练习、符合条件的延迟复测、掌握度走势和概念易错点，再用任务完成与日志记录核对学习过程。原型以合成档案演示路径。月报个人结果从本机提交的有效作答开始累计。
-
-保持率估计需要同一学习者在同一知识点有足够的延迟复测记录。固定演示题组反映的是这组题的作答表现。[双维度状态图 G05](models/phase2/G05_mastery_state.svg) · [学习效果设计与验收](31小组_SkillPath_Assignment2_设计报告.docx)
-
-使用新演示档案时，可在首页完成 K10 的学习任务，再从当天的 K10 测验任务交卷，查看月报的即时表现。到达该节点的复习日期后，从复习提醒发起测验。距离上次同主题的站内学习或测验至少 24 小时，才会出现延迟复测成绩。固定时钟的自动化用例可复现跨日判定。
-
-## 账户生命周期与数据操作
-
-在「账户与数据」可查询导出进度、下载 ZIP、预览并删除日期区间内的日志、管理计划及日志的模型授权，或申请与撤销注销。导出就绪后，可在申请起 24 小时内下载。删除日志会同步清除关联困难，更新当前月报告，并使含相关日志的服务端导出失效。封账月报保留原汇总数值及删除影响标记。
-
-可用 `py -3 design/demo_server.py --db "$env:TEMP/skillpath-account-trial.sqlite3"` 启动独立测试档案。申请注销后，界面显示北京时间截止点。固定时钟用例可直接验证到期清除。[账户操作图 G11](models/phase2/G11_account_sequence.svg) · [数据操作契约](design/README_演示服务.md#账户与数据保留)
-
-## 核心技术设计
-
-交卷基于冻结题目快照，首次提交把计分结果、证据和关联任务一起提交。计划候选保存预览时的计划版本、资料版本和替换范围，发布前在同一事务中与当前状态核对。规则排程按可用时间、容量、依赖与保护任务给出候选，模型候选依次经过 JSON Schema 和同一业务规则校验。[计划发布 G08](models/phase2/G08_plan_sequence.svg) · [提交计分 G09](models/phase2/G09_quiz_sequence.svg) · [候选校验 G13](models/phase2/G13_validation.svg)
-
-本机服务用 SQLite 事务验证交卷重试与并发冲突。多账户候选复用单进程服务，按受邀会话隔离档案，通过 SQLite WAL 读快照和进程内写队列处理并发。模型适配器提供可离线复现的响应校验。[API 算例与运行方式](design/README_API与规则说明.md)
-
-## 试点预算与 AI 迭代
-
-报告第 2.2 节按主机、备份、域名与计费调用估算课程试点运行支出。5 元日预算对应 50 笔满额预留。按 20 名当日活跃学员各 3 次、每次 0.088 元测算，模型需求为 5.28 元，预算放行后的其余请求使用规则排程。[可复算的成本假设](ai_artifacts/phase2_costs.py)
-
-第 7 节用状态、月报与候选校验的实例复盘 AI 草稿，列出有效产出、逐轮用量及人工复核的记录方式。一阶段的 Token、费用与工时采用归档 SRS 第 11 节的团队汇总。
-
-## 设计与提交材料
-
-| 材料 | 文件 |
-| --- | --- |
-| 第二阶段报告与九项交付物 | [设计报告](31小组_SkillPath_Assignment2_设计报告.docx) |
-| 六分钟课堂展示与讲者备注 | [课堂展示](31小组_SkillPath_Assignment2_课堂展示.pptx) |
-| 设计模型与可编辑源 | [13 张第二阶段模型](models/phase2/)、[diagrams.net 源文件](models/phase2/SkillPath_Phase2.drawio) |
-| 原型及界面截图 | [新版原型](ui/index.html)、[界面截图](ui/phase2/) |
-| 本地服务契约 | [演示 API 与数据说明](design/README_演示服务.md) |
-| 一阶段基线 | [SRS v2.0](31小组_SkillPath_SRS.docx)、[原版原型](ui/phase1.html) |
-
-设计报告的需求表是对 SRS v2.0 的增量。成员贡献表根据草稿和第一阶段记录整理，提交前由成员核对。课堂展示的讲者和时间安排在备注里。实际展示场次以 Canvas 公告为准。
-
-## 验证
-
-```powershell
-py -3 validation/check_reference_rules.py
-py -3 validation/check_package.py
-node validation/check_prototype_script.cjs
-py -3 validation/check_demo_api.py
-```
-
-第一阶段检查继续使用原版 SRS 和原型。演示 API 检查采用临时数据验证本地契约。
+[系统设计图目录](docs/diagrams/)收录各阶段图示。可先查看[系统边界](docs/diagrams/01-system-context.svg)、[逻辑架构](docs/diagrams/05-logical-architecture.svg)和[部署架构](docs/diagrams/07-deployment.svg)。

@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="960" viewBox="0 0 1440 960" role="img" aria-labelledby="title desc" xml:lang="zh-CN">
+<title id="title">SkillPath · 创建目标与初步路线</title>
+<desc id="desc">确认之前可以修改目标和路线、换材料、补充基础或返回。无需填写完整档案和截止日期。</desc>
+<g font-family="Segoe UI, Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+<rect x="0" y="0" width="1440" height="960" rx="0" fill="#f4f8f7" stroke="none" stroke-width="1.3"/>
+<rect x="0" y="0" width="228" height="960" rx="0" fill="#ffffff" stroke="none" stroke-width="1.3"/>
+<path d="M228 0 L228 960" fill="none" stroke="#d7e4e3" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="25" y="25" width="39" height="39" rx="12" fill="#096c60" stroke="none" stroke-width="1.3"/>
+<path d="M34 51H41V45H48V38H55" fill="none" stroke="#b9f0d9" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="34" cy="51" r="2.4" fill="#ffffff" stroke="none" stroke-width="1.4"/>
+<circle cx="55" cy="38" r="2.4" fill="#ffffff" stroke="none" stroke-width="1.4"/>
+<text x="77" y="54" font-size="28" fill="#163b3d" font-weight="700" text-anchor="start">SkillPath</text>
+<text x="30" y="119" font-size="16" fill="#4b656a" font-weight="500" text-anchor="start">学习工作台</text>
+<g transform="translate(176 102) scale(0.875)">
+<path d="M4 5H20V19H4ZM10 5V19" fill="none" stroke="#4b656a" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<g transform="translate(34 156) scale(0.9583333333333334)">
+<path d="M3 10 12 3 21 10V21H15V14H9V21H3Z" fill="none" stroke="#4b656a" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="75" y="175" font-size="19" fill="#163b3d" font-weight="500" text-anchor="start">学习首页</text>
+<rect x="16" y="203" width="196" height="50" rx="11" fill="#e0f3ec" stroke="none" stroke-width="1.3"/>
+<rect x="16" y="215" width="4" height="26" rx="2" fill="#096c60" stroke="none" stroke-width="1.3"/>
+<g transform="translate(34 216) scale(0.9583333333333334)">
+<path d="M21 12A9 9 0 1 1 12 3M16 12A4 4 0 1 1 12 8M12 12 21 3M17 3V7H21" fill="none" stroke="#096c60" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="75" y="235" font-size="19" fill="#096c60" font-weight="700" text-anchor="start">学习目标</text>
+<g transform="translate(34 276) scale(0.9583333333333334)">
+<path d="M3 6Q3 5 5 5H19Q21 5 21 7V20H3ZM3 10H21M8 3V7M16 3V7M8 14H9M13 14H14M8 17H9" fill="none" stroke="#4b656a" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="75" y="295" font-size="19" fill="#163b3d" font-weight="500" text-anchor="start">学习日历</text>
+<g transform="translate(34 336) scale(0.9583333333333334)">
+<path d="M10 5A2 2 0 1 0 14 5A2 2 0 1 0 10 5M3 18A2 2 0 1 0 7 18A2 2 0 1 0 3 18M17 18A2 2 0 1 0 21 18A2 2 0 1 0 17 18M11 7 6 16M13 7 18 16M7 18H17" fill="none" stroke="#4b656a" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="75" y="355" font-size="19" fill="#163b3d" font-weight="500" text-anchor="start">知识图谱</text>
+<g transform="translate(34 396) scale(0.9583333333333334)">
+<path d="M3 5Q8 3 12 6Q16 3 21 5V20Q17 18 12 21Q7 18 3 20ZM12 6V21" fill="none" stroke="#4b656a" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="75" y="415" font-size="19" fill="#163b3d" font-weight="500" text-anchor="start">资源库</text>
+<g transform="translate(34 456) scale(0.9583333333333334)">
+<path d="M5 3H16L20 7V21H5ZM9 11H16M9 15H14M15 3V8H20" fill="none" stroke="#4b656a" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="75" y="475" font-size="19" fill="#163b3d" font-weight="500" text-anchor="start">学习档案</text>
+<g transform="translate(34 516) scale(0.9583333333333334)">
+<path d="M4 3V21H21M9 16V11M14 16V5M19 16V8" fill="none" stroke="#4b656a" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="75" y="535" font-size="19" fill="#163b3d" font-weight="500" text-anchor="start">学习分析</text>
+<path d="M25 857 L202 857" fill="none" stroke="#d7e4e3" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+<g transform="translate(34 892) scale(0.9166666666666666)">
+<path d="M3 7H7M12 7H21M3 17H12M17 17H21M7 7A2.5 2.5 0 1 1 12 7A2.5 2.5 0 1 1 7 7M12 17A2.5 2.5 0 1 1 17 17A2.5 2.5 0 1 1 12 17" fill="none" stroke="#4b656a" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="75" y="911" font-size="19" fill="#163b3d" font-weight="400" text-anchor="start">个人设置</text>
+<rect x="229" y="0" width="1211" height="84" rx="0" fill="#ffffff" stroke="none" stroke-width="1.3"/>
+<path d="M229 84 L1440 84" fill="none" stroke="#d7e4e3" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="272" y="50" font-size="19" fill="#4b656a" font-weight="600" text-anchor="start">学习目标</text>
+<g transform="translate(363 33) scale(0.8333333333333334)">
+<path d="M9 6 15 12 9 18" fill="none" stroke="#4b656a" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="397" y="50" font-size="19" fill="#163b3d" font-weight="600" text-anchor="start">新建目标</text>
+<rect x="781" y="21" width="304" height="43" rx="10" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1.3"/>
+<g transform="translate(796 32) scale(0.875)">
+<path d="M3 10A7 7 0 1 0 17 10A7 7 0 1 0 3 10M15 15 21 21" fill="none" stroke="#4b656a" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="830" y="49" font-size="16" fill="#4b656a" font-weight="400" text-anchor="start">搜索目标、知识或资源</text>
+<text x="1060" y="49" font-size="17" fill="#4b656a" font-weight="400" text-anchor="start">/</text>
+<g transform="translate(1115 30) scale(1.0416666666666667)">
+<path d="M5 11Q5 4 12 4Q19 4 19 11V14L21 17H3L5 14ZM10 20Q12 23 14 20M12 2V4" fill="none" stroke="#163b3d" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<circle cx="1137" cy="32" r="4" fill="#096c60" stroke="#ffffff" stroke-width="1.4"/>
+<rect x="1164" y="21" width="132" height="43" rx="10" fill="#e0f3ec" stroke="none" stroke-width="1.3"/>
+<g transform="translate(1178 32.5) scale(0.8333333333333334)">
+<path d="M10 3Q9 11 2 12Q9 13 10 21Q11 13 18 12Q11 11 10 3ZM19 2V8M16 5H22" fill="none" stroke="#096c60" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="1242" y="48.45" font-size="17" fill="#096c60" font-weight="600" text-anchor="middle">AI 助手</text>
+<circle cx="1351" cy="42" r="21" fill="#133f3e" stroke="none" stroke-width="1.4"/>
+<text x="1351" y="49" font-size="18" fill="#ffffff" font-weight="600" text-anchor="middle">林</text>
+<g transform="translate(1380 33) scale(0.75)">
+<path d="M6 9 12 15 18 9" fill="none" stroke="#4b656a" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="272" y="151" font-size="34" fill="#163b3d" font-weight="700" text-anchor="start">先看看这条路线</text>
+<text x="272" y="189" font-size="18" fill="#4b656a" font-weight="400" text-anchor="start">你想用 Python 自动合并每个月的销售报表。</text>
+<rect x="1186" y="121" width="206" height="46" rx="10" fill="#ffffff" stroke="#c4d5d5" stroke-width="1.3"/>
+<g transform="translate(1200 134) scale(0.8333333333333334)">
+<path d="M4 15 16 3 21 8 9 20 3 21ZM13 6 18 11" fill="none" stroke="#163b3d" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="1301" y="149.95" font-size="17" fill="#163b3d" font-weight="600" text-anchor="middle">修改原始描述</text>
+<rect x="272" y="219" width="685" height="587" rx="17" fill="#ffffff" stroke="#d7e4e3" stroke-width="1.3"/>
+<rect x="302" y="247" width="104" height="32" rx="8" fill="#e0f3ec" stroke="none" stroke-width="1.3"/>
+<text x="354" y="269" font-size="16" fill="#096c60" font-weight="600" text-anchor="middle">成果型目标</text>
+<text x="302" y="326" font-size="29" fill="#163b3d" font-weight="700" text-anchor="start">自动合并 Excel 月报</text>
+<text x="921" y="323" font-size="17" fill="#096c60" font-weight="600" text-anchor="end">编辑目标</text>
+<text x="302" y="369" font-size="18" fill="#4b656a" font-weight="400" text-anchor="start">完成标志　能独立将一个目录中的月报合并并导出。</text>
+<path d="M302 397 L925 397" fill="none" stroke="#d7e4e3" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="302" y="440" font-size="22" fill="#163b3d" font-weight="700" text-anchor="start">初步路线</text>
+<text x="920" y="438" font-size="17" fill="#096c60" font-weight="600" text-anchor="end">调整阶段</text>
+<path d="M323 482 L323 745" fill="none" stroke="#b1d0c6" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="323" cy="489" r="18" fill="#096c60" stroke="none" stroke-width="1.4"/>
+<text x="323" y="495" font-size="17" fill="#ffffff" font-weight="700" text-anchor="middle">1</text>
+<text x="363" y="496" font-size="19" fill="#163b3d" font-weight="600" text-anchor="start">运行第一个脚本</text>
+<text x="628" y="496" font-size="17" fill="#4b656a" font-weight="400" text-anchor="start">读懂并修改一行输出</text>
+<circle cx="323" cy="555" r="18" fill="#e0f3ec" stroke="none" stroke-width="1.4"/>
+<text x="323" y="561" font-size="17" fill="#096c60" font-weight="700" text-anchor="middle">2</text>
+<text x="363" y="562" font-size="19" fill="#163b3d" font-weight="600" text-anchor="start">遍历文件夹</text>
+<text x="628" y="562" font-size="17" fill="#4b656a" font-weight="400" text-anchor="start">列出目录中的月报</text>
+<circle cx="323" cy="621" r="18" fill="#e0f3ec" stroke="none" stroke-width="1.4"/>
+<text x="323" y="627" font-size="17" fill="#096c60" font-weight="700" text-anchor="middle">3</text>
+<text x="363" y="628" font-size="19" fill="#163b3d" font-weight="600" text-anchor="start">读取工作表</text>
+<text x="628" y="628" font-size="17" fill="#4b656a" font-weight="400" text-anchor="start">核对一份月报的列名</text>
+<circle cx="323" cy="687" r="18" fill="#e0f3ec" stroke="none" stroke-width="1.4"/>
+<text x="323" y="693" font-size="17" fill="#096c60" font-weight="700" text-anchor="middle">4</text>
+<text x="363" y="694" font-size="19" fill="#163b3d" font-weight="600" text-anchor="start">合并两份月报</text>
+<text x="628" y="694" font-size="17" fill="#4b656a" font-weight="400" text-anchor="start">对齐字段并检查行数</text>
+<circle cx="323" cy="753" r="18" fill="#e0f3ec" stroke="none" stroke-width="1.4"/>
+<text x="323" y="759" font-size="17" fill="#096c60" font-weight="700" text-anchor="middle">5</text>
+<text x="363" y="760" font-size="19" fill="#163b3d" font-weight="600" text-anchor="start">批量导出</text>
+<text x="628" y="760" font-size="17" fill="#4b656a" font-weight="400" text-anchor="start">生成总表并报告异常</text>
+<rect x="979" y="219" width="413" height="272" rx="17" fill="#ffffff" stroke="#d7e4e3" stroke-width="1.3"/>
+<g transform="translate(1007 249) scale(0.9583333333333334)">
+<path d="M3 5Q8 3 12 6Q16 3 21 5V20Q17 18 12 21Q7 18 3 20ZM12 6V21" fill="none" stroke="#096c60" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="1043" y="269" font-size="20" fill="#163b3d" font-weight="700" text-anchor="start">建议从这份材料开始</text>
+<text x="1007" y="321" font-size="22" fill="#163b3d" font-weight="700" text-anchor="start">Python 办公自动化入门</text>
+<text x="1007" y="357" font-size="17" fill="#4b656a" font-weight="400" text-anchor="start">中文  ·  免费  ·  第 1 节约 15 分钟</text>
+<text x="1007" y="399" font-size="17" fill="#4b656a" font-weight="400" text-anchor="start">从运行脚本开始，后续有月报练习。</text>
+<text x="1007" y="454" font-size="17" fill="#096c60" font-weight="600" text-anchor="start">查看目录</text>
+<text x="1360" y="454" font-size="17" fill="#096c60" font-weight="600" text-anchor="end">更换材料</text>
+<rect x="979" y="512" width="413" height="294" rx="17" fill="#ffffff" stroke="#d7e4e3" stroke-width="1.3"/>
+<text x="1007" y="559" font-size="21" fill="#163b3d" font-weight="700" text-anchor="start">进一步个性化</text>
+<text x="1361" y="557" font-size="16" fill="#4b656a" font-weight="500" text-anchor="end">可跳过</text>
+<path d="M1007 581 L1360 581" fill="none" stroke="#d7e4e3" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+<g transform="translate(1007 602) scale(0.8333333333333334)">
+<path d="M5 12H19M12 5V19" fill="none" stroke="#096c60" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="1040" y="619" font-size="18" fill="#163b3d" font-weight="500" text-anchor="start">我已经学过一些内容</text>
+<g transform="translate(1340 601) scale(0.8333333333333334)">
+<path d="M9 6 15 12 9 18" fill="none" stroke="#4b656a" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<path d="M1007 649 L1360 649" fill="none" stroke="#d7e4e3" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+<g transform="translate(1007 670) scale(0.8333333333333334)">
+<path d="M5 12H19M12 5V19" fill="none" stroke="#096c60" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="1040" y="687" font-size="18" fill="#163b3d" font-weight="500" text-anchor="start">设置语言、形式和费用偏好</text>
+<g transform="translate(1340 669) scale(0.8333333333333334)">
+<path d="M9 6 15 12 9 18" fill="none" stroke="#4b656a" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<path d="M1007 717 L1360 717" fill="none" stroke="#d7e4e3" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+<g transform="translate(1007 738) scale(0.8333333333333334)">
+<path d="M5 12H19M12 5V19" fill="none" stroke="#096c60" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="1040" y="755" font-size="18" fill="#163b3d" font-weight="500" text-anchor="start">添加目标截止日期</text>
+<g transform="translate(1340 737) scale(0.8333333333333334)">
+<path d="M9 6 15 12 9 18" fill="none" stroke="#4b656a" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<rect x="272" y="830" width="1120" height="88" rx="15" fill="#e0f3ec" stroke="none" stroke-width="1.3"/>
+<text x="300" y="881" font-size="18" fill="#0e4946" font-weight="500" text-anchor="start">确认后可以安排学习时间，也可以先开始第一项。</text>
+<rect x="1022" y="849" width="120" height="50" rx="10" fill="#ffffff" stroke="#c4d5d5" stroke-width="1.3"/>
+<text x="1082" y="879.95" font-size="17" fill="#163b3d" font-weight="600" text-anchor="middle">返回修改</text>
+<rect x="1158" y="849" width="204" height="50" rx="10" fill="#096c60" stroke="none" stroke-width="1.3"/>
+<text x="1260" y="879.95" font-size="17" fill="#ffffff" font-weight="600" text-anchor="middle">确认目标与路线</text>
+</g>
+</svg>

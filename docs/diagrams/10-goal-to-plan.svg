@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1516" viewBox="0 0 1200 1516" role="img" aria-labelledby="title desc" xml:lang="zh-CN">
+<title id="title">SkillPath · 从学习目标到第一项任务</title>
+<desc id="desc">用户确认目标，推荐模块匹配已有知识与可用资源。用户确认路线后可直接开始第一项，周计划另行确认。</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#496879"/></marker><marker id="ok" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#096c60"/></marker><marker id="alt" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#255ca0"/></marker><marker id="warn" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#97510d"/></marker><marker id="tri" markerWidth="13" markerHeight="13" refX="11" refY="6" orient="auto" viewBox="0 0 12 12">
+<path d="M1 1 L11 6 L1 11 Z" fill="#fff" stroke="#496879"/></marker></defs>
+<g font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, WenQuanYi Micro Hei, sans-serif">
+<rect x="0" y="0" width="1200" height="1516" rx="0" fill="#f7fafc" stroke="none" stroke-width="0"/>
+<rect x="34" y="28" width="6" height="46" rx="3" fill="#096c60" stroke="none" stroke-width="0"/>
+<text x="56" y="59" text-anchor="start" font-size="31" fill="#123449" font-weight="700">从学习目标到第一项任务</text>
+<text x="1164" y="52" text-anchor="end" font-size="16" fill="#096c60" font-weight="700">SKILLPATH    /    MODULES    10</text>
+<path d="M34 94 H1166" stroke="#c9dbe1" stroke-width="1.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="30.5" y="121" width="169" height="82" rx="12" fill="#e7f5f0" stroke="#7bbbaa" stroke-width="1.6"/>
+<text x="115" y="157" text-anchor="middle" font-size="18" fill="#096c60" font-weight="700">学习者</text>
+<text x="115" y="183" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">选择与确认</text>
+<path d="M115 203 V1421" stroke="#a0b6c1" stroke-width="1.55" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 6"/>
+<rect x="224.5" y="121" width="169" height="82" rx="12" fill="#ebf3ff" stroke="#92b3db" stroke-width="1.6"/>
+<text x="309" y="157" text-anchor="middle" font-size="18" fill="#255ca0" font-weight="700">应用服务</text>
+<text x="309" y="183" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">建立学习路线</text>
+<path d="M309 203 V1421" stroke="#a0b6c1" stroke-width="1.55" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 6"/>
+<rect x="418.5" y="121" width="169" height="82" rx="12" fill="#ffffff" stroke="#c9dbe1" stroke-width="1.6"/>
+<text x="503" y="157" text-anchor="middle" font-size="18" fill="#123449" font-weight="700">M03</text>
+<text x="503" y="183" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">学习目标</text>
+<path d="M503 203 V1421" stroke="#a0b6c1" stroke-width="1.55" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 6"/>
+<rect x="612.5" y="121" width="169" height="82" rx="12" fill="#e7f5f0" stroke="#7bbbaa" stroke-width="1.6"/>
+<text x="697" y="157" text-anchor="middle" font-size="18" fill="#096c60" font-weight="700">M11</text>
+<text x="697" y="183" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">学习推荐</text>
+<path d="M697 203 V1421" stroke="#a0b6c1" stroke-width="1.55" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 6"/>
+<rect x="806.5" y="121" width="169" height="82" rx="12" fill="#ffffff" stroke="#c9dbe1" stroke-width="1.6"/>
+<text x="891" y="157" text-anchor="middle" font-size="18" fill="#123449" font-weight="700">M04 与 M05</text>
+<text x="891" y="183" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">知识与资源</text>
+<path d="M891 203 V1421" stroke="#a0b6c1" stroke-width="1.55" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 6"/>
+<rect x="1000.5" y="121" width="169" height="82" rx="12" fill="#ebf3ff" stroke="#92b3db" stroke-width="1.6"/>
+<text x="1085" y="157" text-anchor="middle" font-size="18" fill="#255ca0" font-weight="700">M06</text>
+<text x="1085" y="183" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">学习规划</text>
+<path d="M1085 203 V1421" stroke="#a0b6c1" stroke-width="1.55" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 6"/>
+<rect x="36" y="228" width="1128" height="40" rx="8" fill="#edf3f6" stroke="none" stroke-width="1.6"/>
+<text x="52" y="255" text-anchor="start" font-size="18" fill="#255ca0" font-weight="700">01   确认目标与起点，允许跳过完整档案和诊断</text>
+<path d="M115 327 H308" stroke="#096c60" stroke-width="2.15" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ok)"/>
+<rect x="126.04" y="301" width="171.92" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="212" y="317" text-anchor="middle" font-size="16" fill="#096c60" font-weight="600">用 Python 合并月报</text>
+<path d="M309 387 H502" stroke="#096c60" stroke-width="2.15" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ok)"/>
+<rect x="337" y="361" width="138" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="406" y="377" text-anchor="middle" font-size="16" fill="#096c60" font-weight="600">整理为可编辑目标</text>
+<path d="M503 447 H310" stroke="#496879" stroke-width="2.15" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)" stroke-dasharray="7 6"/>
+<rect x="369" y="421" width="74" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="406" y="437" text-anchor="middle" font-size="16" fill="#445f70" font-weight="600">目标草稿</text>
+<path d="M309 507 H116" stroke="#496879" stroke-width="2.15" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)" stroke-dasharray="7 6"/>
+<rect x="151" y="481" width="122" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="212" y="497" text-anchor="middle" font-size="16" fill="#445f70" font-weight="600">展示草稿与起点</text>
+<path d="M115 567 H308" stroke="#096c60" stroke-width="2.15" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ok)"/>
+<rect x="175" y="541" width="74" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="212" y="557" text-anchor="middle" font-size="16" fill="#096c60" font-weight="600">确认目标</text>
+<path d="M309 627 H502" stroke="#096c60" stroke-width="2.15" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ok)"/>
+<rect x="337" y="601" width="138" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="406" y="617" text-anchor="middle" font-size="16" fill="#096c60" font-weight="600">保存已确认的目标</text>
+<rect x="36" y="640" width="1128" height="40" rx="8" fill="#edf3f6" stroke="none" stroke-width="1.6"/>
+<text x="52" y="667" text-anchor="start" font-size="18" fill="#255ca0" font-weight="700">02   使用目标、本人偏好和知识依据选择主资源</text>
+<path d="M309 739 H696" stroke="#096c60" stroke-width="2.15" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ok)"/>
+<rect x="386" y="713" width="234" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="503" y="729" text-anchor="middle" font-size="16" fill="#096c60" font-weight="600">请求推荐，附已确认目标与偏好</text>
+<path d="M697 799 H890" stroke="#096c60" stroke-width="2.15" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ok)"/>
+<rect x="725" y="773" width="138" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="794" y="789" text-anchor="middle" font-size="16" fill="#096c60" font-weight="600">查知识缺口和材料</text>
+<path d="M891 859 H698" stroke="#496879" stroke-width="2.15" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)" stroke-dasharray="7 6"/>
+<rect x="725" y="833" width="138" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="794" y="849" text-anchor="middle" font-size="16" fill="#445f70" font-weight="600">可用资源项及覆盖</text>
+<path d="M697 919 H310" stroke="#496879" stroke-width="2.15" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)" stroke-dasharray="7 6"/>
+<rect x="386" y="893" width="234" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="503" y="909" text-anchor="middle" font-size="16" fill="#445f70" font-weight="600">主资源、备选、推荐理由和缺口</text>
+<rect x="52" y="935" width="1096" height="46" rx="8" fill="#fff4df" stroke="none" stroke-width="1.6"/>
+<text x="600" y="965" text-anchor="middle" font-size="17" fill="#97510d" font-weight="600">没有合适材料时，保留目标并提示缺口，允许导入个人材料或稍后继续。</text>
+<rect x="36" y="994" width="1128" height="40" rx="8" fill="#edf3f6" stroke="none" stroke-width="1.6"/>
+<text x="52" y="1021" text-anchor="start" font-size="18" fill="#255ca0" font-weight="700">03   确认路线后即可开始，周计划可稍后安排</text>
+<path d="M309 1093 H1084" stroke="#096c60" stroke-width="2.15" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ok)"/>
+<rect x="500" y="1067" width="394" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="697" y="1083" text-anchor="middle" font-size="16" fill="#096c60" font-weight="600">根据阶段成果、前置和可用资源生成候选路线</text>
+<path d="M1085 1153 H310" stroke="#496879" stroke-width="2.15" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)" stroke-dasharray="7 6"/>
+<rect x="580" y="1127" width="234" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="697" y="1143" text-anchor="middle" font-size="16" fill="#445f70" font-weight="600">任务、里程碑、前置与缺口</text>
+<path d="M309 1213 H116" stroke="#496879" stroke-width="2.15" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)" stroke-dasharray="7 6"/>
+<rect x="143" y="1187" width="138" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="212" y="1203" text-anchor="middle" font-size="16" fill="#445f70" font-weight="600">展示主资源与路线</text>
+<path d="M115 1273 H308" stroke="#096c60" stroke-width="2.15" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ok)"/>
+<rect x="151" y="1247" width="122" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="212" y="1263" text-anchor="middle" font-size="16" fill="#096c60" font-weight="600">确认资源与路线</text>
+<path d="M309 1333 H1084" stroke="#255ca0" stroke-width="2.15" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#alt)"/>
+<rect x="500" y="1307" width="394" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="697" y="1323" text-anchor="middle" font-size="16" fill="#255ca0" font-weight="600">复核目标、前置和资源可用性，保存路线与任务</text>
+<path d="M309 1393 H116" stroke="#496879" stroke-width="2.15" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)" stroke-dasharray="7 6"/>
+<rect x="159" y="1367" width="106" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="212" y="1383" text-anchor="middle" font-size="16" fill="#445f70" font-weight="600">返回首项活动</text>
+<rect x="36" y="1437" width="1128" height="52" rx="11" fill="#edf3f6" stroke="none" stroke-width="1.6"/>
+<text x="600" y="1470" text-anchor="middle" font-size="17" fill="#445f70" font-weight="500">实线表示请求，虚线表示返回。用户可以先手填目标，关闭模型和联网搜索仍能生成库内方案。</text>
+</g>
+</svg>

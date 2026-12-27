@@ -1,0 +1,164 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1000" viewBox="0 0 1440 1000" role="img" aria-labelledby="title desc" xml:lang="zh-CN">
+<title id="title">SkillPath · 学习日历与重排预览</title>
+<desc id="desc">预览取消 12 月 22 日晚上的结果。周二例外已经保存，候选保留周一和周三，调整周四、周五，批量导出暂未安排。</desc>
+<g font-family="Segoe UI, Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+<rect x="0" y="0" width="1440" height="1000" rx="0" fill="#f4f8f7" stroke="none" stroke-width="1.3"/>
+<rect x="0" y="0" width="228" height="1000" rx="0" fill="#ffffff" stroke="none" stroke-width="1.3"/>
+<path d="M228 0 L228 1000" fill="none" stroke="#d7e4e3" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="25" y="25" width="39" height="39" rx="12" fill="#096c60" stroke="none" stroke-width="1.3"/>
+<path d="M34 51H41V45H48V38H55" fill="none" stroke="#b9f0d9" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="34" cy="51" r="2.4" fill="#ffffff" stroke="none" stroke-width="1.4"/>
+<circle cx="55" cy="38" r="2.4" fill="#ffffff" stroke="none" stroke-width="1.4"/>
+<text x="77" y="54" font-size="28" fill="#163b3d" font-weight="700" text-anchor="start">SkillPath</text>
+<text x="30" y="119" font-size="16" fill="#4b656a" font-weight="500" text-anchor="start">学习工作台</text>
+<g transform="translate(176 102) scale(0.875)">
+<path d="M4 5H20V19H4ZM10 5V19" fill="none" stroke="#4b656a" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<g transform="translate(34 156) scale(0.9583333333333334)">
+<path d="M3 10 12 3 21 10V21H15V14H9V21H3Z" fill="none" stroke="#4b656a" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="75" y="175" font-size="19" fill="#163b3d" font-weight="500" text-anchor="start">学习首页</text>
+<g transform="translate(34 216) scale(0.9583333333333334)">
+<path d="M21 12A9 9 0 1 1 12 3M16 12A4 4 0 1 1 12 8M12 12 21 3M17 3V7H21" fill="none" stroke="#4b656a" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="75" y="235" font-size="19" fill="#163b3d" font-weight="500" text-anchor="start">学习目标</text>
+<rect x="16" y="263" width="196" height="50" rx="11" fill="#e0f3ec" stroke="none" stroke-width="1.3"/>
+<rect x="16" y="275" width="4" height="26" rx="2" fill="#096c60" stroke="none" stroke-width="1.3"/>
+<g transform="translate(34 276) scale(0.9583333333333334)">
+<path d="M3 6Q3 5 5 5H19Q21 5 21 7V20H3ZM3 10H21M8 3V7M16 3V7M8 14H9M13 14H14M8 17H9" fill="none" stroke="#096c60" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="75" y="295" font-size="19" fill="#096c60" font-weight="700" text-anchor="start">学习日历</text>
+<g transform="translate(34 336) scale(0.9583333333333334)">
+<path d="M10 5A2 2 0 1 0 14 5A2 2 0 1 0 10 5M3 18A2 2 0 1 0 7 18A2 2 0 1 0 3 18M17 18A2 2 0 1 0 21 18A2 2 0 1 0 17 18M11 7 6 16M13 7 18 16M7 18H17" fill="none" stroke="#4b656a" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="75" y="355" font-size="19" fill="#163b3d" font-weight="500" text-anchor="start">知识图谱</text>
+<g transform="translate(34 396) scale(0.9583333333333334)">
+<path d="M3 5Q8 3 12 6Q16 3 21 5V20Q17 18 12 21Q7 18 3 20ZM12 6V21" fill="none" stroke="#4b656a" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="75" y="415" font-size="19" fill="#163b3d" font-weight="500" text-anchor="start">资源库</text>
+<g transform="translate(34 456) scale(0.9583333333333334)">
+<path d="M5 3H16L20 7V21H5ZM9 11H16M9 15H14M15 3V8H20" fill="none" stroke="#4b656a" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="75" y="475" font-size="19" fill="#163b3d" font-weight="500" text-anchor="start">学习档案</text>
+<g transform="translate(34 516) scale(0.9583333333333334)">
+<path d="M4 3V21H21M9 16V11M14 16V5M19 16V8" fill="none" stroke="#4b656a" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="75" y="535" font-size="19" fill="#163b3d" font-weight="500" text-anchor="start">学习分析</text>
+<path d="M25 897 L202 897" fill="none" stroke="#d7e4e3" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+<g transform="translate(34 932) scale(0.9166666666666666)">
+<path d="M3 7H7M12 7H21M3 17H12M17 17H21M7 7A2.5 2.5 0 1 1 12 7A2.5 2.5 0 1 1 7 7M12 17A2.5 2.5 0 1 1 17 17A2.5 2.5 0 1 1 12 17" fill="none" stroke="#4b656a" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="75" y="951" font-size="19" fill="#163b3d" font-weight="400" text-anchor="start">个人设置</text>
+<rect x="229" y="0" width="1211" height="84" rx="0" fill="#ffffff" stroke="none" stroke-width="1.3"/>
+<path d="M229 84 L1440 84" fill="none" stroke="#d7e4e3" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="272" y="50" font-size="19" fill="#163b3d" font-weight="600" text-anchor="start">学习日历</text>
+<rect x="781" y="21" width="304" height="43" rx="10" fill="#f4f8f7" stroke="#d7e4e3" stroke-width="1.3"/>
+<g transform="translate(796 32) scale(0.875)">
+<path d="M3 10A7 7 0 1 0 17 10A7 7 0 1 0 3 10M15 15 21 21" fill="none" stroke="#4b656a" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="830" y="49" font-size="16" fill="#4b656a" font-weight="400" text-anchor="start">搜索目标、知识或资源</text>
+<text x="1060" y="49" font-size="17" fill="#4b656a" font-weight="400" text-anchor="start">/</text>
+<g transform="translate(1115 30) scale(1.0416666666666667)">
+<path d="M5 11Q5 4 12 4Q19 4 19 11V14L21 17H3L5 14ZM10 20Q12 23 14 20M12 2V4" fill="none" stroke="#163b3d" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<circle cx="1137" cy="32" r="4" fill="#096c60" stroke="#ffffff" stroke-width="1.4"/>
+<rect x="1164" y="21" width="132" height="43" rx="10" fill="#e0f3ec" stroke="none" stroke-width="1.3"/>
+<g transform="translate(1178 32.5) scale(0.8333333333333334)">
+<path d="M10 3Q9 11 2 12Q9 13 10 21Q11 13 18 12Q11 11 10 3ZM19 2V8M16 5H22" fill="none" stroke="#096c60" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="1242" y="48.45" font-size="17" fill="#096c60" font-weight="600" text-anchor="middle">AI 助手</text>
+<circle cx="1351" cy="42" r="21" fill="#133f3e" stroke="none" stroke-width="1.4"/>
+<text x="1351" y="49" font-size="18" fill="#ffffff" font-weight="600" text-anchor="middle">林</text>
+<g transform="translate(1380 33) scale(0.75)">
+<path d="M6 9 12 15 18 9" fill="none" stroke="#4b656a" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="272" y="151" font-size="34" fill="#163b3d" font-weight="700" text-anchor="start">学习日历</text>
+<rect x="466" y="116" width="122" height="44" rx="10" fill="#096c60" stroke="none" stroke-width="1.3"/>
+<text x="527" y="143.95" font-size="17" fill="#ffffff" font-weight="600" text-anchor="middle">学习计划</text>
+<rect x="596" y="116" width="122" height="44" rx="10" fill="#ffffff" stroke="#c4d5d5" stroke-width="1.3"/>
+<text x="657" y="143.95" font-size="17" fill="#163b3d" font-weight="600" text-anchor="middle">时间设置</text>
+<rect x="1104" y="116" width="126" height="44" rx="10" fill="#e0f3ec" stroke="#096c60" stroke-width="1.3"/>
+<g transform="translate(1118 128) scale(0.8333333333333334)">
+<path d="M3 6Q3 5 5 5H19Q21 5 21 7V20H3ZM3 10H21M8 3V7M16 3V7M8 14H9M13 14H14M8 17H9" fill="none" stroke="#096c60" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="1179" y="143.95" font-size="17" fill="#096c60" font-weight="600" text-anchor="middle">周视图</text>
+<rect x="1240" y="116" width="152" height="44" rx="10" fill="#ffffff" stroke="#c4d5d5" stroke-width="1.3"/>
+<text x="1316" y="143.95" font-size="17" fill="#163b3d" font-weight="600" text-anchor="middle">任务清单</text>
+<rect x="272" y="190" width="1120" height="73" rx="13" fill="#fff1d8" stroke="none" stroke-width="1.3"/>
+<circle cx="304" cy="226" r="13" fill="#fff1d8" stroke="#91500e" stroke-width="1.4"/>
+<text x="304" y="233" font-size="20" fill="#91500e" font-weight="700" text-anchor="middle">!</text>
+<text x="332" y="233" font-size="19" fill="#91500e" font-weight="600" text-anchor="start">本周二晚上的取消已保存。下方是重排预览，原计划仍有冲突。</text>
+<text x="1363" y="232" font-size="17" fill="#91500e" font-weight="650" text-anchor="end">查看原计划</text>
+<rect x="272" y="282" width="1120" height="333" rx="17" fill="#ffffff" stroke="#d7e4e3" stroke-width="1.3"/>
+<text x="302" y="330" font-size="23" fill="#163b3d" font-weight="700" text-anchor="start">12 月 21 日 – 27 日</text>
+<text x="1361" y="329" font-size="17" fill="#4b656a" font-weight="500" text-anchor="end">可用 240 分钟　 /　默认上限 192 分钟　 /　预览已排 180 分钟</text>
+<text x="369" y="383" font-size="18" fill="#163b3d" font-weight="600" text-anchor="middle">周一  21</text>
+<rect x="298" y="403" width="144" height="147" rx="11" fill="#e0f3ec" stroke="none" stroke-width="1.3"/>
+<text x="370" y="443" font-size="19" fill="#096c60" font-weight="650" text-anchor="middle">读取表格</text>
+<text x="370" y="481" font-size="17" fill="#096c60" font-weight="500" text-anchor="middle">30 分钟</text>
+<text x="370" y="523" font-size="16" fill="#096c60" font-weight="500" text-anchor="middle">已完成</text>
+<text x="523" y="383" font-size="18" fill="#a83b2d" font-weight="600" text-anchor="middle">周二  22</text>
+<rect x="452" y="403" width="144" height="147" rx="11" fill="#fceae5" stroke="none" stroke-width="1.3"/>
+<text x="524" y="443" font-size="19" fill="#a83b2d" font-weight="650" text-anchor="middle">本次取消</text>
+<text x="524" y="481" font-size="17" fill="#a83b2d" font-weight="500" text-anchor="middle"></text>
+<text x="524" y="523" font-size="16" fill="#a83b2d" font-weight="500" text-anchor="middle">无可用时段</text>
+<text x="677" y="383" font-size="18" fill="#163b3d" font-weight="600" text-anchor="middle">周三  23</text>
+<rect x="606" y="403" width="144" height="147" rx="11" fill="#e6effb" stroke="none" stroke-width="1.3"/>
+<text x="678" y="443" font-size="19" fill="#275c99" font-weight="650" text-anchor="middle">写入工作表</text>
+<text x="678" y="481" font-size="17" fill="#275c99" font-weight="500" text-anchor="middle">45 分钟</text>
+<g transform="translate(635 506) scale(0.7916666666666666)">
+<path d="M5 10H19V21H5ZM8 10V7A4 4 0 0 1 16 7V10M12 14V17" fill="none" stroke="#275c99" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="690" y="523" font-size="16" fill="#275c99" font-weight="500" text-anchor="middle">已锁定</text>
+<text x="831" y="383" font-size="18" fill="#163b3d" font-weight="600" text-anchor="middle">周四  24</text>
+<rect x="760" y="403" width="144" height="147" rx="11" fill="#e0f3ec" stroke="none" stroke-width="1.3"/>
+<text x="832" y="443" font-size="19" fill="#096c60" font-weight="650" text-anchor="middle">筛选数据</text>
+<text x="832" y="481" font-size="17" fill="#096c60" font-weight="500" text-anchor="middle">45 分钟</text>
+<text x="832" y="523" font-size="16" fill="#096c60" font-weight="500" text-anchor="middle">由周二移入</text>
+<text x="985" y="383" font-size="18" fill="#163b3d" font-weight="600" text-anchor="middle">周五  25</text>
+<rect x="914" y="403" width="144" height="147" rx="11" fill="#e0f3ec" stroke="none" stroke-width="1.3"/>
+<text x="986" y="443" font-size="19" fill="#096c60" font-weight="650" text-anchor="middle">分组汇总</text>
+<text x="986" y="481" font-size="17" fill="#096c60" font-weight="500" text-anchor="middle">60 分钟</text>
+<text x="986" y="523" font-size="16" fill="#096c60" font-weight="500" text-anchor="middle">由周四移入</text>
+<text x="1139" y="383" font-size="18" fill="#163b3d" font-weight="600" text-anchor="middle">周六  26</text>
+<rect x="1068" y="403" width="144" height="147" rx="11" fill="#f4f8f7" stroke="none" stroke-width="1.3"/>
+<text x="1140" y="443" font-size="19" fill="#4b656a" font-weight="650" text-anchor="middle">未开放</text>
+<text x="1140" y="481" font-size="17" fill="#4b656a" font-weight="500" text-anchor="middle"></text>
+<text x="1140" y="523" font-size="16" fill="#4b656a" font-weight="500" text-anchor="middle"></text>
+<text x="1293" y="383" font-size="18" fill="#163b3d" font-weight="600" text-anchor="middle">周日  27</text>
+<rect x="1222" y="403" width="144" height="147" rx="11" fill="#f4f8f7" stroke="none" stroke-width="1.3"/>
+<text x="1294" y="443" font-size="19" fill="#4b656a" font-weight="650" text-anchor="middle">未开放</text>
+<text x="1294" y="481" font-size="17" fill="#4b656a" font-weight="500" text-anchor="middle"></text>
+<text x="1294" y="523" font-size="16" fill="#4b656a" font-weight="500" text-anchor="middle"></text>
+<text x="302" y="588" font-size="17" fill="#4b656a" font-weight="400" text-anchor="start">工作日开放时段为 19:00 – 20:00，周二仅本次取消。活动卡片标注预计用时。</text>
+<rect x="272" y="636" width="636" height="241" rx="17" fill="#ffffff" stroke="#d7e4e3" stroke-width="1.3"/>
+<text x="302" y="685" font-size="22" fill="#163b3d" font-weight="700" text-anchor="start">调整涉及两项任务</text>
+<text x="302" y="733" font-size="18" fill="#163b3d" font-weight="600" text-anchor="start">筛选数据</text>
+<text x="621" y="733" font-size="18" fill="#4b656a" font-weight="400" text-anchor="start">周二</text>
+<g transform="translate(696 716) scale(0.9583333333333334)">
+<path d="M3 12H21M15 6 21 12 15 18" fill="none" stroke="#096c60" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="874" y="733" font-size="18" fill="#096c60" font-weight="700" text-anchor="end">周四</text>
+<text x="302" y="782" font-size="18" fill="#163b3d" font-weight="600" text-anchor="start">分组汇总</text>
+<text x="621" y="782" font-size="18" fill="#4b656a" font-weight="400" text-anchor="start">周四</text>
+<g transform="translate(696 765) scale(0.9583333333333334)">
+<path d="M3 12H21M15 6 21 12 15 18" fill="none" stroke="#096c60" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="874" y="782" font-size="18" fill="#096c60" font-weight="700" text-anchor="end">周五</text>
+<path d="M302 805 L874 805" fill="none" stroke="#d7e4e3" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="302" y="846" font-size="17" fill="#4b656a" font-weight="400" text-anchor="start">筛选数据要先于分组汇总完成。已完成和锁定的任务不动。</text>
+<rect x="929" y="636" width="463" height="241" rx="17" fill="#ffffff" stroke="#d7e4e3" stroke-width="1.3"/>
+<rect x="958" y="660" width="123" height="32" rx="8" fill="#fff1d8" stroke="none" stroke-width="1.3"/>
+<text x="1019.5" y="682" font-size="16" fill="#91500e" font-weight="600" text-anchor="middle">待安排 1 项</text>
+<text x="958" y="734" font-size="21" fill="#163b3d" font-weight="700" text-anchor="start">批量导出   ·   60 分钟</text>
+<text x="958" y="775" font-size="17" fill="#4b656a" font-weight="400" text-anchor="start">剩余预算 12 分钟，放不下这项练习。</text>
+<text x="958" y="811" font-size="17" fill="#4b656a" font-weight="400" text-anchor="start">合并月报的交付时间可能受影响。</text>
+<text x="958" y="850" font-size="17" fill="#096c60" font-weight="600" text-anchor="start">查看其他可选时段</text>
+<text x="272" y="948" font-size="17" fill="#4b656a" font-weight="400" text-anchor="start">保留原计划时，本周二的冲突仍会显示。</text>
+<rect x="1009" y="911" width="174" height="53" rx="10" fill="#ffffff" stroke="#c4d5d5" stroke-width="1.3"/>
+<text x="1096" y="943.45" font-size="17" fill="#163b3d" font-weight="600" text-anchor="middle">保留原计划</text>
+<rect x="1197" y="911" width="195" height="53" rx="10" fill="#096c60" stroke="none" stroke-width="1.3"/>
+<text x="1294.5" y="943.45" font-size="17" fill="#ffffff" font-weight="600" text-anchor="middle">确认本周调整</text>
+</g>
+</svg>

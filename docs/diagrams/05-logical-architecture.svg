@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="888" viewBox="0 0 1200 888" role="img" aria-labelledby="title desc" xml:lang="zh-CN">
+<title id="title">SkillPath · 系统逻辑架构图</title>
+<desc id="desc">学习者在工作台选择资源和安排时间，通过浏览器访问外部材料。学习反馈用于推荐下一步。管理员只维护授权范围内的公共内容和服务。</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#496879"/></marker><marker id="ok" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#096c60"/></marker><marker id="alt" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#255ca0"/></marker><marker id="warn" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#97510d"/></marker><marker id="tri" markerWidth="13" markerHeight="13" refX="11" refY="6" orient="auto" viewBox="0 0 12 12">
+<path d="M1 1 L11 6 L1 11 Z" fill="#fff" stroke="#496879"/></marker></defs>
+<g font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, WenQuanYi Micro Hei, sans-serif">
+<rect x="0" y="0" width="1200" height="888" rx="0" fill="#f7fafc" stroke="none" stroke-width="0"/>
+<rect x="34" y="28" width="6" height="46" rx="3" fill="#096c60" stroke="none" stroke-width="0"/>
+<text x="56" y="59" text-anchor="start" font-size="31" fill="#123449" font-weight="700">系统逻辑架构图</text>
+<text x="1164" y="52" text-anchor="end" font-size="16" fill="#096c60" font-weight="700">SKILLPATH    /    ARCHITECTURE    05</text>
+<path d="M34 94 H1166" stroke="#c9dbe1" stroke-width="1.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="36" y="120" width="370" height="84" rx="12" fill="#e7f5f0" stroke="#7bbbaa" stroke-width="1.6"/>
+<text x="221" y="157" text-anchor="middle" font-size="19" fill="#096c60" font-weight="700">学习者 · 个人工作台</text>
+<text x="221" y="183" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">目标、日历、今日任务、进度</text>
+<rect x="458" y="120" width="282" height="84" rx="12" fill="#fff4df" stroke="#dcaf6d" stroke-width="1.6"/>
+<text x="599" y="157" text-anchor="middle" font-size="19" fill="#97510d" font-weight="700">外部课程、视频与教材</text>
+<text x="599" y="183" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">浏览器打开或线下学习</text>
+<rect x="792" y="120" width="372" height="84" rx="12" fill="#ebf3ff" stroke="#92b3db" stroke-width="1.6"/>
+<text x="978" y="157" text-anchor="middle" font-size="19" fill="#255ca0" font-weight="700">管理员 · 同一应用的管理入口</text>
+<text x="978" y="183" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">账号、知识与资源审核、服务设置</text>
+<path d="M406 162 H458" stroke="#97510d" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#warn)" stroke-dasharray="7 6"/>
+<path d="M221 204 V251" stroke="#096c60" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ok)"/>
+<path d="M978 204 V251" stroke="#255ca0" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#alt)"/>
+<rect x="36" y="252" width="1128" height="130" rx="14" fill="#ffffff" stroke="#c9dbe1" stroke-width="1.6"/>
+<text x="60" y="286" text-anchor="start" font-size="21" fill="#123449" font-weight="700">访问与数据范围</text>
+<rect x="60" y="303" width="332" height="58" rx="12" fill="#edf3f6" stroke="#c9dbe1" stroke-width="1.6"/>
+<text x="226" y="339" text-anchor="middle" font-size="18" fill="#123449" font-weight="700">身份、对象归属与授权</text>
+<rect x="434" y="303" width="332" height="58" rx="12" fill="#edf3f6" stroke="#c9dbe1" stroke-width="1.6"/>
+<text x="600" y="339" text-anchor="middle" font-size="18" fill="#123449" font-weight="700">个人档案、偏好与数据权利</text>
+<rect x="808" y="303" width="332" height="58" rx="12" fill="#edf3f6" stroke="#c9dbe1" stroke-width="1.6"/>
+<text x="974" y="339" text-anchor="middle" font-size="18" fill="#123449" font-weight="700">公共内容审核与管理审计</text>
+<path d="M600 382 V421" stroke="#496879" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<rect x="36" y="422" width="1128" height="216" rx="14" fill="#ffffff" stroke="#c9dbe1" stroke-width="1.6"/>
+<text x="60" y="457" text-anchor="start" font-size="21" fill="#123449" font-weight="700">学习者的日常流程</text>
+<text x="1138" y="456" text-anchor="end" font-size="16" fill="#445f70" font-weight="500">每次活动可关联多个目标，全局只计时一次</text>
+<rect x="60" y="480" width="313" height="88" rx="12" fill="#e7f5f0" stroke="#7bbbaa" stroke-width="1.6"/>
+<text x="216.5" y="519" text-anchor="middle" font-size="19" fill="#096c60" font-weight="700">确定下一步</text>
+<text x="216.5" y="545" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">目标、个人基础与资源匹配</text>
+<rect x="444" y="480" width="312" height="88" rx="12" fill="#e7f5f0" stroke="#7bbbaa" stroke-width="1.6"/>
+<text x="600" y="519" text-anchor="middle" font-size="19" fill="#096c60" font-weight="700">安排学习时间</text>
+<text x="600" y="545" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">路线、共享日历与周计划</text>
+<rect x="827" y="480" width="313" height="88" rx="12" fill="#e7f5f0" stroke="#7bbbaa" stroke-width="1.6"/>
+<text x="983.5" y="519" text-anchor="middle" font-size="19" fill="#096c60" font-weight="700">学习与反馈</text>
+<text x="983.5" y="545" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">会话、进度、困难与成果</text>
+<path d="M373 524 H444" stroke="#096c60" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ok)"/>
+<path d="M756 524 H827" stroke="#096c60" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ok)"/>
+<path d="M984 568 V604 H216 V568" stroke="#096c60" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ok)"/>
+<rect x="382" y="584" width="436" height="36" rx="3" fill="#ffffff" stroke="none" stroke-width="1.6"/>
+<text x="600" y="610" text-anchor="middle" font-size="16" fill="#096c60" font-weight="600">根据已确认的学习记录更新依据，提出下一步建议</text>
+<path d="M216 638 V680" stroke="#496879" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<path d="M600 638 V680" stroke="#496879" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<path d="M984 638 V680" stroke="#255ca0" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#alt)" stroke-dasharray="7 6"/>
+<rect x="36" y="681" width="358" height="96" rx="12" fill="#ffffff" stroke="#c9dbe1" stroke-width="1.6"/>
+<text x="215" y="724" text-anchor="middle" font-size="19" fill="#123449" font-weight="700">知识与资源</text>
+<text x="215" y="750" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">公共知识关系、材料与本人资料</text>
+<rect x="421" y="681" width="358" height="96" rx="12" fill="#ffffff" stroke="#c9dbe1" stroke-width="1.6"/>
+<text x="600" y="724" text-anchor="middle" font-size="19" fill="#123449" font-weight="700">进度与统计</text>
+<text x="600" y="750" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">个人知识依据、活动事实与成果</text>
+<rect x="806" y="681" width="358" height="96" rx="12" fill="#ebf3ff" stroke="#92b3db" stroke-width="1.6"/>
+<text x="985" y="724" text-anchor="middle" font-size="19" fill="#255ca0" font-weight="700">授权后的辅助分析</text>
+<text x="985" y="750" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">后台任务、模型建议及可选搜索</text>
+<rect x="36" y="812" width="1128" height="52" rx="11" fill="#edf3f6" stroke="none" stroke-width="1.6"/>
+<text x="600" y="845" text-anchor="middle" font-size="17" fill="#445f70" font-weight="500">实线表示主要业务联系，虚线表示外部学习或可选辅助。变更正式计划需本人确认，公共内容发布需管理员审核。</text>
+</g>
+</svg>

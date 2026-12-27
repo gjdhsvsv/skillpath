@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1046" viewBox="0 0 1200 1046" role="img" aria-labelledby="title desc" xml:lang="zh-CN">
+<title id="title">SkillPath · AI 服务架构与数据边界</title>
+<desc id="desc">Web 和 Worker 复用 M09。业务模块按授权提供最少信息，模型只提供候选。正式知识判断、计划和公共内容由对应模块在确认后写入。</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#496879"/></marker><marker id="ok" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#096c60"/></marker><marker id="alt" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#255ca0"/></marker><marker id="warn" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#97510d"/></marker><marker id="tri" markerWidth="13" markerHeight="13" refX="11" refY="6" orient="auto" viewBox="0 0 12 12">
+<path d="M1 1 L11 6 L1 11 Z" fill="#fff" stroke="#496879"/></marker></defs>
+<g font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, WenQuanYi Micro Hei, sans-serif">
+<rect x="0" y="0" width="1200" height="1046" rx="0" fill="#f7fafc" stroke="none" stroke-width="0"/>
+<rect x="34" y="28" width="6" height="46" rx="3" fill="#096c60" stroke="none" stroke-width="0"/>
+<text x="56" y="59" text-anchor="start" font-size="31" fill="#123449" font-weight="700">AI 服务架构与数据边界</text>
+<text x="1164" y="52" text-anchor="end" font-size="16" fill="#096c60" font-weight="700">SKILLPATH    /    AI SERVICES    18</text>
+<path d="M34 94 H1166" stroke="#c9dbe1" stroke-width="1.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="36" y="121" width="532" height="84" rx="12" fill="#e7f5f0" stroke="#7bbbaa" stroke-width="1.6"/>
+<text x="302" y="158" text-anchor="middle" font-size="19" fill="#096c60" font-weight="700">Web · 用户主动操作</text>
+<text x="302" y="184" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">目标解析、建议查询与可选对话</text>
+<rect x="632" y="121" width="532" height="84" rx="12" fill="#ebf3ff" stroke="#92b3db" stroke-width="1.6"/>
+<text x="898" y="158" text-anchor="middle" font-size="19" fill="#255ca0" font-weight="700">Worker · 已登记的后台任务</text>
+<text x="898" y="184" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">日志提取、困难分析、目录映射与可选报告</text>
+<path d="M302 205 V248" stroke="#096c60" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ok)"/>
+<path d="M898 205 V248" stroke="#255ca0" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#alt)"/>
+<rect x="36" y="249" width="1128" height="104" rx="14" fill="#ffffff" stroke="#c9dbe1" stroke-width="1.6"/>
+<text x="60" y="286" text-anchor="start" font-size="21" fill="#123449" font-weight="700">业务模块与应用服务</text>
+<text x="60" y="324" text-anchor="start" font-size="17" fill="#445f70" font-weight="500">按登录身份取数，先尝试规则与已有结果。是否需要外部分析由业务场景决定。</text>
+<path d="M374 353 V412" stroke="#096c60" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ok)"/>
+<text x="400" y="388" text-anchor="start" font-size="16" fill="#096c60" font-weight="600">需要模型时提交用途与来源引用</text>
+<rect x="36" y="413" width="750" height="345" rx="14" fill="#ffffff" stroke="#7bbbaa" stroke-width="1.6"/>
+<text x="60" y="450" text-anchor="start" font-size="21" fill="#096c60" font-weight="700">M09  ·  共用 AI 服务</text>
+<rect x="60" y="475" width="319" height="88" rx="12" fill="#e7f5f0" stroke="#7bbbaa" stroke-width="1.6"/>
+<text x="219.5" y="514" text-anchor="middle" font-size="19" fill="#096c60" font-weight="700">身份、授权与上下文</text>
+<text x="219.5" y="540" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">用途、类别、来源版本与最少字段</text>
+<rect x="443" y="475" width="319" height="88" rx="12" fill="#e7f5f0" stroke="#7bbbaa" stroke-width="1.6"/>
+<text x="602.5" y="514" text-anchor="middle" font-size="19" fill="#096c60" font-weight="700">模板与额度</text>
+<text x="602.5" y="540" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">固定版本，原子预留并发与预算</text>
+<path d="M379 519 H443" stroke="#096c60" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ok)"/>
+<rect x="443" y="638" width="319" height="88" rx="12" fill="#ebf3ff" stroke="#92b3db" stroke-width="1.6"/>
+<text x="602.5" y="677" text-anchor="middle" font-size="19" fill="#255ca0" font-weight="700">统一模型适配器</text>
+<text x="602.5" y="703" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">真实服务或模拟适配器</text>
+<path d="M602 563 V638" stroke="#255ca0" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#alt)"/>
+<text x="622" y="605" text-anchor="start" font-size="15" fill="#255ca0" font-weight="600">发送前再核验</text>
+<rect x="60" y="638" width="319" height="88" rx="12" fill="#ebf3ff" stroke="#92b3db" stroke-width="1.6"/>
+<text x="219.5" y="677" text-anchor="middle" font-size="19" fill="#255ca0" font-weight="700">用量结算与候选校验</text>
+<text x="219.5" y="703" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">按调用标识去重，复核最新授权</text>
+<path d="M443 682 H379" stroke="#255ca0" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#alt)"/>
+<rect x="863" y="413" width="301" height="345" rx="14" fill="#fff4df" stroke="#dcaf6d" stroke-width="1.6"/>
+<text x="1013" y="455" text-anchor="middle" font-size="21" fill="#97510d" font-weight="700">外部模型服务</text>
+<text x="1013" y="492" text-anchor="middle" font-size="18" fill="#123449" font-weight="600">阿里云百炼</text>
+<text x="1013" y="522" text-anchor="middle" font-size="19" fill="#123449" font-weight="700">Qwen3.5 Flash</text>
+<text x="1013" y="564" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">只接收本次所需内容</text>
+<text x="1013" y="596" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">无数据库和工具调用权限</text>
+<path d="M762 658 H863" stroke="#97510d" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#warn)" stroke-dasharray="7 6"/>
+<path d="M863 706 H762" stroke="#97510d" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#warn)" stroke-dasharray="7 6"/>
+<text x="810" y="644" text-anchor="middle" font-size="15" fill="#97510d" font-weight="600">输入</text>
+<text x="810" y="729" text-anchor="middle" font-size="15" fill="#97510d" font-weight="600">结果</text>
+<path d="M219 726 V819" stroke="#255ca0" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#alt)"/>
+<text x="241" y="791" text-anchor="start" font-size="16" fill="#255ca0" font-weight="600">仅交付有效候选</text>
+<rect x="36" y="820" width="383" height="102" rx="12" fill="#ebf3ff" stroke="#92b3db" stroke-width="1.6"/>
+<text x="227.5" y="866" text-anchor="middle" font-size="19" fill="#255ca0" font-weight="700">业务模块展示依据与差异</text>
+<text x="227.5" y="892" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">可修正、拒绝或稍后处理</text>
+<rect x="483" y="820" width="245" height="102" rx="12" fill="#e7f5f0" stroke="#7bbbaa" stroke-width="1.6"/>
+<text x="605.5" y="866" text-anchor="middle" font-size="19" fill="#096c60" font-weight="700">本人或管理员</text>
+<text x="605.5" y="892" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">核对后确认</text>
+<rect x="792" y="820" width="372" height="102" rx="12" fill="#e7f5f0" stroke="#7bbbaa" stroke-width="1.6"/>
+<text x="978" y="866" text-anchor="middle" font-size="19" fill="#096c60" font-weight="700">数据所属模块</text>
+<text x="978" y="892" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">在事务中再次校验并写入</text>
+<path d="M419 871 H483" stroke="#496879" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<path d="M728 871 H792" stroke="#096c60" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ok)"/>
+<rect x="36" y="969" width="1128" height="52" rx="11" fill="#edf3f6" stroke="none" stroke-width="1.6"/>
+<text x="600" y="1002" text-anchor="middle" font-size="17" fill="#445f70" font-weight="500">日志保存、学习统计与规则排程可独立运行。模型故障不撤销已经提交的学习事实。</text>
+</g>
+</svg>
