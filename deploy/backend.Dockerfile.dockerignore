@@ -14,4 +14,11 @@ backend/app/experiments.py
 !data/seed/python/resource-items.json
 !data/seed/python/resources.json
 !data/seed/python/version.txt
+!data/seed/python-v1/topics.json
+!data/seed/python-v1/dependencies.json
+!data/seed/python-v1/goals.json
+!data/seed/python-v1/mappings.json
+!data/seed/python-v1/resource-items.json
+!data/seed/python-v1/resources.json
+!data/seed/python-v1/version.txt
 !deploy/production.py

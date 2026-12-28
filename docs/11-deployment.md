@@ -215,6 +215,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\ops\start.ps1 -Environ
 
 从仓库根目录执行[首次演练](../ops/production.md#首次演练)。先检查独立的 compose.prod.yaml，构建镜像。仅在新的专用空卷上离线执行 initdb，再启动 db 并运行 setup。在创建管理员、启动 Web 和 Worker 之前先建立隐私决定清单。检查就绪后再启动 Nginx。
 
+构建后端镜像时，`deploy/backend.Dockerfile` 和同名的 `.dockerignore` 需同时包含 `data/seed/python` 与 `data/seed/python-v1`。隔离安装检查在创建管理员前核对 8 个目标预设（含 Python 语法）、9 份待审资料、37 个章节和 0 个用户。缺包时请从同一版本源码重建镜像，勿复制演示库或自动发布资料。
+
 未通过[发布检查](#checks)前不开放给真实用户。演练时核对站点主页、刷新路由、匿名拒绝、来源限制、登录、退出和日志脱敏。复验命令见[隔离的 HTTPS 检查](m6-operations.md#checks)。
 
 ### 7.3 日常启停

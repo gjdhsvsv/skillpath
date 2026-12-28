@@ -340,6 +340,30 @@ def start_services(compose) -> int:
 def main():
     password = secrets.token_urlsafe(26)
     with isolated_project() as (compose, material, began):
+        # A fresh production install must include both catalogs without publishing them.
+        catalog = compose(
+            "exec",
+            "-T",
+            "db",
+            "psql",
+            "-h",
+            "/tmp",
+            "-U",
+            "postgres",
+            "-d",
+            "skillpath_prod",
+            "-Atc",
+            """
+            SELECT (SELECT count(*) FROM goal_templates),
+                   EXISTS (SELECT 1 FROM goal_templates WHERE code='python-basics'),
+                   (SELECT count(*) FROM resources),
+                   (SELECT count(*) FROM resource_items),
+                   NOT EXISTS (SELECT 1 FROM resources WHERE status <> 'preview'),
+                   NOT EXISTS (SELECT 1 FROM users)
+            """,
+        )
+        assert catalog == "8|t|9|37|t|t", "Check production catalog and account isolation"
+        print("Both catalogs imported as preview, no demo users", flush=True)
         # A second ephemeral maintenance process must read the same protected decisions.
         for _ in range(2):
             compose(

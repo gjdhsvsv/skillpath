@@ -15,4 +15,5 @@ COPY backend/app ./app
 COPY backend/migrations ./migrations
 COPY backend/alembic.ini deploy/production.py ./
 COPY data/seed/python /srv/skillpath/data/seed/python
+COPY data/seed/python-v1 /srv/skillpath/data/seed/python-v1
 USER 10001:10001
