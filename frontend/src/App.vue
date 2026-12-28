@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { LogOut, RefreshCw } from '@lucide/vue'
-import Brand from './Brand.vue'
-import AccountMenu from './AccountMenu.vue'
+import { RefreshCw } from '@lucide/vue'
+import AppShell from './AppShell.vue'
 import { tabs, useAccount } from './store'
 import { useStudy } from './study'
 
@@ -34,7 +33,7 @@ async function checkSession() {
     if (account.locked) await sync()
     return
   }
-  await account.revalidate(router.currentRoute.value.path === '/workspace')
+  await account.revalidate(true)
   if (!account.session) await router.replace('/login')
 }
 
@@ -69,34 +68,7 @@ watch(() => router.currentRoute.value.path, (path) => {
   <template v-else-if="$route.path === '/login'">
     <RouterView v-if="!account.locked" @signed-in="tabs?.postMessage('changed')" />
   </template>
-  <div v-else-if="account.session" v-show="!account.locked" :inert="account.busy" class="shell">
-    <header class="app-bar">
-      <div class="wrap bar-inner">
-        <RouterLink to="/workspace" aria-label="SkillPath 首页"><Brand /></RouterLink>
-        <nav aria-label="主导航">
-          <RouterLink to="/workspace">工作台</RouterLink>
-          <RouterLink to="/calendar">学习日历</RouterLink>
-          <RouterLink to="/records">学习记录</RouterLink>
-          <RouterLink to="/exercises">练习素材</RouterLink>
-        </nav>
-        <div class="account">
-          <AccountMenu />
-          <button class="quiet" @click="signOut" aria-label="退出登录" title="退出登录">
-            <LogOut :size="18" /> <span>退出</span>
-          </button>
-        </div>
-      </div>
-    </header>
-    <main class="wrap content">
-      <div v-if="flow.message" role="alert" class="study-alert">{{ flow.message }}
-        <button class="quiet" @click="flow.message = ''; account.revalidate(true)">刷新核对</button>
-      </div>
-      <RouterLink v-if="$route.path !== '/workspace' && flow.active" class="study-banner" to="/workspace">
-        {{ flow.active.state === 'running' ? '计时中' : '已暂停' }} · {{ flow.active.title }}　返回学习
-      </RouterLink>
-      <RouterView v-if="account.workspace" :key="account.session.account.id + $route.path" />
-      <p v-else role="status">正在加载工作台…</p>
-    </main>
-  </div>
+  <AppShell v-else-if="account.session" v-show="!account.locked" :key="account.session.account.id"
+    :inert="account.busy" @logout="signOut" />
   <p v-else-if="!account.locked" role="status" class="loading">正在核对登录状态…</p>
 </template>

@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto'
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page, type Request } from '@playwright/test'
 import type { Workspace } from '../src/api'
 import type { Calendar } from '../src/calendar'
 import type { Consents } from '../src/learning'
-import type { Activity, Attempt, Difficulty, Entry, Feedback } from '../src/study'
+import type { Attempt, Difficulty, Entry, Feedback } from '../src/study'
+import { currentStudy, home, navigate, openRecords, sharedFragments, visit } from './navigation'
 
 const origin = 'http://127.0.0.1:5175'
 const api = origin + '/api/v1'
@@ -76,6 +77,7 @@ async function begin(page: Page, scenario: Scenario) {
   await page.getByLabel('用户名', { exact: true }).fill(accounts[scenario].username)
   await page.getByLabel('密码', { exact: true }).fill(accounts[scenario].password)
   await button(page, '登录').click()
+  await expect(home(page)).toBeVisible()
   const session = await submit<Attempt>(page, '开始学习', '/study-sessions', 201)
   expect(session.title).toBe('筛选数据')
   await button(page, '遇到困难').click()
@@ -139,7 +141,7 @@ async function enqueue(page: Page, scenario: Scenario) {
 }
 
 async function savePartial(page: Page, sessionId: string) {
-  await button(page, '结束学习').click()
+  await button(currentStudy(page), '结束学习').click()
   await button(page, '部分完成').click()
   const record = await submit<Entry>(page, '保存记录', '/study-sessions/' + sessionId + '/finish', 201)
   expect(record).toMatchObject({ session_id: sessionId, result: 'partial' })
@@ -195,7 +197,7 @@ async function checkFallback(page: Page, issue: Report) {
   await expect(panel).toContainText(issue.description)
   await expect(panel).toContainText(issue.advice!)
   await expect(panel.getByLabel('建议的下一步')).toHaveCount(0)
-  const options = await submit<{ items: Activity[] }>(page, '手机 15 分钟', '/recommendations')
+  const options = await sharedFragments(page, 15)
   expect(options.items).toContainEqual(expect.objectContaining({
     task_id: issue.task_id, recommendation_id: issue.id, estimated_min: 12,
   }))
@@ -249,7 +251,7 @@ test('未保存的取消勾选在切换困难类型后仍有效，工作台和�
   await checkFallback(page, issue)
 
   const record = await finish(page, issue)
-  await page.getByRole('link', { name: '学习记录', exact: true }).click()
+  await openRecords(page)
   await expect(page.getByRole('heading', { name: '学习记录', level: 1 })).toBeVisible()
   const settings = await openPermissions(page)
   await expect(settings.review).toBeChecked()
@@ -268,6 +270,55 @@ test('未保存的取消勾选在切换困难类型后仍有效，工作台和�
   expect(followup).toMatchObject({ record_id: record.id, job_id: null })
   await expect(card(page, followup)).toContainText(followup.advice!)
   await expect(settings.review).not.toBeChecked()
+  await test.step('记录页保存困难的响应断线，只能从原表单按本机授权重试一次', async () => {
+    const text = '如何排除金额为空但门店名称有效的行？'
+    const path = api + '/difficulties'
+    const reports = async () => (await read<{ items: Report[] }>(page, '/difficulties?record_id=' + record.id)).items
+    const before = await reports()
+    await button(entry, '遇到困难').click()
+    await expect(entry).toContainText('本次仅在本机保存')
+    const input = entry.getByLabel('困难描述', { exact: true })
+    await input.fill(text)
+    // Commit to the local test API, then drop the response. A fresh key would insert a second report.
+    let status = 0
+    await page.route(path, async route => {
+      status = (await route.fetch({ maxRedirects: 0 })).status()
+      await route.abort('internetdisconnected')
+    }, { times: 1 })
+    const send = button(entry, '保存困难')
+    const [first] = await Promise.all([
+      page.waitForEvent('requestfailed', r => r.method() === 'POST' && r.url() === path),
+      send.click(),
+    ])
+    expect(status).toBe(201)
+    const key = first.headers()['idempotency-key']
+    expect(key).toBeTruthy()
+    expect(first.postDataJSON()).toMatchObject({
+      record_id: record.id, category: 'knowledge', description: text, review_auth_rev: 0,
+    })
+    await expect(entry.getByRole('alert')).toContainText('暂时连不上学习服务')
+    await expect(input).toHaveValue(text)
+    await expect(send).toBeEnabled()
+    await expect(page.getByRole('button', { name: /^(?:重试)?保存困难$/ })).toHaveCount(1)
+    await expect(button(page, '放弃反馈')).toHaveCount(0)
+    const committed = await reports()
+    expect(committed).toHaveLength(before.length + 1)
+    const added = committed.filter(d => d.description === text)
+    expect(added).toMatchObject([{ record_id: record.id, job_id: null }])
+    const [retry] = await Promise.all([
+      page.waitForResponse(r => r.request().method() === 'POST' && r.url() === path),
+      send.click(),
+    ])
+    expect(retry.status()).toBe(201)
+    expect(retry.request().headers()['idempotency-key']).toBe(key)
+    expect(retry.request().postDataJSON()).toEqual(first.postDataJSON())
+    expect(retry.headers()['idempotency-replayed']).toBe('true')
+    expect((await retry.json()).data).toEqual(added[0])
+    await expect(input).toHaveCount(0)
+    await expect(card(page, added[0])).toBeVisible()
+    await expect(settings.review).not.toBeChecked()
+    expect(await reports()).toEqual(committed)
+  })
   expect(await read(page, consents)).toEqual(saved)
   expect(extraWrites).toEqual([])
 })
@@ -368,6 +419,89 @@ test('发出反馈前断网，取消勾选未保存就结束学习，工作台�
   expect((await reports()).items).toEqual([issue])
   expect(await read(page, consents)).toEqual(saved)
   await checkFallback(page, issue)
+
+  await test.step('记录页断网后从首页重试，响应返回前切回记录页不能重复保存', async () => {
+    await openRecords(page)
+    const settings = await openPermissions(page)
+    await expect(settings.review).toBeChecked()
+    await settings.review.uncheck()
+    const entry = page.getByRole('article').filter({
+      has: page.getByRole('heading', { name: record.title, level: 2, exact: true }),
+    })
+    const edit = button(entry, '遇到困难')
+    const send = button(entry, '保存困难')
+    const input = entry.getByLabel('困难描述', { exact: true })
+    const text = '筛选时怎样保留金额为零的行？'
+    await edit.click()
+    await expect(entry).toContainText('本次仅在本机保存')
+    await input.fill(text)
+    const writes: string[] = []
+    page.on('request', request => {
+      if (request.url() === path && request.method() === 'POST') writes.push(request.headers()['idempotency-key'])
+    })
+    await page.route(path, route => route.abort('internetdisconnected'), { times: 1 })
+    const [failed] = await Promise.all([
+      page.waitForEvent('requestfailed', r => r.method() === 'POST' && r.url() === path),
+      send.click(),
+    ])
+    await expect(entry.getByRole('alert')).toContainText('暂时连不上学习服务')
+    const originalKey = failed.headers()['idempotency-key']
+    expect(originalKey).toBeTruthy()
+    expect(failed.postDataJSON()).toMatchObject({
+      record_id: record.id, description: text, category: 'knowledge', review_auth_rev: 0,
+    })
+    expect((await reports()).items).toEqual([issue])
+    await navigate(page, '学习首页')
+    await expect(home(page)).toBeVisible()
+    await expect(page.getByText(text, { exact: true })).toBeVisible()
+
+    // The local API commits before the records page reloads. Hold only the browser's POST response.
+    let release!: () => void
+    const hold = new Promise<void>(resolve => { release = resolve })
+    let committed = 0
+    await page.route(path, async route => {
+      const response = await route.fetch({ maxRedirects: 0 })
+      committed = response.status()
+      await hold
+      await route.fulfill({ response })
+    }, { times: 1 })
+    let pending: Request
+    try {
+      [pending] = await Promise.all([
+        page.waitForRequest(r => r.method() === 'POST' && r.url() === path),
+        button(page, '重试保存困难').click(),
+      ])
+      expect(pending.headers()['idempotency-key']).toBe(originalKey)
+      expect(pending.postDataJSON()).toEqual(failed.postDataJSON())
+      await expect.poll(() => committed).toBe(201)
+      await visit(page, '学习记录')
+      await expect(page).toHaveURL('/records')
+      await expect(input).toHaveValue(text)
+      await expect(input).toBeDisabled()
+      await expect(send).toBeDisabled()
+      await expect(button(page, '重试保存困难')).toHaveCount(0)
+    } finally {
+      release()
+    }
+    const reply = await pending.response()
+    expect(reply?.status()).toBe(201)
+    expect(reply!.headers()['idempotency-replayed']).not.toBe('true')
+    const added: Report = (await reply!.json()).data
+    expect(added).toMatchObject({ record_id: record.id, session_id: session.id, description: text, job_id: null })
+    await expect(edit).toHaveAttribute('aria-expanded', 'false')
+    await expect(input).toHaveCount(0)
+    await expect(entry.getByText(text, { exact: true })).toHaveCount(1)
+    await expect(card(page, added)).toBeVisible()
+    await edit.click()
+    await expect(input).toBeEditable()
+    await expect(input).toHaveValue('')
+    await button(entry, '取消').click()
+    expect(writes).toEqual([originalKey, originalKey])
+    const after = (await reports()).items
+    expect(after).toHaveLength(2)
+    expect(after).toEqual(expect.arrayContaining([issue, added]))
+    expect(await read(page, consents)).toEqual(saved)
+  })
 })
 
 test('排队时补关联记录，查看建议并编辑采用，学习事实保持不变', async ({ page }) => {

@@ -1,5 +1,6 @@
 import axios from 'axios'
 import type { Study } from './study'
+import type { Step } from './learning'
 
 export interface Session {
   account: { id: string; username: string; role: 'learner' | 'admin' }
@@ -9,6 +10,8 @@ export interface Session {
 export interface Workspace {
   account_id: string
   study: Study
+  starter?: Step['material']
+  demo_videos?: boolean
   goals: {
     id: string
     title: string

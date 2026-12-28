@@ -6,7 +6,7 @@ import { tabs, useAccount } from './store'
 import { useStudy } from './study'
 
 defineProps<{ settings?: boolean }>()
-const emit = defineEmits<{ revision: [value: number] }>()
+const emit = defineEmits<{ revision: [value: number, model: string | null] }>()
 const account = useAccount()
 const flow = useStudy()
 const consent = ref<Consents>()
@@ -23,7 +23,7 @@ const changed = computed(() => consent.value && (enabled.value !== consent.value
 const revision = computed(() => !saving.value && !changed.value && enabled.value && allowed.value &&
   consent.value?.review_available ? consent.value.auth_rev : 0)
 // If settings are stale, still loading, or have unsaved edits, save this report locally.
-watch(revision, value => emit('revision', value), { immediate: true, flush: 'sync' })
+watch(revision, value => emit('revision', value, consent.value?.model ?? null), { immediate: true, flush: 'sync' })
 function invalidate({ data }: MessageEvent) {
   if (data !== 'consents') return
   version++
@@ -71,7 +71,7 @@ async function sync(save = false) {
   <div v-if="error || consent && (consent.review_available || consent.items[1].allowed)" class="review-consent">
     <details v-if="consent">
       <summary>AI 困难建议与授权</summary>
-      <p v-if="consent.review_available">开启并保存后，新的知识困难会自动提交至{{ consent.provider_name }}（{{ consent.model }}），可能消耗校内额度。只发送困难描述和通用主题「自主学习练习」或「Python 合并 Excel 月报」。请勿填写个人信息或密钥。</p>
+      <p v-if="consent.review_available">开启并保存后，新的知识困难会自动发送给 {{ consent.model }}，可能消耗额度。只发送困难描述和通用主题「自主学习练习」或「Python 合并 Excel 月报」。请勿填写个人信息或密钥。</p>
       <p v-else>本机已停用困难分析。仍可撤回之前的授权。</p>
       <p>可随时撤回。关闭总开关并保存会撤回全部 AI 用途的授权。已发出的请求无法撤回，变更授权后旧建议失效。</p>
       <label><input type="checkbox" v-model="enabled" :disabled="saving || !consent.review_available && !consent.ai_enabled"
@@ -81,7 +81,7 @@ async function sync(save = false) {
       <p v-if="note && !changed" role="status">{{ note }}</p>
     </details>
     <p v-if="changed">授权改动尚未保存。{{ settings ? '请保存后再离开。' : '本次只在本机保存困难。' }}</p>
-    <p v-else-if="revision && !settings">已开启自动分析。保存时会将描述发送至同济平台，请勿填写隐私信息。</p>
+    <p v-else-if="revision && !settings">已开启自动分析。保存时会将描述发送给 {{ consent?.model }}，请勿填写隐私信息。</p>
     <p v-if="error" role="alert">{{ error }} 本次仅在本机保存。
       <button type="button" class="quiet" @click="sync()">重读授权</button>
     </p>
@@ -89,7 +89,7 @@ async function sync(save = false) {
 </template>
 
 <style scoped>
-.review-consent { margin-block: 8px; font-size: 14px; color: var(--muted); }
+.review-consent { margin-block: 8px; font-size: var(--text-aux); color: var(--muted); }
 .review-consent summary { cursor: pointer; color: var(--green); font-weight: 600; }
 .review-consent summary:hover { color: var(--pine-hover); }
 .review-consent p { margin-block: 6px; }
@@ -98,5 +98,5 @@ async function sync(save = false) {
 .review-consent [role=status] { color: var(--green); }
 .review-consent label { display: flex; align-items: center; gap: 8px; color: var(--ink); min-height: 36px; }
 .review-consent input { width: 16px; height: 16px; accent-color: var(--green); }
-.review-consent .secondary { margin-top: 5px; font-size: 14px; }
+.review-consent .secondary { margin-top: 5px; font-size: var(--text-aux); }
 </style>

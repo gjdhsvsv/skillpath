@@ -173,11 +173,15 @@ M01、M02。除标记「匿名」的入口外均要求已登录。群体统计�
 
 ### 4.3 工作台、推荐、时间与周计划 <a id="api3"></a>
 
+**首页入门材料。** `GET /workspace` 的 starter 为可空章节对象。仅本人无活跃或待确认目标且无未结束会话时，读取已审核、已上架且仍有效的官方 py.run 章节。非公开、撤下、失效或缺少映射时返回 null。demo_videos 标识本机演示或隔离测试环境，网页还要求本地访问和匹配的官方材料才显示可选分集。
+
 M06、M07、M11。工作台给出可学活动。按阶段或碎片时间取得的推荐仅供选择，材料比较和换课见[资源库](#api2)。
+
+`study.today[].scheduled` 表示任务是否已排在当天生效的计划中。按日预算排入的任务没有具体时刻，仍为 true。仅因当天产生记录而出现的任务为 false，归入自主学习，不产生计划提醒。`start_min` 仅表示开始分钟，可以为空。
 
 | 方法与相对路径 | 条件 | 主要输入 | 成功响应与边界 | 需求 |
 | --- | :---: | --- | --- | --- |
-| `GET /workspace` | — | day? | 200 本人目标摘要、最近记录和 study，含本周用时、今日任务、可学活动、会话和未解决困难 | FR-LEARN-01 |
+| `GET /workspace` | — | day? | 200 本人目标摘要、最近记录、starter、demo_videos 和 study，含本周用时、今日任务、可学活动、会话和未解决困难 | FR-LEARN-01 |
 | `GET /tasks/{task_id}` | — | 活动 ID | 200 目标关联、知识点、完成条件、材料（当前失效或不符合活动目标的限制时为 null）、状态、续学位置、remaining_min 与 estimate_source | FR-PLAN-01、FR-LEARN-02 |
 | `POST /recommendations` | K | scene=stage 传 goal_id。scene=fragment 传 device（phone、computer）、available_min，可选 goal_id、task_id、difficulty_id | 200 items 和 gaps。阶段返回主选、备选及理由，碎片活动可含估时和短步骤停止点。无匹配时给出原因 | FR-RES-04、FR-RES-06、FR-PLAN-07、FR-HELP-02 |
 
@@ -206,7 +210,7 @@ M06、M07、M11。工作台给出可学活动。按阶段或碎片时间取得�
 | `GET /study-sessions` | — | 无 | 200 data.items，含本人运行中及暂停的会话 | FR-LEARN-02、FR-LEARN-06 |
 | `POST /study-sessions` | K | task_id 或补学的 recommendation_id，item_id?、stop_at? | 201 新会话，或 200 复用原范围和位置 | FR-LEARN-01、FR-LEARN-02 |
 | `GET /study-sessions/{sid}` | — | 学习会话 ID | 200 状态、起点、暂停区间、位置、本次范围、版本和已有结算引用 | FR-LEARN-02、FR-LEARN-06 |
-| `POST /study-sessions/{sid}/transitions` | KB | version、action（pause、resume、abandon、position）、position?、segment_sec? | 200 更新会话。position 动作须传位置，放弃后不能结算 | FR-LEARN-02、FR-LEARN-06 |
+| `POST /study-sessions/{sid}/transitions` | KB | version、action（pause、hold、resume、abandon、position）、position?、segment_sec? | 200 更新会话。position 动作须传位置，放弃后不能结算 | FR-LEARN-02、FR-LEARN-06 |
 | `POST /study-sessions/{sid}/finish` | KB | version、result、duration_mode?、duration_sec?、position?、remaining_min?、feeling?、note? | 201 data 为唯一正式记录。同键重放返回原记录，换键重复结算返回 409 SESSION_ALREADY_SETTLED | FR-LEARN-03、FR-LEARN-04、FR-LEARN-06 |
 | `GET /records` | — | goal_id?、journal_id?、start_day?、end_day?、limit?（默认 30，1～100） | 200 data.items。省略日期可跨周取最近记录 | FR-LEARN-03、FR-OUT-03 |
 | `POST /records` | K | origin_key、local_day，可附标题、用时、任务、目标、知识点、材料项、结果、位置、感受和笔记 | 201 计划外补录，无须绑定任务。关联任务不会自动完成任务 | FR-LEARN-05 |
@@ -215,6 +219,8 @@ M06、M07、M11。工作台给出可学活动。按阶段或碎片时间取得�
 | `DELETE /records/{rid}` | KV | 移入回收站 | 204 排除统计并提示检查失去依据的判断 | FR-DATA-03 |
 
 **计时核对。** [同日重登、跨日或本段超过 4 小时](../backend/app/study_sessions.py)时，暂停或继续前核对本段实学秒数 segment_sec，不得超过本段经过时长。正常暂停后恢复无需传秒数。结算按本人本地结算日记一次，跨日不拆分。
+
+**结束与保存分开。** 页面点「结束学习」时，正常运行的会话先发 pause。已暂停的会话不重复暂停。服务端要求核对而未提供本段时间时返回 422 和 `details.missing = "segment_sec"`。页面可直接发 hold，或收到该明确拒绝后改发 hold。hold 只接受运行中的会话，不可传 segment_sec。它停止计时并冻结上一段的时间，保留已确认的 elapsed_sec，待核对秒数由 segment_sec 返回。待核对时可以修正总时长、采用有效估时或先核对再继续。零秒按普通暂停处理。暂停成功不创建记录，只有 finish 成功才计入统计。
 
 **日志与困难。** 手填和本机提取均可独立使用。先保存原文，提取后按条目确认。另见[日志示例](#examples)与[自动入队条件](#m6)。
 
@@ -449,7 +455,7 @@ Idempotency-Key: 36ba91c4-5840-43b4-866e-4b920413ab71
 }
 ```
 
-- 正常计时扣除暂停段。中断后可先核对并继续，也可直接修正用时、采用本次有效估时或放弃。无日志也能结束。
+- 正常计时扣除暂停段和结束后填写反馈的时间。中断后可先核对并继续，也可直接修正用时、采用本次有效估时或放弃。无日志也能结束。
 - 两个目标都能看到 rec_A，全局只增加 1,800 秒。任务完成不直接改变知识等级。
 - 提交成功但响应丢失时，同键重发返回 rec_A。不同键再次结束同一会话返回 409 SESSION_ALREADY_SETTLED 及本人可访问的记录引用。页面可以直接查看已有结果。
 - 记录和任务状态在同一事务提交。若还要反馈困难，另向 `POST /difficulties` 传 record_id 和反馈内容。可选分析的 job_id 由困难接口返回，分析失败不影响已保存的记录。

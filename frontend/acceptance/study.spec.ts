@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import { expect, test, type BrowserContext, type Page, type Request, type Response } from '@playwright/test'
+import { expect, test, type BrowserContext, type Locator, type Page, type Request, type Response } from '@playwright/test'
 import type { Workspace } from '../src/api'
 import type { Calendar, Plan } from '../src/calendar'
-import type { Activity, Attempt, Difficulty, Entry } from '../src/study'
+import type { Attempt, Difficulty, Entry } from '../src/study'
+import { currentStudy, home, navigate, openRecords, restrictedFragments, sharedFragments, webFragments } from './navigation'
 
 const origin = 'http://127.0.0.1:5175'
 const api = origin + '/api/v1'
@@ -11,7 +12,6 @@ const renameURL = 'https://pandas.pydata.org/docs/reference/api/pandas.DataFrame
 type Scenario = 'm4-monthly' | 'm4-shared' | 'm4-recovery' | 'm4-correction' |
   'm4-step' | 'm4-device' | 'm4-review' | 'm4-seconds' | 'm4-settled' | 'm4-incomplete' | 'm4-report-retry'
 type Report = Difficulty & { version: number; source_version: number }
-type Fragments = { items: Activity[]; gaps: string[] }
 if (process.env.SP_BROWSER_TEST !== '1' || !process.env.SP_BROWSER_USERS) {
   throw new Error('请使用 backend/tests/browser_run.py 创建临时测试账号。')
 }
@@ -32,10 +32,21 @@ test.beforeEach(async ({ context, baseURL }) => {
   await localOnly(context)
 })
 
-const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
-const link = (page: Page, name: string) => page.getByRole('link', { name, exact: true })
+const button = (page: Page | Locator, name: string) => page.getByRole('button', { name, exact: true })
+const link = (page: Page | Locator, name: string) => page.getByRole('link', { name, exact: true })
 const field = (page: Page, name: string) => page.getByLabel(name, { exact: true })
 const sessionPath = (session: Attempt) => sessions + '/' + session.id
+const timerText = (seconds: number) =>
+  [Math.floor(seconds / 60), seconds % 60].map(n => String(n).padStart(2, '0')).join(':')
+
+function trackTransitions(context: BrowserContext, attempt: Attempt) {
+  const path = api + sessionPath(attempt) + '/transitions'
+  const actions: string[] = []
+  context.on('request', request => {
+    if (request.method() === 'POST' && request.url() === path) actions.push(request.postDataJSON().action)
+  })
+  return actions
+}
 
 async function login(page: Page, scenario: Scenario) {
   await page.goto('/workspace')
@@ -44,7 +55,7 @@ async function login(page: Page, scenario: Scenario) {
   await field(page, '用户名').fill(account.username)
   await field(page, '密码').fill(account.password)
   await button(page, '登录').click()
-  await expect(page.getByRole('heading', { name: '我的工作台' })).toBeVisible()
+  await expect(home(page)).toBeVisible()
 }
 
 async function read<T>(page: Page, path: string): Promise<T> {
@@ -78,10 +89,49 @@ const transition = (page: Page, attempt: Attempt, name: string) =>
   submit<Attempt>(page, name, sessionPath(attempt) + '/transitions', 200)
 const save = (page: Page, attempt: Attempt) =>
   submit<Entry>(page, '保存记录', sessionPath(attempt) + '/finish')
-const nextTask = (page: Page) => page.getByRole('region', { name: '下一步' })
+const nextTask = (page: Page) => home(page).getByRole('region', { name: '下一步', exact: true })
+const todayPlan = (page: Page) => home(page).getByRole('region', { name: '今日计划', exact: true })
+const weeklySummary = (page: Page) => home(page).getByRole('region', { name: '本周学习', exact: true })
+const learningPosition = (page: Page) => currentStudy(page).getByRole('textbox', { name: '学习位置', exact: true })
+const quickNote = (page: Page) => currentStudy(page).getByRole('textbox', { name: '快速笔记', exact: true })
+
+async function checkFrozenTimer(page: Page, paused: Attempt) {
+  const timer = currentStudy(page).getByRole('timer')
+  const expected = timerText(paused.elapsed_sec)
+  await expect(timer).toBeVisible()
+  await expect(timer).toHaveText(expected)
+  // Sample the visible clock across a real one-second tick.
+  const opened = performance.now()
+  const readings = new Set<string>()
+  await expect.poll(async () => {
+    readings.add(await timer.innerText())
+    return performance.now() - opened
+  }, { intervals: [200] }).toBeGreaterThan(1500)
+  expect([...readings]).toEqual([expected])
+  expect(await read<Attempt>(page, sessionPath(paused))).toEqual(paused)
+}
+
+async function checkIndependentStudy(page: Page, task: Attempt, completed: boolean) {
+  const day = todayPlan(page)
+  await expect(day.getByText('今天还没有安排任务。', { exact: true })).toBeVisible()
+  const independent = day.getByRole('region', { name: '今日自主学习', exact: true })
+  await expect(independent.getByText(task.title, { exact: true })).toBeVisible()
+  await expect(independent.getByText(completed ? '已完成 1 / 1' : '已完成 0 / 1', { exact: true })).toBeVisible()
+  await expect(link(independent, '查看学习记录')).toHaveAttribute('href', '/records')
+  expect((await workspace(page)).study.today).toMatchObject([
+    { task_id: task.task_id, scheduled: false, start_min: null, completed },
+  ])
+
+  const banner = page.getByRole('banner')
+  await button(banner, '学习提醒').click()
+  await expect(banner.getByRole('heading', { name: '学习提醒', exact: true })).toBeVisible()
+  await expect(banner.getByRole('link', { name: /困难待处理/ })).toBeVisible()
+  await expect(banner.getByRole('link', { name: /今日计划|项未完成/ })).toHaveCount(0)
+  await button(banner, '关闭面板').click()
+}
 
 async function returnFromMaterial(page: Page, attempt: Attempt, position: string) {
-  const active = page.getByRole('region', { name: '当前学习' })
+  const active = currentStudy(page)
   const material = active.getByRole('link', { name: 'DataFrame.rename · Rename columns', exact: true })
   await expect(material).toHaveAttribute('href', renameURL)
   await expect(material).toHaveAttribute('target', '_blank')
@@ -107,9 +157,29 @@ async function returnFromMaterial(page: Page, attempt: Attempt, position: string
   await expect(page).toHaveURL(origin + '/workspace')
   await expect(active.getByRole('heading', { name: attempt.title, exact: true })).toBeVisible()
   await expect(active).toContainText('正在学习')
-  await expect(field(page, '学习位置')).toHaveValue(position)
+  await expect(learningPosition(page)).toHaveValue(position)
   await expect(active.getByRole('timer')).toBeVisible()
   await expect(active.getByRole('timer')).not.toHaveText('00:00')
+  await test.step('切换日历再返回首页，保留同一次计时和已记录的位置', async () => {
+    await navigate(page, '学习日历')
+    await expect(page).toHaveURL('/calendar')
+    await expect(home(page)).toHaveCount(0)
+    await expect(active.getByRole('timer')).toBeVisible()
+    const toggle = button(active, '展开学习')
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await toggle.click()
+    await expect(active.getByRole('heading', { name: attempt.title, exact: true })).toBeVisible()
+    await expect(learningPosition(page)).toHaveValue(position)
+    await learningPosition(page).press('Escape')
+    await expect(toggle).toBeFocused()
+    expect((await workspace(page)).study.sessions).toMatchObject([{
+      id: attempt.id, state: 'running', version: attempt.version, position,
+    }])
+    await navigate(page, '学习首页')
+    await expect(home(page)).toBeVisible()
+    await expect(active.getByRole('timer')).toBeVisible()
+    await expect(learningPosition(page)).toHaveValue(position)
+  })
   expect((await workspace(page)).study.sessions).toMatchObject([{
     id: attempt.id, task_id: attempt.task_id, state: 'running', version: attempt.version, position,
   }])
@@ -122,7 +192,7 @@ async function returnFromMaterial(page: Page, attempt: Attempt, position: string
   expect(resumed.elapsed_sec - resumed.segment_sec).toBe(paused.elapsed_sec)
   await expect(active).toContainText('正在学习')
   await expect(material).toHaveAttribute('href', renameURL)
-  await expect(field(page, '学习位置')).toHaveValue(position)
+  await expect(learningPosition(page)).toHaveValue(position)
 }
 
 async function actualDuration(page: Page, minutes: number, seconds: number) {
@@ -144,19 +214,10 @@ async function report(page: Page, category: Report['category'], description: str
   return issue
 }
 
-async function phoneOptions(page: Page) {
-  const [response] = await Promise.all([
-    pending(page, '/recommendations'), button(page, '手机 15 分钟').click(),
-  ])
-  expect(response.request().postDataJSON()).toMatchObject({
-    scene: 'fragment', device: 'phone', available_min: 15,
-  })
-  return data<Fragments>(response, 200)
-}
-
 async function createMonthly(page: Page) {
   await expect(page.getByText('还没有学习目标')).toBeVisible()
-  await link(page, '新建学习目标').click()
+  await link(home(page), '新建学习目标').click()
+  await page.getByLabel('预设目标').selectOption('excel-monthly')
   await page.getByText('已会内容与选材偏好').click()
   for (const name of ['列出门店文件', '读取 Excel', '字典映射']) {
     await page.getByRole('checkbox', { name, exact: true }).check()
@@ -198,7 +259,7 @@ async function planNextWeek(page: Page) {
 }
 
 async function reschedule(page: Page, plan: Plan) {
-  await link(page, '学习日历').click()
+  await navigate(page, '学习日历')
   await button(page, '下一周').click()
   await expect(button(page, '回本周')).toBeVisible()
   await button(page, '取消本周二').click()
@@ -217,13 +278,13 @@ async function reschedule(page: Page, plan: Plan) {
   expect((await read<Calendar>(page, path)).current?.id).toBe(changed.id)
 }
 
-test('同一空白账号确认月报路线、排周计划、记录列名困难，手机补学后回电脑重试、解决并改期', async ({ page, browser }) => {
+test('同一空白账号确认月报路线、排周计划、记录列名困难，独立窄窗口补学后回原窗口重试、解决并改期', async ({ page, browser }) => {
   test.setTimeout(60000)
   await login(page, 'm4-monthly')
   await createMonthly(page)
   const plan = await planNextWeek(page)
-  await link(page, '工作台').click()
-  await expect(link(page, '先看材料')).toHaveAttribute('href', renameURL)
+  await navigate(page, '学习首页')
+  await expect(link(nextTask(page), '先看材料')).toHaveAttribute('href', renameURL)
   await expect(button(page, '换一项')).toHaveCount(0)
   const [goal] = (await workspace(page)).goals
   const original = await start(page)
@@ -232,11 +293,11 @@ test('同一空白账号确认月报路线、排周计划、记录列名困难�
   expect(issue.session_id).toBe(original.id)
   const path = '/difficulties/' + issue.id
   const position = '门店乙第 2 行，核对金额（元）的映射'
-  await field(page, '学习位置').fill(position)
+  await learningPosition(page).fill(position)
   const positioned = await transition(page, original, '记录位置')
   await expect(page.getByText('位置已保存。')).toBeVisible()
   await test.step('F27 在新页查看模拟资料，返回原会话后暂停、继续', () => returnFromMaterial(page, positioned, position))
-  await button(page, '结束学习').click()
+  await button(currentStudy(page), '结束学习').click()
   await button(page, '部分完成').click()
   await field(page, '估计还需几分钟').fill('25')
   await field(page, '修正时长').check()
@@ -254,45 +315,46 @@ test('同一空白账号确认月报路线、排周计划、记录列名困难�
   })
   await expect(nextTask(page)).toContainText('自估剩余 25 分钟')
   await expect(nextTask(page)).toContainText(position)
-  await expect(page.getByRole('complementary', { name: '碎片学习' })).toContainText('本周 7 分钟 15 秒 · 1 次')
+  await expect(link(weeklySummary(page), '本周 7 分钟 15 秒 · 1 次')).toBeVisible()
+  await test.step('下周才排课，今天未完成的自主学习不触发计划提醒', () => checkIndependentStudy(page, original, false))
   expect((await workspace(page)).study).toMatchObject({ sessions: [], record_count: 1, duration_sec: 435 })
   expect(await records(page)).toEqual([partial])
 
-  // Sign in afresh on a touch device. No cookies or client state are copied.
-  const mobile = await browser.newContext({
+  // Sign in afresh in a narrow browser window with touch support. No cookies or client state are copied.
+  const secondContext = await browser.newContext({
     baseURL: origin, viewport: { width: 390, height: 844 }, hasTouch: true, serviceWorkers: 'block',
   })
   try {
-    await localOnly(mobile)
-    const phone = await mobile.newPage()
-    await login(phone, 'm4-monthly')
-    await expect(nextTask(phone)).toContainText(position)
-    await expect(phone.getByText(issue.description, { exact: true })).toBeVisible()
-    const { items } = await phoneOptions(phone)
+    await localOnly(secondContext)
+    const narrow = await secondContext.newPage()
+    await login(narrow, 'm4-monthly')
+    await expect(nextTask(narrow)).toContainText(position)
+    await expect(narrow.getByText(issue.description, { exact: true })).toBeVisible()
+    const { items } = await sharedFragments(narrow, 15)
     expect(items[0]).toMatchObject({ recommendation_id: issue.id, estimated_min: 12, task_id: original.task_id })
-    await expect(phone.getByRole('heading', { name: /复习「统一表头」.*12 分钟/ })).toBeVisible()
-    await expect.poll(() => phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
-    const [response] = await Promise.all([pending(phone, sessions), button(phone, '开始复习').tap()])
+    await expect(narrow.getByRole('heading', { name: /复习「统一表头」.*12 分钟/ })).toBeVisible()
+    await expect.poll(() => narrow.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+    const [response] = await Promise.all([pending(narrow, sessions), button(narrow, '开始复习').tap()])
     expect(items[0].material?.item_id).toBe('rename')
     expect(response.request().postDataJSON()).toEqual({
       recommendation_id: issue.id, item_id: items[0].material?.item_id,
     })
     const review = await data<Attempt>(response, 201)
     expect(review.material?.item_id).toBe('rename')
-    await button(phone, '结束学习').tap()
-    await button(phone, '已完成').tap()
-    await field(phone, '按估时记录').check()
-    const entry = await save(phone, review)
+    await button(currentStudy(narrow), '结束学习').tap()
+    await button(narrow, '已完成').tap()
+    await field(narrow, '按估时记录').check()
+    const entry = await save(narrow, review)
     expect(entry).toMatchObject({
       recommendation_id: issue.id, session_id: review.id, result: 'completed', duration_sec: 720,
     })
-    await expect(nextTask(phone)).toContainText(position)
-    await expect(phone.getByText(/复习与原练习分开记录/)).toBeVisible()
-    expect((await phoneOptions(phone)).items.some(item => item.recommendation_id === issue.id)).toBe(false)
-    await expect(button(phone, '开始复习')).toHaveCount(0)
-    await expect.poll(() => phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+    await expect(nextTask(narrow)).toContainText(position)
+    await expect(narrow.getByText(/复习与原练习分开记录/)).toBeVisible()
+    expect((await sharedFragments(narrow, 15)).items.some(item => item.recommendation_id === issue.id)).toBe(false)
+    await expect(button(narrow, '开始复习')).toHaveCount(0)
+    await expect.poll(() => narrow.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   } finally {
-    await mobile.close()
+    await secondContext.close()
   }
 
   await page.reload()
@@ -302,12 +364,12 @@ test('同一空白账号确认月报路线、排周计划、记录列名困难�
   expect(before.study).toMatchObject({ duration_sec: 1155, record_count: 2 })
   const again = await start(page, '继续学习')
   expect(again).toMatchObject({ task_id: original.task_id, recommendation_id: null, position, estimated_min: 25 })
-  await expect(field(page, '学习位置')).toHaveValue(position)
-  await button(page, '结束学习').click()
+  await expect(learningPosition(page)).toHaveValue(position)
+  await button(currentStudy(page), '结束学习').click()
   await button(page, '已完成').click()
   const done = await save(page, again)
   await expect(nextTask(page)).toContainText('按列名筛选')
-  await expect(page.getByText('今日任务 · 已完成 1 / 1', { exact: true })).toBeVisible()
+  await test.step('自主学习完成后只更新自主进度，今天仍无已排任务', () => checkIndependentStudy(page, again, true))
   const resolved = await submit<Report>(page, '标记解决', path, 200, 'PATCH')
   expect(resolved).toMatchObject({
     id: issue.id, state: 'resolved', record_id: partial.id, advice: null, source_version: issue.source_version + 1,
@@ -335,16 +397,33 @@ test('D04 首页与日历同时开始共享读表，三次点击结束，两个�
   expect(first.title).toBe('读取表格')
   expect(await data<Attempt>(reused, 200)).toMatchObject({ id: first.id, state: 'running' })
   const owner = created === home ? page : calendar
-  await expect(owner.getByRole('timer')).toBeVisible()
-  await expect(owner.getByRole('timer')).not.toHaveText('00:00')
-  await button(owner, '结束学习').click()
-  await expect(button(owner, '保存记录')).toBeDisabled()
+  await owner.bringToFront()
+  const timer = currentStudy(owner).getByRole('timer')
+  await expect(timer).toBeVisible()
+  await expect(timer).not.toHaveText('00:00')
+  const actions = trackTransitions(context, first)
+  const frozen = await test.step('结束学习只暂停一次，填写反馈时显示和实际用时均冻结', async () => {
+    const paused = await transition(owner, first, '结束学习')
+    expect(paused).toMatchObject({
+      id: first.id, version: first.version + 1, state: 'paused', segment_started_at: null, segment_sec: 0, record_id: null,
+    })
+    expect(paused.elapsed_sec).toBeGreaterThan(0)
+    await expect(field(owner, '按计时')).toBeChecked()
+    await expect(button(owner, '保存记录')).toBeDisabled()
+    expect(await records(owner)).toEqual([])
+    await checkFrozenTimer(owner, paused)
+    await expect(button(owner, '返回计时')).toBeVisible()
+    expect(await records(owner)).toEqual([])
+    expect(actions).toEqual(['pause'])
+    return paused
+  })
   await button(owner, '已完成').click()
   const entry = await save(owner, first)
   expect(entry).toMatchObject({
     goal_count: 2, result: 'completed', session_id: first.id, local_day: '2026-12-22',
-    duration_mode: 'measured', note: null, remaining_min: null,
+    duration_mode: 'measured', duration_sec: frozen.elapsed_sec, note: null, remaining_min: null,
   })
+  expect(actions).toEqual(['pause'])
   expect(entry.duration_sec).toBeGreaterThan(0)
   expect(await records(owner)).toEqual([entry])
   const { goals, study } = await workspace(owner)
@@ -363,7 +442,7 @@ test('保存位置后关页重登，核对并继续，刷新后核对本段再�
   const original = await start(page)
   expect(original.title).toBe('筛选数据')
   const position = '已选中金额列，下一步核对日期'
-  await field(page, '学习位置').fill(position)
+  await learningPosition(page).fill(position)
   const saved = await transition(page, original, '记录位置')
   expect(saved.position).toBe(position)
   await expect(page.getByText('位置已保存。')).toBeVisible()
@@ -371,7 +450,7 @@ test('保存位置后关页重登，核对并继续，刷新后核对本段再�
   await context.clearCookies()
   const back = await context.newPage()
   await login(back, 'm4-recovery')
-  await expect(field(back, '学习位置')).toHaveValue(position)
+  await expect(learningPosition(back)).toHaveValue(position)
   await expect(button(back, '核对并继续')).toBeDisabled()
   await expect(button(back, '核对并暂停')).toBeDisabled()
   await field(back, '本段实际分钟').fill('120')
@@ -385,8 +464,10 @@ test('保存位置后关页重登，核对并继续，刷新后核对本段再�
   expect(continued).toMatchObject({ id: original.id, elapsed_sec: 1, state: 'running', position })
   await expect(button(back, '暂停')).toBeVisible()
   await back.reload()
-  await expect(field(back, '学习位置')).toHaveValue(position)
-  await link(back, '学习日历').click()
+  await expect(learningPosition(back)).toHaveValue(position)
+  const filterNote = '筛选前检查日期列是否为空'
+  await quickNote(back).fill(filterNote)
+  await navigate(back, '学习日历')
   await button(back, '开始学习：写入工作表').click()
   await expect(button(back, '暂停后切换')).toBeDisabled()
   await expect.poll(segment).toBeGreaterThan(2)
@@ -398,11 +479,34 @@ test('保存位置后关页重登，核对并继续，刷新后核对本段再�
   expect(paused).toMatchObject({ id: original.id, state: 'paused', elapsed_sec: 3, position })
   const other = await data<Attempt>(next, 201)
   expect(other).toMatchObject({ title: '写入工作表', state: 'running' })
-  await expect(back.getByRole('region', { name: '当前学习' })).toContainText(other.title)
+  await expect(currentStudy(back)).toContainText(other.title)
+  await test.step('暂停后在两个练习间往返，各自的快速笔记留在原会话', async () => {
+    const writeNote = '另存到新的工作表'
+    await expect(quickNote(back)).toHaveValue('')
+    await quickNote(back).fill(writeNote)
+    const second = await transition(back, other, '结束学习')
+    await button(back, '部分完成').click()
+    await field(back, '估计还需几分钟').fill('6')
+    await button(back, paused.title).click()
+    await expect(currentStudy(back)).toContainText('请先保存本次反馈')
+    await expect(field(back, '估计还需几分钟')).toHaveValue('6')
+    await expect(currentStudy(back)).toContainText(other.title)
+    await button(back, '返回计时').click()
+    await expect(button(currentStudy(back), '继续计时')).toBeVisible()
+    for (const [target, note] of [[paused, filterNote], [second, writeNote]] as const) {
+      const reused = await submit<Attempt>(back, target.title, sessions, 200)
+      expect(reused).toMatchObject({ id: target.id, state: 'paused', version: target.version })
+      await expect(currentStudy(back).getByRole('heading', { name: target.title, exact: true })).toBeVisible()
+      await expect(quickNote(back)).toHaveValue(note)
+    }
+    await transition(back, second, '继续计时')
+    await expect(button(currentStudy(back), '暂停')).toBeVisible()
+  })
   back.once('dialog', dialog => dialog.accept())
   expect((await transition(back, other, '放弃本次')).state).toBe('abandoned')
-  await expect(field(back, '学习位置')).toHaveValue(position)
-  await expect(back.getByRole('timer')).toHaveText('00:03')
+  await expect(learningPosition(back)).toHaveValue(position)
+  await expect(quickNote(back)).toHaveValue(filterNote)
+  await expect(currentStudy(back).getByRole('timer')).toHaveText('00:03')
   expect((await workspace(back)).study).toMatchObject({
     record_count: 1, duration_sec: 1800, sessions: [{ id: original.id, state: 'paused' }],
   })
@@ -413,7 +517,7 @@ test('保存位置后关页重登，核对并继续，刷新后核对本段再�
 test('结算响应丢失后同键重试，换键拒绝，修正记录后同步用时、位置和剩余估时', async ({ page }) => {
   await login(page, 'm4-correction')
   const attempt = await start(page)
-  await button(page, '结束学习').click()
+  await button(currentStudy(page), '结束学习').click()
   await button(page, '部分完成').click()
   await field(page, '修正时长').check()
   await actualDuration(page, 8, 0)
@@ -448,11 +552,11 @@ test('结算响应丢失后同键重试，换键拒绝，修正记录后同步�
   expect((await duplicate.json()).error).toMatchObject({
     code: 'SESSION_ALREADY_SETTLED', details: { record_id: entry.id },
   })
-  await link(page, '学习记录').click()
+  await openRecords(page)
   await button(page, '修正记录').click()
   await actualDuration(page, 14, 35)
   const position = '已核对第二份表'
-  await field(page, '学习位置').fill(position)
+  await page.getByRole('region', { name: '学习记录', exact: true }).getByLabel('学习位置').fill(position)
   await field(page, '基本理解').check()
   await field(page, '估计还需几分钟').fill('12')
   const [patch] = await Promise.all([
@@ -482,23 +586,31 @@ test('结算响应丢失后同键重试，换键拒绝，修正记录后同步�
   await link(page, '返回工作台').click()
   await expect(nextTask(page)).toContainText(position)
   await expect(nextTask(page)).toContainText('自估剩余 12 分钟')
-  const choices = await submit<Fragments>(page, '电脑 15 分钟', '/recommendations', 200)
+  const choices = await webFragments(page, 15)
   expect(choices.items).toMatchObject([{ task_id: attempt.task_id, estimate_source: 'user', estimated_min: 12 }])
+  const restricted = await restrictedFragments(page, 15)
+  expect(restricted.items.some(item => item.task_id === attempt.task_id)).toBe(false)
 })
 
 test('8 分钟短步骤从路线重开仍是原范围，部分完成后不再推荐，也不完成整项', async ({ page }) => {
   await login(page, 'm4-step')
   await createMonthly(page)
-  await link(page, '工作台').click()
-  const { items } = await phoneOptions(page)
+  await navigate(page, '学习首页')
+  const { items } = await restrictedFragments(page, 15)
   expect(items).toMatchObject([{
     title: '统一表头', scope_kind: 'step', estimated_min: 8, estimate_source: 'step',
   }])
   const step = items[0]
   expect(step.stop_at).toBeTruthy()
+  // At 15 minutes the web client can complete the entire chapter. Choose 9 to exercise the same short step.
+  const full = await webFragments(page, 15)
+  expect(full.items).toMatchObject([{
+    task_id: step.task_id, scope_kind: 'task', estimated_min: 12, device: 'computer',
+  }])
+  expect((await webFragments(page, 9)).items).toEqual(items)
   const attempt = await start(page, '开始短步骤')
   expect(attempt).toMatchObject({ task_id: step.task_id, scope_kind: 'step', stop_at: step.stop_at })
-  await expect(page.getByRole('region', { name: '当前学习' })).toContainText(step.stop_at!)
+  await expect(currentStudy(page)).toContainText(step.stop_at!)
   await transition(page, attempt, '暂停')
   await expect(button(page, '继续计时')).toBeVisible()
   await link(page, '查看路线').click()
@@ -506,24 +618,24 @@ test('8 分钟短步骤从路线重开仍是原范围，部分完成后不再推
   expect(reused).toMatchObject({
     id: attempt.id, state: 'paused', scope_kind: 'step', estimated_min: 8, stop_at: step.stop_at,
   })
-  await button(page, '结束学习').click()
+  await button(currentStudy(page), '结束学习').click()
   await expect(button(page, '已完成')).toBeDisabled()
   await button(page, '部分完成').click()
   await field(page, '按估时记录').check()
   const entry = await save(page, attempt)
   expect(entry).toMatchObject({ scope_kind: 'step', result: 'partial', duration_sec: 480, remaining_min: null })
   await expect(nextTask(page)).toContainText('剩余时间待定')
-  expect((await phoneOptions(page)).items).toEqual([])
+  expect((await sharedFragments(page, 15)).items).toEqual([])
   await expect(button(page, '开始短步骤')).toHaveCount(0)
   const whole = await start(page, '继续学习')
   expect(whole).toMatchObject({ task_id: step.task_id, scope_kind: 'task', stop_at: null, estimated_min: null })
-  await button(page, '结束学习').click()
+  await button(currentStudy(page), '结束学习').click()
   await expect(button(page, '未完成')).toBeEnabled()
   await expect(field(page, '按估时记录')).toHaveCount(0)
   expect((await workspace(page)).goals[0].completed_count).toBe(0)
 })
 
-test('设备不方便时手机无匹配，困难补关联断线后仅重试关联', async ({ page }) => {
+test('设备不方便时受限设备接口无匹配，困难补关联断线后仅重试关联', async ({ page }) => {
   await login(page, 'm4-device')
   const original = await start(page)
   expect(original.estimated_min).toBe(45)
@@ -535,7 +647,7 @@ test('设备不方便时手机无匹配，困难补关联断线后仅重试关�
     interrupted = true
     return route.abort('internetdisconnected')
   })
-  await button(page, '结束学习').click()
+  await button(currentStudy(page), '结束学习').click()
   await button(page, '未完成').click()
   const entry = await save(page, original)
   expect(entry.result).toBe('unfinished')
@@ -548,7 +660,7 @@ test('设备不方便时手机无匹配，困难补关联断线后仅重试关�
   await expect(button(page, '仅重试关联')).toHaveCount(0)
   expect(await records(page)).toEqual(before)
   await expect(page.getByText(linked.advice!, { exact: true })).toBeVisible()
-  const options = await phoneOptions(page)
+  const options = await sharedFragments(page, 15)
   expect(options.items).toEqual([])
   expect(options.gaps.length).toBeGreaterThan(0)
   await expect(page.getByText(options.gaps[0])).toBeVisible()
@@ -561,11 +673,13 @@ test('D04 暂停 45 分钟电脑练习，12 分钟复习独立计时，原练习
   expect(original).toMatchObject({ title: '筛选数据', estimated_min: 45 })
   const issue = await report(page, 'knowledge', '没看懂怎样组合两个筛选条件')
   const position = '条件一已写完'
-  await field(page, '学习位置').fill(position)
+  const originalNote = '接着验证两个条件的交集'
+  await quickNote(page).fill(originalNote)
+  await learningPosition(page).fill(position)
   await transition(page, original, '暂停')
   await expect(button(page, '继续计时')).toBeVisible()
   await expect(button(page, '换一项')).toHaveCount(0)
-  const options = await phoneOptions(page)
+  const options = await sharedFragments(page, 15)
   expect(options.items).toMatchObject([{
     task_id: original.task_id, recommendation_id: issue.id, estimated_min: 12, scope_kind: 'task',
   }])
@@ -576,18 +690,32 @@ test('D04 暂停 45 分钟电脑练习，12 分钟复习独立计时，原练习
     { id: review.id, state: 'running', recommendation_id: issue.id },
     { id: original.id, state: 'paused', position },
   ])
-  await expect(page.getByRole('region', { name: '当前学习' })).toContainText(review.title)
-  await button(page, '结束学习').click()
+  await expect(currentStudy(page)).toContainText(review.title)
+  await expect(quickNote(page)).toHaveValue('')
+  const reviewNote = '每个比较式都要单独加括号'
+  await quickNote(page).fill(reviewNote)
+  await button(currentStudy(page), '结束学习').click()
   await button(page, '已完成').click()
   await field(page, '按估时记录').check()
-  await save(page, review)
-  await expect(field(page, '学习位置')).toHaveValue(position)
+  const saved = await save(page, review)
+  expect(saved).toMatchObject({ session_id: review.id, note: reviewNote, duration_sec: 720 })
+  await expect(learningPosition(page)).toHaveValue(position)
   await expect(button(page, '继续计时')).toBeVisible()
+  await test.step('复习结算后自动回到暂停的原练习，保留复习回执和原笔记', async () => {
+    await expect(currentStudy(page).getByRole('heading', { name: original.title, exact: true })).toBeVisible()
+    await expect(quickNote(page)).toHaveValue(originalNote)
+    const receipt = page.getByRole('status').filter({ has: link(page, '查看记录') })
+    await expect(receipt).toBeVisible()
+    await expect(receipt).toContainText('已保存「' + review.title + '」 · 12 分钟')
+    await expect(receipt).toContainText('复习与原练习分开记录')
+    await expect(link(receipt, '查看记录')).toHaveAttribute('href', '/records')
+    expect((await records(page)).filter(r => r.session_id === review.id)).toEqual([saved])
+  })
   const after = (await workspace(page)).study
   expect(after).toMatchObject({
     sessions: [{ id: original.id, state: 'paused' }], record_count: 2, duration_sec: 2520,
   })
-  expect((await phoneOptions(page)).items).toEqual([])
+  expect((await sharedFragments(page, 15)).items).toEqual([])
   const resumed = await transition(page, original, '继续计时')
   expect(resumed).toMatchObject({ id: original.id, state: 'running', recommendation_id: null, position })
 })
@@ -600,9 +728,10 @@ test('修正时长时清空秒数再输入，保留已填分钟并按完整时�
     expect(plan?.status).toBe('current')
     const [first, other] = before.study.tasks
     expect([first.title, other.title]).toEqual(['筛选数据', '写入工作表'])
+    expect(before.study.today).toMatchObject([{ task_id: first.task_id, scheduled: true, completed: false }])
     const card = nextTask(page)
     const change = card.getByRole('button', { name: '换一项', exact: true })
-    await expect(card.getByRole('heading')).toHaveText(first.title)
+    await expect(card.getByRole('heading', { level: 2 })).toHaveText(first.title)
     const writes: string[] = []
     const track = (request: Request) => {
       if (request.method() !== 'GET') writes.push(new URL(request.url()).pathname)
@@ -610,15 +739,22 @@ test('修正时长时清空秒数再输入，保留已填分钟并按完整时�
     page.on('request', track)
     for (const option of [other, first, other]) {
       await change.click()
-      await expect(card.getByRole('heading')).toHaveText(option.title)
+      await expect(card.getByRole('heading', { level: 2 })).toHaveText(option.title)
       await expect(card).toContainText(option.completion_rule)
       await expect(card).toContainText(option.reason)
-      await expect(link(page, '先看材料')).toHaveAttribute('href', option.material!.url!)
+      await expect(link(nextTask(page), '先看材料')).toHaveAttribute('href', option.material!.url!)
     }
     await expect(button(page, first.title)).toBeVisible()
     await expect(button(page, other.title)).toHaveCount(0)
-    await expect(page.getByText('今日任务 · 已完成 0 / 1')).toBeVisible()
-    await expect(page.getByRole('complementary', { name: '碎片学习' })).toContainText('本周 30 分钟 · 1 次')
+    await expect(todayPlan(page).getByText('已完成 0 / 1', { exact: true })).toBeVisible()
+    const banner = page.getByRole('banner')
+    await button(banner, '学习提醒').click()
+    const due = banner.getByRole('link', { name: /今日计划/ })
+    await expect(due).toBeVisible()
+    await expect(due).toContainText('还有 1 项未完成')
+    await expect(due).toHaveAttribute('href', '/calendar')
+    await button(banner, '关闭面板').click()
+    await expect(link(weeklySummary(page), '本周 30 分钟 · 1 次')).toBeVisible()
     for (const goal of before.goals) {
       await expect(page.getByRole('progressbar', { name: goal.title + '任务进度' }))
         .toHaveAttribute('value', String(goal.completed_count))
@@ -631,9 +767,9 @@ test('修正时长时清空秒数再输入，保留已填分钟并按完整时�
   })
   const attempt = await start(page)
   expect(attempt).toMatchObject({ task_id: selected.task_id, material: { item_id: selected.material!.item_id } })
-  await expect(page.getByRole('region', { name: '当前学习' })).toContainText(selected.title)
+  await expect(currentStudy(page)).toContainText(selected.title)
   await expect(button(page, '换一项')).toHaveCount(0)
-  await button(page, '结束学习').click()
+  await button(currentStudy(page), '结束学习').click()
   await button(page, '部分完成').click()
   await field(page, '修正时长').check()
   await actualDuration(page, 12, 34)
@@ -646,24 +782,66 @@ test('修正时长时清空秒数再输入，保留已填分钟并按完整时�
   const entry = await save(page, attempt)
   expect(entry).toMatchObject({ duration_sec: 776, duration_mode: 'corrected' })
   await expect(nextTask(page)).toBeVisible()
-  await link(page, '学习记录').click()
+  await openRecords(page)
   await expect(page.getByText('12 分钟 56 秒（已修正）')).toBeVisible()
 })
 
 test('两个窗口结算同一次学习，后提交的窗口提示另一窗口已保存并保留原记录', async ({ page, context }) => {
   await login(page, 'm4-settled')
   const attempt = await start(page)
-  await transition(page, attempt, '暂停')
+  const actions = trackTransitions(context, attempt)
+  const before = await records(page)
+  const frozen = await test.step('结束学习首次暂停断网，重试后返回仍暂停，手动继续才重新计时', async () => {
+    const active = currentStudy(page)
+    const end = button(active, '结束学习')
+    const path = sessionPath(attempt) + '/transitions'
+    await page.route(api + path, route => route.abort('internetdisconnected'), { times: 1 })
+    const [failed] = await Promise.all([
+      page.waitForEvent('requestfailed', r => r.method() === 'POST' && r.url() === api + path),
+      end.click(),
+    ])
+    expect(failed.postDataJSON()).toMatchObject({ action: 'pause', version: attempt.version })
+    const error = active.getByRole('alert')
+    await expect(error).toBeVisible()
+    await expect(error).toContainText(/连不上|网络|重试|暂停失败|未能暂停/)
+    await expect(end).toBeEnabled()
+    await expect(button(active, '保存记录')).toHaveCount(0)
+    expect(await read<Attempt>(page, sessionPath(attempt))).toMatchObject({
+      id: attempt.id, state: 'running', version: attempt.version, record_id: null,
+    })
+    expect(await records(page)).toEqual(before)
+    expect(actions).toEqual(['pause'])
+    const [retry] = await Promise.all([pending(page, path), end.click()])
+    expect(retry.request().headers()['idempotency-key']).toBe(failed.headers()['idempotency-key'])
+    expect(retry.request().postDataJSON()).toEqual(failed.postDataJSON())
+    const paused = await data<Attempt>(retry, 200)
+    expect(paused).toMatchObject({ id: attempt.id, state: 'paused', version: attempt.version + 1, record_id: null })
+    await button(active, '返回计时').click()
+    await expect(button(active, '继续计时')).toBeEnabled()
+    await checkFrozenTimer(page, paused)
+    expect(await records(page)).toEqual(before)
+    expect(actions).toEqual(['pause', 'pause'])
+    const resumed = await transition(page, paused, '继续计时')
+    expect(resumed).toMatchObject({ id: attempt.id, state: 'running', version: paused.version + 1 })
+    expect(resumed.elapsed_sec - resumed.segment_sec).toBe(paused.elapsed_sec)
+    await expect(active.getByRole('timer')).not.toHaveText(timerText(paused.elapsed_sec))
+    expect(actions).toEqual(['pause', 'pause', 'resume'])
+    return paused
+  })
+  const pausedAgain = await transition(page, attempt, '暂停')
+  expect(pausedAgain.elapsed_sec).toBeGreaterThan(frozen.elapsed_sec)
   await expect(button(page, '继续计时')).toBeVisible()
   const other = await context.newPage()
   await other.goto('/workspace')
   await expect(button(other, '继续计时')).toBeVisible()
   for (const tab of [page, other]) {
-    await button(tab, '结束学习').click()
+    await button(currentStudy(tab), '结束学习').click()
     await button(tab, tab === page ? '部分完成' : '已完成').click()
     await field(tab, '修正时长').check()
     await actualDuration(tab, tab === page ? 6 : 12, 30)
   }
+  expect(actions, '两个窗口对已暂停的会话点结束均不再发送暂停').toEqual(['pause', 'pause', 'resume', 'pause'])
+  expect(await records(page)).toEqual(before)
   const first = await save(page, attempt)
   expect(first).toMatchObject({ duration_sec: 390, result: 'partial' })
   await expect(nextTask(page)).toBeVisible()
@@ -684,16 +862,16 @@ test('未完成补学的剩余时间未知，从原困难卡继续复习，不�
   await login(page, 'm4-incomplete')
   const original = await start(page)
   const issue = await report(page, 'knowledge', '第二个条件怎样加括号？')
-  await button(page, '结束学习').click()
+  await button(currentStudy(page), '结束学习').click()
   await button(page, '部分完成').click()
   await save(page, original)
   await expect(nextTask(page)).toContainText(original.title)
-  await phoneOptions(page)
+  await sharedFragments(page, 15)
   const review = await start(page, '开始复习')
   expect(review).toMatchObject({ recommendation_id: issue.id, estimated_min: 12 })
   const position = '已读单条件，停在组合示例'
-  await field(page, '学习位置').fill(position)
-  await button(page, '结束学习').click()
+  await learningPosition(page).fill(position)
+  await button(currentStudy(page), '结束学习').click()
   await button(page, '未完成').click()
   const unfinished = await save(page, review)
   expect(unfinished).toMatchObject({ result: 'unfinished', recommendation_id: issue.id, position })
@@ -703,7 +881,7 @@ test('未完成补学的剩余时间未知，从原困难卡继续复习，不�
   await expect(card).toContainText(issue.description)
   await expect(card).toContainText('剩余时间待定')
   await expect(card).toContainText(position)
-  expect((await phoneOptions(page)).items).toEqual([])
+  expect((await sharedFragments(page, 15)).items).toEqual([])
   const [response] = await Promise.all([
     pending(page, sessions), card.getByRole('button', { name: '继续复习' }).click(),
   ])
@@ -715,8 +893,8 @@ test('未完成补学的剩余时间未知，从原困难卡继续复习，不�
   expect(resumed.material?.item_id).toBe('subset')
   expect(resumed.id).not.toBe(review.id)
   expect(resumed).toMatchObject({ recommendation_id: issue.id, estimated_min: null, position })
-  await expect(field(page, '学习位置')).toHaveValue(position)
-  await button(page, '结束学习').click()
+  await expect(learningPosition(page)).toHaveValue(position)
+  await button(currentStudy(page), '结束学习').click()
   await button(page, '已完成').click()
   await expect(field(page, '按估时记录')).toHaveCount(0)
   await save(page, resumed)
@@ -736,7 +914,7 @@ test('保存困难时断网，先结束学习，工作台保留原问题并可�
   ])
   await expect(page.getByRole('alert')).toBeVisible()
   await expect(field(page, '困难描述')).toHaveValue(description)
-  await button(page, '结束学习').click()
+  await button(currentStudy(page), '结束学习').click()
   await button(page, '部分完成').click()
   const entry = await save(page, attempt)
   await expect(nextTask(page)).toBeVisible()

@@ -4,10 +4,13 @@ import { explain } from './api'
 import { activity, useJournalApi, type Options, type RecordEntry } from './journal'
 import JournalActivity from './JournalActivity.vue'
 
-const props = defineProps<{ options: Options }>()
+const props = defineProps<{ options: Options; goalId?: string }>()
 const emit = defineEmits<{ saved: [record: RecordEntry]; cancel: [] }>()
 const api = useJournalApi()
 const form = ref(activity(props.options.today))
+if (props.goalId && props.options.goals.some(g => g.id === props.goalId && g.state === 'active')) {
+  form.value.goal_ids = [props.goalId]
+}
 const note = ref('')
 const origin = crypto.randomUUID()
 const issue = ref('')

@@ -256,6 +256,20 @@ def test_failed_commit_rolls_back_progress_and_allows_same_key_retry(client, mon
     assert monthly["py.read"] in {t["task_id"] for t in workspace(client)["tasks"]}
 
 
+def test_end_across_midnight_requests_confirmation_and_allows_hold(client, monthly, at):
+    at("2026-12-27 23:55")
+    session = start(client, monthly["py.files"])
+    at("2026-12-28 00:05")
+    path = f"{SESSIONS}/{session['id']}/transitions"
+    pause = post(client, path, {"version": session["version"], "action": "pause"})
+    error(pause, 422, "VALIDATION_FAILED")
+    assert pause.json()["error"]["details"] == {"missing": "segment_sec"}
+    held = data(post(client, path, {"version": session["version"], "action": "hold"}))
+    assert held["state"] == "paused" and held["segment_sec"] == 600 and held["elapsed_sec"] == 0
+    at("2026-12-28 00:10")
+    assert workspace(client)["sessions"] == [held]
+
+
 def test_f31_interrupted_sunday_settles_once_on_monday(client, monthly, temporary_learner, at):
     at("2026-12-27 21:00")
     session = start(client, monthly["py.files"])
@@ -423,6 +437,68 @@ def test_same_day_relogin_requires_segment_check(client, monthly, temporary_lear
         error(response, 422, "VALIDATION_FAILED")
         assert data(client.get(path)) == recovered
     assert not data(client.get(RECORDS, params=CLOCK_DAYS))["items"]
+
+
+@pytest.mark.parametrize("mode", ["corrected", "estimated"])
+def test_hold_after_relogin_freezes_only_the_unchecked_segment(
+    client, monthly, temporary_learner, at, mode
+):
+    at("2026-12-22 19:00")
+    session = start(client, monthly["py.files"])
+    at("2026-12-22 19:05")
+    paused = transition(client, session, "pause", position="已找到门店文件")
+    at("2026-12-22 19:10")
+    running = transition(client, paused, "resume")
+    client.cookies.clear()
+    client.headers.pop("X-CSRF-Token")
+    at("2026-12-22 19:30")
+    login(client, temporary_learner)
+    recovered = workspace(client)["sessions"][0]
+    assert recovered["id"] == running["id"] and recovered["state"] == "running"
+    path = f"{SESSIONS}/{running['id']}"
+    hold = {"action": "hold", "version": recovered["version"]}
+    key = str(uuid4())
+    held = data(post(client, f"{path}/transitions", hold, key))
+    assert held["state"] == "paused" and held["segment_started_at"] is None
+    assert (held["elapsed_sec"], held["segment_sec"]) == (300, 1200)
+    assert held["version"] == running["version"] + 1 and held["position"] == paused["position"]
+    assert held["pauses"][:-1] == running["pauses"] and held["pauses"][-1]["end"] is None
+
+    at("2026-12-23 09:00")
+    assert workspace(client)["sessions"] == [held]
+    replay = post(client, f"{path}/transitions", hold, key)
+    assert data(replay) == held and replay.headers["Idempotency-Replayed"] == "true"
+    error(post(client, f"{path}/transitions", hold), 409, "VERSION_MISMATCH")
+    error(post(client, SESSIONS, {"task_id": monthly["py.dict"]}), 409, "SESSION_RUNNING")
+    body = {"version": held["version"], "result": "partial", "duration_mode": "measured"}
+    error(post(client, f"{path}/finish", body), 422, "VALIDATION_FAILED")
+    assert data(client.get(path)) == held
+    assert not data(client.get(RECORDS, params=CLOCK_DAYS))["items"]
+
+    body["duration_mode"] = mode
+    if mode == "corrected":
+        body["duration_sec"] = 540
+    key = str(uuid4())
+    record = data(post(client, f"{path}/finish", body, key), 201)
+    expected = 540 if mode == "corrected" else running["estimated_min"] * 60
+    assert (record["duration_mode"], record["duration_sec"]) == (mode, expected)
+    retry = post(client, f"{path}/finish", body, key)
+    assert data(retry, 201) == record and retry.headers["Idempotency-Replayed"] == "true"
+    assert data(client.get(RECORDS, params=CLOCK_DAYS))["items"] == [record]
+
+
+def test_hold_requires_running_without_seconds_and_zero_allows_switch(client, monthly, at):
+    at("2026-12-22 19:00")
+    session = start(client, monthly["py.files"])
+    path = f"{SESSIONS}/{session['id']}/transitions"
+    body = {"action": "hold", "version": session["version"]}
+    for seconds in (None, 0, 1):
+        error(post(client, path, {**body, "segment_sec": seconds}), 422, "VALIDATION_FAILED")
+    at("2026-12-22 19:00:00.900")
+    paused = data(post(client, path, body))
+    assert paused["state"] == "paused" and paused["segment_sec"] == paused["elapsed_sec"] == 0
+    error(post(client, path, {**body, "version": paused["version"]}), 422, "VALIDATION_FAILED")
+    assert start(client, monthly["py.dict"])["state"] == "running"
 
 
 def test_manual_note_on_same_task_keeps_position_and_remaining_time(client, monthly):

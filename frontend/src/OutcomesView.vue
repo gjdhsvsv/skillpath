@@ -13,7 +13,8 @@ import './journal.css'
 const api = useJournalApi()
 const route = useRoute()
 const account = useAccount()
-const goal = ref(typeof route.query.goal_id === 'string' ? route.query.goal_id : '')
+const initialGoal = typeof route.query.goal_id === 'string' ? route.query.goal_id : ''
+const goal = ref(initialGoal)
 const scope = ref('')
 const kind = ref('')
 const options = ref<Options>()
@@ -58,7 +59,7 @@ function resume(draft: WorkingBrief) {
 function saved(item: Artifact) {
   editing.value = undefined
   notice.value = '已保存“' + item.title + '”。是否达成目标由你确认。'
-  if (goal.value !== item.goal_id) goal.value = ''
+  if (goal.value !== item.goal_id) goal.value = initialGoal
   kind.value = scope.value = ''
   void run(async () => { await list(); await account.revalidate(true) })
 }
@@ -89,7 +90,8 @@ function change(item: Artifact, remove = false) {
       <template v-else>
         <JournalDraftList kind="outcome" @resume="resume" />
         <fieldset class="journal-filter" :disabled="busy" @change="run(() => list())">
-          <label>目标<select v-model="goal">
+          <RouterLink v-if="initialGoal" class="study-link" to="/outcomes">查看全部目标的成果</RouterLink>
+          <label v-else>目标<select v-model="goal">
             <option value="">全部目标和独立成果</option>
             <option v-for="g in options.goals" :key="g.id" :value="g.id">{{ g.title }}</option>
           </select></label>

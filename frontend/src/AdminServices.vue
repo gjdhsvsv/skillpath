@@ -153,7 +153,7 @@ onMounted(() => load())
           <h3 id="switches-title">部署与调用限制</h3>
           <span class="badge">配置版本 {{ config.version }}</span>
         </div>
-        <p>{{ config.provider_name }} · {{ config.model || '配置无效' }} ·
+        <p>{{ config.model || '配置无效' }} ·
           {{ config.credential_present ? '已检测到本机凭据文件' : '未检测到可用凭据文件' }}</p>
         <p>模型和地址由受保护的本机部署指定。各用途还须在部署端启用并取得本人授权。暂停外部服务不影响手动记录和规则推荐。</p>
         <form @submit.prevent="settings">
@@ -181,7 +181,7 @@ onMounted(() => load())
         </form>
         <details>
           <summary>本机密钥轮换</summary>
-          <p>发起交接会暂停所有新调用。待在途请求结束后，由部署人员在受保护目录中原子替换同济密钥文件并重启 Web 和后台进程。请勿在网页输入模型密钥。</p>
+          <p>发起交接会暂停所有新调用。待在途请求结束后，由部署人员在受保护目录中原子替换模型密钥文件并重启 Web 和后台进程。请勿在网页输入模型密钥。</p>
           <p>刷新后确认交接，再单独开启服务。系统只能核对文件是否变化，无法验证新密钥的有效性。</p>
           <p class="sp-warn" v-if="config.rotation_pending">{{ config.rotation_changed ? '检测到文件变化，请由部署人员核实。' : '正在等待本机更换凭据文件。' }}</p>
           <button type="button" class="secondary" :disabled="dirty || !config.credential_present ||

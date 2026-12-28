@@ -67,7 +67,7 @@ function move(index: number, offset: number) {
         <label>定位<input v-model="item.location" maxlength="200" :placeholder="locators[draft.kind]" /></label>
         <label>章节用时（分钟）<input v-model.number="item.minutes" type="number" min="1" max="100000" /></label>
         <label>设备
-          <select v-model="item.device"><option value="any">手机或电脑</option><option value="computer">需要电脑</option></select>
+          <select v-model="item.device"><option value="any">设备不限</option><option value="computer">需要电脑</option></select>
         </label>
         <label class="lib-wide">章节网址<input v-model.trim="item.url" type="url" maxlength="2048" placeholder="留空沿用资料网址" /></label>
       </div>

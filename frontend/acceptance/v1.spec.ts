@@ -1,9 +1,10 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { Preview, Route } from '../src/learning'
+import { currentStudy, home, navigate, openRecords, visit } from './navigation'
 
 const origin = 'http://127.0.0.1:5175'
 const api = origin + '/api/v1'
-type Scenario = 'v1-presets' | 'v1-graph' | 'v1-timer'
+type Scenario = 'v1-presets' | 'v1-graph' | 'v1-timer' | 'v1-start' | 'v1-videos'
 
 if (process.env.SP_BROWSER_TEST !== '1' || !process.env.SP_BROWSER_USERS) {
   throw new Error('请通过 backend/tests/browser_run.py 提供独立环境和临时学习者。')
@@ -29,6 +30,7 @@ const link = (scope: Page | Locator, name: string) => scope.getByRole('link', { 
 const field = (scope: Page | Locator, name: string) => scope.getByLabel(name, { exact: true })
 const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true })
 const presets = (page: Page) => page.getByLabel('预设目标')
+const goalTitle = (page: Page) => page.getByRole('main').getByRole('textbox', { name: '学习目标', exact: true })
 
 async function login(page: Page, scenario: Scenario) {
   const account = accounts[scenario]
@@ -38,14 +40,14 @@ async function login(page: Page, scenario: Scenario) {
   await field(page, '用户名').fill(account.username)
   await field(page, '密码').fill(account.password)
   await button(page, '登录').click()
-  await expect(heading(page, '我的工作台')).toBeVisible()
+  await expect(home(page)).toBeVisible()
 }
 
 async function startGoal(page: Page, scenario: Scenario) {
   await login(page, scenario)
   await expect(heading(page, '还没有学习目标')).toBeVisible()
-  await link(page, '新建学习目标').click()
-  await expect(presets(page)).toHaveValue('excel-monthly')
+  await link(home(page), '新建学习目标').click()
+  await expect(presets(page)).toHaveValue('python-basics')
 }
 
 async function preview(page: Page, template: string | null, options: {
@@ -75,9 +77,154 @@ async function confirmGoal(page: Page, title: string) {
   return new URL(page.url()).pathname.split('/').pop()!
 }
 
-test('月报默认，Python 入门刷新与完成、手填读表和本机公开 API 建议改名及解除绑定', presetStudy)
+test('Python 基础语法默认、刷新与完成，月报切换手填读表和本机公开 API 建议改名及解除绑定', presetStudy)
 test('F10 从全局图谱、销售目标和困难聚焦布尔索引，查看前置、后续与本人依据，路线不变', graphStudy)
 test('无目标登录后核对暂停计时，保存后恢复新建目标引导', heldTimer)
+
+test('从空首页到语法首课，视频和官方教材可手动打开，反馈不计时', async ({ page }) => {
+  await login(page, 'v1-start')
+  const reading = 'https://docs.python.org/zh-cn/3.12/tutorial/interpreter.html'
+  async function materials(area: Locator) {
+    const video = area.getByRole('link', { name: /第一个 Python 程序/ })
+    await expect(video).toHaveAttribute('href', 'https://www.bilibili.com/video/BV1qW4y1a7fU?p=7')
+    const tutorial = area.locator('a[href="' + reading + '"]')
+    for (const resource of [video, tutorial]) {
+      await expect(resource).toBeVisible()
+      await expect(resource).toHaveAttribute('target', '_blank')
+      await expect(resource).toHaveAttribute('rel', 'noopener noreferrer')
+    }
+  }
+  await materials(home(page))
+  await expect(currentStudy(page)).toHaveCount(0)
+  await link(home(page), '新建学习目标').click()
+  await expect(presets(page)).toHaveValue('python-basics')
+  await preview(page, 'python-basics')
+  await confirmGoal(page, '从零开始，写出第一个 Python 小程序')
+  await navigate(page, '学习首页')
+  const next = home(page).getByRole('region', { name: '下一步' })
+  await materials(next)
+  await expect(next.getByRole('heading', { level: 2 })).toHaveCSS('font-size', '18px')
+  await expect(home(page).getByRole('heading', { level: 1 })).toHaveCSS('font-size', '28px')
+  const start = page.waitForResponse(r => r.url() === api + '/study-sessions' && r.status() === 201)
+  await button(next, '开始学习').click()
+  const attempt = (await (await start).json()).data
+  expect(attempt).toMatchObject({ state: 'running', material: { item_id: 'v1-run' } })
+  const current = currentStudy(page)
+  await materials(current)
+  await expect(link(current, '练习素材')).toHaveCount(0)
+  await button(current, '结束学习').click()
+  await expect(current).toContainText('计时已停止，填写反馈不计时')
+  await button(current, '部分完成').click()
+  await field(current, '估计还需几分钟').fill('4')
+  await link(home(page), '管理目标').click()
+  await button(page, '暂停目标').click()
+  await expect(current).toContainText('请先保存本次反馈')
+  await expect(field(current, '估计还需几分钟')).toHaveValue('4')
+  await expect(button(page, '暂停目标')).toBeVisible()
+  await navigate(page, '学习首页')
+  await expect(page).toHaveURL(/\/workspace$/)
+  const refresh = page.waitForResponse(r => r.url() === api + '/workspace' && r.ok())
+  await page.reload()
+  await expect(button(current, '继续计时')).toBeVisible()
+  await expect(current).toContainText('已暂停')
+  expect((await (await refresh).json()).data.study.sessions).toMatchObject([
+    { id: attempt.id, state: 'paused', record_id: null, segment_sec: 0 },
+  ])
+  await button(current, '结束学习').click()
+  await field(current, '修正时长').check()
+  await field(current, '实际分钟').fill('5')
+  await button(current, '返回计时').click()
+  const prior = await current.getByRole('timer').innerText()
+  await button(current, '继续计时').click()
+  await expect(button(current, '暂停')).toBeVisible()
+  await expect(current.getByRole('timer')).not.toHaveText(prior)
+  // Simulate only the day-boundary refusal. The follow-up hold goes to the real test database.
+  const path = api + '/study-sessions/' + attempt.id + '/transitions'
+  await page.route(path, async route => {
+    expect(route.request().postDataJSON().action).toBe('pause')
+    await route.fulfill({ status: 422, json: { error: { code: 'VALIDATION_FAILED', details: { missing: 'segment_sec' } } } })
+  }, { times: 1 })
+  const held = page.waitForResponse(r => r.url() === path && r.request().postDataJSON().action === 'hold')
+  await button(current, '结束学习').click()
+  const stopped = (await (await held).json()).data
+  expect(stopped).toMatchObject({ id: attempt.id, state: 'paused', record_id: null })
+  expect(stopped.segment_sec).toBeGreaterThan(0)
+  await expect(field(current, '修正时长')).toBeChecked()
+  await expect(field(current, '实际分钟')).toHaveValue('')
+  const restored = page.waitForResponse(r => r.url() === api + '/workspace' && r.ok())
+  await page.reload()
+  expect((await (await restored).json()).data.study.sessions).toMatchObject([
+    { id: attempt.id, state: 'paused', record_id: null, segment_sec: stopped.segment_sec },
+  ])
+  await expect(current).toContainText('待核对')
+  await expect(button(current, '核对并继续')).toBeDisabled()
+  await button(current, '结束学习').click()
+  await expect(field(current, '按计时')).toHaveCount(0)
+  await expect(field(current, '修正时长')).toBeChecked()
+  await field(current, '按估时记录').check()
+  await button(current, '部分完成').click()
+  await button(current, '保存记录').click()
+  await expect(current).toHaveCount(0)
+  await expect(home(page).getByRole('region', { name: '最近学习' })).toContainText('10 分钟')
+})
+
+test('语法六课的可选分集随当前章节更新，视频时长不会写进学习记录', async ({ page }) => {
+  test.setTimeout(60000)
+  await startGoal(page, 'v1-videos')
+  await preview(page, 'python-basics')
+  const goalId = await confirmGoal(page, '从零开始，写出第一个 Python 小程序')
+  await navigate(page, '学习首页')
+  const next = home(page).getByRole('region', { name: '下一步' })
+  const lessons = [
+    ['第一个 Python 程序', 7, '05:08'], ['变量', 16, '12:15'], ['字符串的定义和操作', 69, '22:24'],
+    ['列表的定义语法', 63, '10:37'], ['if 语句', 30, '10:28'], ['for 循环', 43, '10:16'],
+  ] as const
+  for (const [title, part, duration] of lessons) {
+    const url = 'https://www.bilibili.com/video/BV1qW4y1a7fU?p=' + part
+    const resource = next.getByRole('link', { name: new RegExp('视频.*' + title) })
+    await expect(resource).toHaveAttribute('href', url)
+    await expect(resource).toContainText(duration)
+    await expect(link(next, '先看材料')).toHaveAttribute('href', /^https:\/\/docs\.python\.org\//)
+    await button(next, '开始学习').click()
+    const card = currentStudy(page)
+    await expect(card.getByRole('link', { name: /视频/ })).toHaveAttribute('href', url)
+    await button(card, '结束学习').click()
+    if (part === 7) {
+      await test.step('另一标签页暂停再恢复目标，本页同一会话的未交反馈可找回', async () => {
+        await button(card, '部分完成').click()
+        await field(card, '估计还需几分钟').fill('6')
+        await card.getByText('补充感受或笔记（可跳过）').click()
+        await field(card, '基本理解').check()
+        await field(card, '本次笔记').fill('明天再改一次输出')
+        const second = await page.context().newPage()
+        try {
+          await second.goto('/goals?id=' + goalId)
+          for (const action of ['暂停目标', '恢复学习']) {
+            await button(second, action).click()
+            await expect(button(second, action === '暂停目标' ? '恢复学习' : '暂停目标')).toBeVisible()
+            await page.bringToFront()
+            await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+            if (action === '暂停目标') await expect(card).toHaveCount(0)
+          }
+          await expect(card).toContainText('已恢复本页尚未保存的反馈')
+          await expect(field(card, '估计还需几分钟')).toHaveValue('6')
+          await expect(field(card, '基本理解')).toBeChecked()
+          await expect(field(card, '本次笔记')).toHaveValue('明天再改一次输出')
+        } finally { await second.close() }
+      })
+    }
+    await button(card, '已完成').click()
+    await field(card, '修正时长').check()
+    await field(card, '实际分钟').fill('0')
+    await field(card, '实际秒数').fill('1')
+    const saved = page.waitForResponse(r => r.url().endsWith('/finish') && r.request().method() === 'POST')
+    await button(card, '保存记录').click()
+    expect((await (await saved).json()).data).toMatchObject({ duration_sec: 1, result: 'completed' })
+    await expect(card).toHaveCount(0)
+  }
+  await expect(next).toContainText('路线上的练习都完成了')
+  await expect(next.getByRole('link', { name: /视频/ })).toHaveCount(0)
+})
 
 async function heldTimer({ page }: { page: Page }) {
   const [workspace] = await Promise.all([
@@ -88,8 +235,8 @@ async function heldTimer({ page }: { page: Page }) {
     goals: [],
     study: { sessions: [{ state: 'paused', elapsed_sec: 300, segment_sec: 32400 }] },
   })
-  const card = page.getByRole('region', { name: '当前学习' })
-  await expect(card).toContainText('计时已在申请注销时暂停')
+  const card = currentStudy(page)
+  await expect(card).toContainText('计时已暂停，待核对的时间尚未计入。注销冷静期不计时。')
   await expect(heading(page, '还没有学习目标')).toHaveCount(0)
   await expect(card.getByRole('timer')).toHaveText('05:00')
   await expect(field(card, '学习位置')).toHaveValue('第 3 步')
@@ -101,7 +248,7 @@ async function heldTimer({ page }: { page: Page }) {
   await button(card, '保存记录').click()
   await expect(heading(page, '还没有学习目标')).toBeVisible()
   await expect(card).toHaveCount(0)
-  await expect(link(page, '新建学习目标')).toBeVisible()
+  await expect(link(home(page), '新建学习目标')).toBeVisible()
   const recent = page.getByRole('region', { name: '最近学习' })
   await expect(recent).toContainText('核对工作簿')
   await expect(recent.getByText('15 分钟', { exact: true })).toBeVisible()
@@ -110,25 +257,27 @@ async function heldTimer({ page }: { page: Page }) {
 async function presetStudy({ page }: { page: Page }) {
   test.setTimeout(60000)
   await startGoal(page, 'v1-presets')
-  await expect(presets(page).locator('option').first()).toHaveAttribute('value', 'excel-monthly')
-  await expect(field(page, '学习目标')).toHaveValue('合并 Excel 月报')
-  await expect(link(page, '查看练习素材')).toHaveAttribute('href', '/exercises')
-
+  await expect(presets(page).locator('option').first()).toHaveAttribute('value', 'python-basics')
+  await expect(presets(page).locator('option').nth(1)).toHaveAttribute('value', 'excel-monthly')
   const title = '从零开始，写出第一个 Python 小程序'
-  const draftWrite = page.waitForResponse(r => r.url().startsWith(api + '/drafts/goal/') && r.request().method() === 'PUT')
-  await presets(page).selectOption('python-basics')
-  await expect(field(page, '学习目标')).toHaveValue(title)
+  await expect(goalTitle(page)).toHaveValue(title)
   await expect(link(page, '查看练习素材')).toHaveCount(0)
+  await page.getByText('已会内容与选材偏好').click()
+  const draftWrite = page.waitForResponse(r => r.url().startsWith(api + '/drafts/goal/') && r.request().method() === 'PUT')
+  await page.getByLabel('已有基础').fill('第一次使用 Python')
   const saved = await draftWrite
   expect(saved.status()).toBe(201)
-  expect((await saved.json()).data.content).toMatchObject({ template_id: 'python-basics', known_topic_ids: [] })
+  expect((await saved.json()).data.content).toMatchObject({
+    template_id: 'python-basics', experience: '第一次使用 Python', known_topic_ids: [],
+  })
   await expect(page).toHaveURL(/[?&]draft=[a-zA-Z0-9_-]+/)
   await page.reload()
   await expect(page.getByText('草稿已恢复')).toBeVisible()
   await expect(presets(page)).toHaveValue('python-basics')
-  await expect(field(page, '学习目标')).toHaveValue(title)
+  await expect(goalTitle(page)).toHaveValue(title)
   await expect(field(page, '怎样算完成')).toHaveValue(/只统计非负金额的笔数和总额/)
   const original = await preview(page, 'python-basics')
+  expect(original.goal.experience).toBe('第一次使用 Python')
   const result = page.getByRole('region', { name: '路线预览' })
   await expect(result.getByRole('heading', { level: 3 })).toHaveText([
     '跑通第一笔计算', '把一行金额拆成列表', '只累计非负金额',
@@ -145,28 +294,32 @@ async function presetStudy({ page }: { page: Page }) {
   await confirmGoal(page, title)
 
   await button(page, '开始学习').click()
-  await button(page, '结束学习').click()
-  await button(page, '已完成').click()
-  await field(page, '按估时记录').check()
-  await button(page, '保存记录').click()
-  const next = page.getByRole('region', { name: '下一步' })
+  const session = currentStudy(page)
+  await button(session, '结束学习').click()
+  await button(session, '已完成').click()
+  await field(session, '按估时记录').check()
+  await button(session, '保存记录').click()
+  const next = home(page).getByRole('region', { name: '下一步', exact: true })
   await expect(next.getByRole('heading', { name: '路线上的练习都完成了' })).toBeVisible()
   await expect(next).toContainText(original.goal.criteria)
   await expect(next).not.toContainText('门店月报')
   await expect(link(next, '查看练习素材')).toHaveCount(0)
 
-  await link(page, '新建学习目标').click()
-  await expect(presets(page)).toHaveValue('excel-monthly')
+  await link(home(page), '新建学习目标').click()
+  await expect(presets(page)).toHaveValue('python-basics')
   const rejected: string[] = []
   page.on('response', response => {
     if (response.status() === 422 && response.url().startsWith(api + '/')) rejected.push(new URL(response.url()).pathname)
   })
+  await presets(page).selectOption('excel-monthly')
+  await expect(goalTitle(page)).toHaveValue('合并 Excel 月报')
+  await expect(link(page, '查看练习素材')).toHaveAttribute('href', '/exercises')
   await page.getByText('已会内容与选材偏好').click()
   // py.dict is deliberately outside the prerequisite closure of py.read.
   await field(page, '字典映射').check()
   await button(page, '手动填写').click()
   await expect(presets(page)).toHaveCount(0)
-  await field(page, '学习目标').fill('读出工作表行数')
+  await goalTitle(page).fill('读出工作表行数')
   await field(page, '怎样算完成').fill('独立读取指定工作表并核对行数')
   const topics = page.getByRole('group', { name: '想学的知识点' })
   await field(topics, '读取 Excel').check()
@@ -185,20 +338,20 @@ async function presetStudy({ page }: { page: Page }) {
     const suggested = await preview(page, null, { matched: 'public-api' })
     await button(page, '编辑建议').click()
     await expect(presets(page)).toHaveValue('public-api')
-    await field(page, '学习目标').fill(renamed)
+    await goalTitle(page).fill(renamed)
     const edited = await preview(page, 'public-api')
     expect(edited.plan).toEqual(suggested.plan)
     await expect(result.getByRole('heading', { name: renamed })).toBeVisible()
     await expect(heading(page, '整理 JSON 记录')).toBeVisible()
     await page.reload()
     await expect(presets(page)).toHaveValue('public-api')
-    await expect(field(page, '学习目标')).toHaveValue(renamed)
+    await expect(goalTitle(page)).toHaveValue(renamed)
     await expect(field(page, '原始目标描述')).toContainText(description)
     await button(page, '解除预设绑定').click()
     await expect(button(page, '手动填写')).toHaveAttribute('aria-pressed', 'true')
-    await expect(field(page, '学习目标')).toHaveValue(renamed)
+    await expect(goalTitle(page)).toHaveValue(renamed)
     await expect(field(page, '怎样算完成')).toHaveValue(suggested.goal.criteria)
-    await field(page, '学习目标').fill(description)
+    await goalTitle(page).fill(description)
     const response = page.waitForResponse(r => r.url() === api + '/goal-previews' && r.request().method() === 'POST')
     await button(page, '预览学习路线').click()
     const detached = await response
@@ -232,7 +385,7 @@ async function graphStudy({ page }: { page: Page }) {
     return (await response.json()).data
   }
 
-  await link(page, '学习记录').click()
+  await openRecords(page)
   await button(page, '补录线下学习').click()
   await field(page, '学习内容').fill(record)
   await page.getByText('关联目标、知识点或学习材料（选填）').click()
@@ -274,9 +427,7 @@ async function graphStudy({ page }: { page: Page }) {
     await expect(source).toBeVisible()
   }
 
-  const menu = field(page, '学习与账号菜单')
-  await menu.click()
-  await link(page.locator('details[open]').filter({ has: menu }), '知识图谱').click()
+  await visit(page, '知识图谱')
   await field(page, '查找知识点').fill(topic)
   await list.getByRole('button', { name: /布尔索引/ }).click()
   await expect(heading(page, topic)).toBeVisible()
@@ -302,7 +453,7 @@ async function graphStudy({ page }: { page: Page }) {
   await expect(heading(page, goal)).toBeVisible()
   await link(page, topic).click()
   await checkFocus(goalId)
-  await link(page, '学习记录').click()
+  await openRecords(page)
   await fromDifficulty.click()
   await checkFocus()
   expect(await readRoute()).toEqual(before)

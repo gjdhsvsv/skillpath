@@ -7,6 +7,7 @@ from sqlalchemy import Engine, text
 from sqlalchemy.exc import IntegrityError
 
 from app.config import Settings
+from app.http import transaction
 from app.manage import bootstrap
 
 SESSION = "/api/v1/auth/session"
@@ -88,6 +89,7 @@ def test_logout_relogin_and_owner_isolation(client, learners, admin):
     assert client.post(SESSION, json=first.login()).status_code == 409
     data = client.get(WORKSPACE).json()["data"]
     assert data["account_id"] == active["account"]["id"]
+    assert data["starter"] is None
     assert {g["title"] for g in data["goals"]} == {"合并 Excel 月报", "分析销售数据"}
     assert [(g["completed_count"], g["task_count"]) for g in data["goals"]] == [(1, 3), (1, 3)]
     assert data["recent"] == {
@@ -123,6 +125,8 @@ def test_logout_relogin_and_owner_isolation(client, learners, admin):
         "account_id": empty["account"]["id"],
         "goals": [],
         "recent": None,
+        "starter": None,
+        "demo_videos": True,
     }
     spoof = client.get(WORKSPACE, params={"user_id": active["account"]["id"]})
     assert spoof.status_code == 422 and "月报" not in spoof.text
@@ -130,6 +134,62 @@ def test_logout_relogin_and_owner_isolation(client, learners, admin):
         client.get(WORKSPACE, headers={"X-User-Id": str(second.id)}).json()["data"]["goals"] == []
     )
     assert client.get(f"/api/v1/goals/{data['goals'][0]['id']}").status_code == 404
+
+
+def test_workspace_starter_requires_the_live_public_chapter(
+    client, temporary_learner, admin, monkeypatch
+):
+    sign_in(client, temporary_learner)
+
+    def starter():
+        response = client.get(WORKSPACE)
+        assert response.status_code == 200
+        material = response.json()["data"]["starter"]
+        if material is None:
+            assert "v1-run" not in response.text
+        return material
+
+    # Let the endpoint read the same transaction. No catalog changes are committed.
+    with admin.connect() as db:
+        monkeypatch.setitem(client.app.dependency_overrides, transaction, lambda: db)
+        db.execute(
+            text("""
+            UPDATE resources SET status='published',library_managed=true
+            WHERE code='python-tutorial'
+        """)
+        )
+        material = starter()
+        assert material is not None
+        assert material["item_id"] == "v1-run" and material["resource_id"] == "python-tutorial"
+        assert material["url"] == "https://docs.python.org/zh-cn/3.12/tutorial/interpreter.html"
+
+        for change in (
+            "UPDATE resources SET status='preview' WHERE code='python-tutorial'",
+            "UPDATE resources SET status='withdrawn' WHERE code='python-tutorial'",
+            "UPDATE resources SET owner_id=:uid WHERE code='python-tutorial'",
+            "UPDATE resource_items SET active=false WHERE code='v1-run'",
+            "UPDATE resource_items SET url='https://example.org/other' WHERE code='v1-run'",
+            "DELETE FROM item_topics WHERE item_code='v1-run' AND topic_code='py.run'",
+            "INSERT INTO goals(user_id,title,criteria,state) VALUES(:uid,'练习','完成','pending')",
+        ):
+            with db.begin_nested() as savepoint:
+                db.execute(text(change), {"uid": temporary_learner.id})
+                assert starter() is None, change
+                savepoint.rollback()
+
+        # Paused attempts without an active goal are hidden from the home session list.
+        db.execute(
+            text("""
+            WITH task AS (
+                INSERT INTO tasks(user_id,title,estimated_min,state)
+                VALUES(:uid,'运行脚本',10,'pending') RETURNING id
+            )
+            INSERT INTO study_sessions(user_id,task_id,title,completion_rule,scope_kind,state,started_at)
+            SELECT :uid,id,'运行脚本','完成','task','paused',now() FROM task
+        """),
+            {"uid": temporary_learner.id},
+        )
+        assert starter() is None
 
 
 @pytest.mark.parametrize("change", ["expired", "disabled", "epoch"])

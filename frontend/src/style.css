@@ -1,3 +1,4 @@
+@import '@fontsource-variable/noto-sans-sc/index.css';
 @import './workspace.css';
 
 :root {
@@ -16,9 +17,14 @@
   --amber-soft: #f5ecd9;
   --danger: #9b382a;
   --nav: #19211e;
-  --serif: "Noto Serif SC", "Songti SC", SimSun, serif;
+  --font-ui: "Noto Sans SC", "Noto Sans SC Variable", sans-serif;
+  --text-body: 16px;
+  --text-aux: 14px;
+  --text-label: 12px;
+  --text-card: 18px;
+  --text-page: 28px;
   --radius: 7px;
-  font: 15px/1.65 "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  font: var(--text-body)/1.65 var(--font-ui);
   color: var(--ink);
   background: var(--paper);
   font-variant-numeric: tabular-nums;
@@ -48,11 +54,15 @@
 :root[data-theme=dark] .privacy-page .pr-delete:hover { background: #ffd6cd; }
 * { box-sizing: border-box; }
 body, h1, h2, h3, p { margin: 0; }
+h1 { font-size: var(--text-page); }
+h2, h3 { font-size: var(--text-card); }
+small { font-size: var(--text-aux); }
+code, pre, kbd, samp { font-family: inherit; }
 h1, h2, h3 { line-height: 1.35; }
-h1, h2 { font-family: var(--serif); font-weight: 600; letter-spacing: .02em; text-wrap: pretty; }
+h1, h2 { font-family: var(--font-ui); font-weight: 600; letter-spacing: .02em; text-wrap: pretty; }
 a { color: inherit; text-decoration: none; }
 button, input, select, textarea { font: inherit; color: inherit; }
-input, select, textarea { accent-color: var(--green); caret-color: var(--green); }
+input, select, textarea { font-size: var(--text-body); accent-color: var(--green); caret-color: var(--green); }
 :where(main) summary { min-height: 40px; padding-block: 8px; }
 summary::marker { color: var(--green); }
 button, summary { cursor: pointer; }
@@ -71,7 +81,7 @@ svg { flex-shrink: 0; }
   gap: 11px;
   align-items: center;
   color: var(--ink);
-  font: 500 26px/1 Georgia, var(--serif);
+  font: 500 var(--text-card)/1 var(--font-ui);
   letter-spacing: .015em;
   vertical-align: middle;
 }
@@ -114,9 +124,9 @@ svg { flex-shrink: 0; }
   object-fit: fill;
 }
 .tagline { margin-top: clamp(48px, 9vh, 138px); }
-.tagline h1 { font-size: clamp(34px, min(3.35vw, 5.6vh), 66px); line-height: 1.36; letter-spacing: .01em; }
+.tagline h1 { font-size: var(--text-page); line-height: 1.36; letter-spacing: .01em; }
 .tagline h1 span { color: #a9761e; }
-.tagline p { margin-top: 20px; font-size: clamp(15px, 1.17vw, 21px); color: var(--muted); }
+.tagline p { margin-top: 20px; font-size: var(--text-body); color: var(--muted); }
 .login-panel {
   position: relative;
   display: grid;
@@ -131,14 +141,14 @@ svg { flex-shrink: 0; }
   padding: 6px 13px;
   background: var(--soft);
   color: var(--green);
-  font-size: 13px;
+  font-size: var(--text-label);
 }
 .local { position: absolute; top: clamp(40px, 6vh, 80px); right: 7%; }
 .local i { width: 7px; height: 7px; background: var(--green); border-radius: 50%; }
 .form-content { width: min(100%, 390px); }
-.form-content h2 { font-size: 34px; letter-spacing: .02em; }
-.subtitle { color: var(--muted); font-size: 15px; margin: 10px 0 34px; }
-form label { display: block; font-weight: 600; font-size: 15px; margin: 21px 0 8px; }
+.form-content h2 { font-size: var(--text-page); letter-spacing: .02em; }
+.subtitle { color: var(--muted); font-size: var(--text-aux); margin: 10px 0 34px; }
+form label { display: block; font-weight: 600; font-size: var(--text-label); margin: 21px 0 8px; }
 .input {
   display: flex;
   align-items: center;
@@ -162,12 +172,12 @@ form label { display: block; font-weight: 600; font-size: 15px; margin: 21px 0 8
   padding: 0 5px 0 0;
   border-radius: inherit;
 }
-.input input::placeholder { font-size: 15px; }
+.input input::placeholder { font-size: var(--text-aux); }
 .eye { width: 46px; height: 46px; display: grid; place-items: center; border-radius: var(--radius); }
 .eye:hover { color: var(--green); }
-.error { display: flex; gap: 6px; align-items: center; color: var(--danger); margin-top: 14px; font-size: 14px; }
-.submit { width: 100%; margin-top: 32px; min-height: 52px; gap: 12px; font-size: 16px; }
-.help { margin-top: 20px; color: var(--muted); font-size: 14px; }
+.error { display: flex; gap: 6px; align-items: center; color: var(--danger); margin-top: 14px; font-size: var(--text-aux); }
+.submit { width: 100%; margin-top: 32px; min-height: 52px; gap: 12px; font-size: var(--text-body); }
+.help { margin-top: 20px; color: var(--muted); font-size: var(--text-aux); }
 .help summary {
   display: flex;
   align-items: center;
@@ -183,12 +193,12 @@ form label { display: block; font-weight: 600; font-size: 15px; margin: 21px 0 8
 .help p { padding: 8px 14px; background: var(--paper); overflow-wrap: anywhere; }
 .help p:first-of-type { border-radius: var(--radius) var(--radius) 0 0; }
 .help p:last-child { border-radius: 0 0 var(--radius) var(--radius); }
-.help code { font-size: 13px; }
+.help code { font-size: var(--text-aux); }
 
 @media (max-width: 900px) {
   .login { grid-template-columns: 46% 54%; }
   .landscape { padding-inline: 30px; }
-  .tagline h1 { font-size: 30px; }
+
   .tagline p { max-width: 17em; }
 }
 @media (max-width: 730px) {
@@ -196,11 +206,11 @@ form label { display: block; font-weight: 600; font-size: 15px; margin: 21px 0 8
   .landscape { padding: 23px 6%; min-height: 0; height: clamp(112px, 18svh, 162px); }
   .hills { width: min(78%, 390px); left: auto; height: auto; bottom: -37%; mask-image: linear-gradient(90deg, transparent, black 30%); }
   .tagline { display: none; }
-  .brand { font-size: 23px; gap: 8px; }
+  .brand { font-size: var(--text-card); gap: 8px; }
   .brand img { width: 33px; height: 33px; }
   .login-panel { padding: 28px 7% 20px; }
-  .form-content h2 { font-size: 28px; }
-  .subtitle { margin-bottom: 22px; font-size: 14px; }
-  .local { right: max(7%, (100% - 390px) / 2); top: 31px; font-size: 12px; }
+
+  .subtitle { margin-bottom: 22px; }
+  .local { right: max(7%, (100% - 390px) / 2); top: 31px; font-size: var(--text-label); }
   .help { margin-top: 12px; }
 }

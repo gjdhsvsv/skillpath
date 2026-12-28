@@ -187,6 +187,17 @@ def test_invalid_sources_do_not_change_calendar(client, d04, invalid):
     assert calendar(client) == d04
 
 
+def test_daily_plan_without_a_clock_time_is_still_scheduled_today(client, monthly):
+    cal = calendar(client)
+    minutes = [0] * 7
+    minutes[date.fromisoformat(cal["today"]).weekday()] = 60
+    plan = confirm(client, preview(client, save(client, cal, daily_min=minutes)))
+    scheduled = {e["task_id"] for e in plan["items"] if e["day"] == cal["today"]}
+    today = study.workspace(client)["today"]
+    assert scheduled and {t["task_id"] for t in today} == scheduled
+    assert all(t["scheduled"] and t["start_min"] is None and not t["completed"] for t in today)
+
+
 @pytest.mark.parametrize("mode", ["weekly", "daily"])
 def test_ordered_budget_without_invented_times_and_cross_week_dedup(client, monthly, mode):
     raw = {"weekly_min": 60} if mode == "weekly" else {"daily_min": [30, 30, 0, 0, 0, 0, 0]}

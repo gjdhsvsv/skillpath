@@ -3,13 +3,13 @@ import { onMounted, ref, watch } from 'vue'
 import { explain } from './api'
 import { levels, useJournalApi, timeLabel, type Options, type Stats } from './journal'
 
-const props = defineProps<{ options: Options; revision: number; initialGoal?: string }>()
+const props = defineProps<{ options: Options; revision: number; initialGoal?: string; initialStart?: string; initialEnd?: string }>()
 const emit = defineEmits<{ filter: [value: { goal_id?: string; start_day?: string; end_day?: string }] }>()
 const api = useJournalApi()
 const stats = ref<Stats>()
 const goal = ref(props.initialGoal ?? '')
-const start = ref('')
-const end = ref('')
+const start = ref(props.initialStart ?? '')
+const end = ref(props.initialEnd ?? '')
 const busy = ref(false)
 const issue = ref('')
 const states: Record<string, string> = {
@@ -35,15 +35,20 @@ async function load(apply = false) {
   } catch (err) { if (seq === request) issue.value = explain(err) }
   finally { if (seq === request) busy.value = false }
 }
-function reset() { goal.value = start.value = end.value = ''; void load(true) }
-onMounted(() => load(!!goal.value))
+function reset() {
+  goal.value = props.initialGoal ?? ''
+  start.value = end.value = ''
+  void load(true)
+}
+onMounted(() => load(!!goal.value || !!start.value))
 watch(() => props.revision, () => load())
 </script>
 <template>
-  <details class="study-panel journal-stats" :open="!!initialGoal">
+  <details class="study-panel journal-stats" :open="!!initialGoal || !!initialStart">
     <summary>用时与进度统计{{ stats?.unknown_count ? ' · 时长未知 ' + stats.unknown_count + ' 次' : '' }}</summary>
     <form class="journal-fields" @submit.prevent="load(true)">
-      <label>统计范围<select v-model="goal">
+      <RouterLink v-if="initialGoal" class="study-link" to="/records">查看全部学习记录</RouterLink>
+      <label v-else>统计范围<select v-model="goal">
         <option value="">我的全部学习</option>
         <option v-for="g in options.goals" :key="g.id" :value="g.id">{{ g.title }} · {{ states[g.state] }}</option>
       </select></label>

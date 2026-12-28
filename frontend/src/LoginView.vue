@@ -6,9 +6,9 @@ import Brand from './Brand.vue'
 import { useAccount } from './store'
 import { client, explain, status } from './api'
 import { loginNotice } from './accounts'
+import { localDemo } from './demo'
 
 const emit = defineEmits<{ signedIn: [] }>()
-const localDemo = window.location.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(window.location.hostname)
 const account = useAccount()
 const router = useRouter()
 const username = ref('')
@@ -157,10 +157,10 @@ async function submit() {
 </template>
 
 <style scoped>
-.login-actions { display: flex; justify-content: space-between; margin-top: 12px; color: var(--green); font-size: 14px; }
+.login-actions { display: flex; justify-content: space-between; margin-top: 12px; color: var(--green); font-size: var(--text-aux); }
 .login-actions button { min-height: 44px; padding: 8px 0; }
 .login-actions button:hover { text-decoration: underline; }
 .login-confirm { display: flex; gap: 8px; align-items: center; font-weight: 400; accent-color: var(--green); }
 .login-notice { border-left: 2px solid var(--green); padding: 10px 14px; background: var(--soft); color: var(--green); }
-.login-recovery { color: var(--muted); margin-top: 6px; font-size: 14px; }
+.login-recovery { color: var(--muted); margin-top: 6px; font-size: var(--text-aux); }
 </style>

@@ -4,7 +4,7 @@
   gap: 14px;
   min-width: 0;
 }
-.journal-fields > h3, .journal-stats h3 { font-family: var(--serif); color: var(--green); font-weight: 600; }
+.journal-fields > h3, .journal-stats h3 { font-family: var(--font-ui); color: var(--green); font-weight: 600; }
 .journal-nav, .journal-filter { margin-block: 16px 12px; }
 .journal-nav { gap: 18px; }
 .journal-filter + .study-panel { margin-top: 20px; }
@@ -14,7 +14,7 @@
 .journal-fields fieldset, fieldset.journal-filter, fieldset.journal-choices {
   margin-inline: 0; min-inline-size: 0; padding: 0; border: 0;
 }
-.journal-filter label, .journal-fields label, .journal-choices legend { font-size: 15px; font-weight: 500; }
+.journal-filter label, .journal-fields label, .journal-choices legend { font-size: var(--text-label); font-weight: 500; }
 .journal-fields select, .journal-filter select {
   display: block;
   width: 100%;
@@ -26,7 +26,7 @@
   border: 1px solid var(--field);
   background: var(--surface);
   color: var(--ink);
-  font: inherit;
+  font: inherit; font-size: var(--text-body);
   font-weight: 400;
   text-overflow: ellipsis;
 }
@@ -38,7 +38,7 @@
 .journal-record-select, .journal-extra .journal-choices { max-height: 230px; overflow: auto; padding: 4px 4px 4px 0; }
 .journal-fields .study-line { margin-top: 0; }
 .journal-fields > button { justify-self: start; }
-.study-panel textarea.journal-text { padding: 14px 16px; font-size: 16px; line-height: 1.85; min-height: 12em; }
+.study-panel textarea.journal-text { padding: 14px 16px; font-size: var(--text-body); line-height: 1.85; min-height: 12em; }
 .journal-body { margin-block: 12px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.8; }
 .journal-draft {
   margin-block: 12px;
@@ -49,12 +49,12 @@
   gap: 5px;
   overflow-wrap: anywhere;
 }
-.journal-draft .quiet, .study-panel .journal-small { font-size: 14px; padding: 4px 8px; min-height: 36px; }
-.journal-draft summary, .journal-extra summary, .journal-stats summary { color: var(--green); font-size: 15px; font-weight: 600; }
+.journal-draft .quiet, .study-panel .journal-small { font-size: var(--text-aux); padding: 4px 8px; min-height: 36px; }
+.journal-draft summary, .journal-extra summary, .journal-stats summary { color: var(--green); font-size: var(--text-body); font-weight: 600; }
 .journal-extra[open] summary, .journal-stats[open] > summary { margin-bottom: 12px; }
 .journal-candidate { padding-block: 16px; border-top: 1px solid var(--line); gap: 8px; }
 .journal-candidate .journal-body { margin: 0 0 8px; }
-.study-panel .journal-danger { color: var(--danger); font-size: 14px; }
+.study-panel .journal-danger { color: var(--danger); font-size: var(--text-aux); }
 .study-line > .journal-danger { margin-left: auto; }
 .study-panel .journal-danger:hover { background: var(--subtle); text-decoration: underline; text-underline-offset: 4px; }
 .journal-stats .caption, .journal-stats h3 { padding-top: 16px; }
@@ -62,9 +62,9 @@
 .journal-metrics { margin: 12px 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .journal-levels { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .journal-metrics > div { padding: 8px 12px; border-left: 1px solid var(--line); }
-.journal-metrics dt { font-size: 14px; color: var(--muted); }
-.journal-metrics dd { margin: 0; font-size: 18px; font-weight: 600; color: var(--green); font-variant-numeric: tabular-nums; }
-.journal-goal { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 10px; margin-block: 12px; font-size: 14px; }
+.journal-metrics dt { font-size: var(--text-label); color: var(--muted); }
+.journal-metrics dd { margin: 0; font-size: var(--text-card); font-weight: 600; color: var(--green); font-variant-numeric: tabular-nums; }
+.journal-goal { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 10px; margin-block: 12px; font-size: var(--text-aux); }
 .journal-goal progress { grid-column: 1 / -1; width: 100%; height: 8px; accent-color: var(--green); }
 @media (max-width: 600px) {
   .journal-nav { gap: 8px 14px; }

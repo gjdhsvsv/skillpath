@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { dark, theme } from './theme'
+import { useRoute, useRouter } from 'vue-router'
 import { status } from './api'
 import { tabs, useAccount } from './store'
 import {
@@ -11,6 +12,9 @@ import './accounts.css'
 
 const account = useAccount()
 const router = useRouter()
+const path = useRoute().path
+const settings = path === '/settings'
+const archive = path === '/profile'
 const { request, run, busy, error, message, stale } = useAccountRequests()
 const profile = ref<Profile>()
 const comparison = ref<Profile>()
@@ -52,7 +56,8 @@ async function refreshProfile() {
 
 async function load() {
   if (changed.value && !window.confirm('刷新会放弃未保存的档案修改，继续吗？')) return
-  await refreshProfile()
+  if (!settings) await refreshProfile()
+  if (archive) return
   const consent = await request<{ allowed: boolean }>('/me/group-consent')
   group.value = consent.value.allowed
   groupTag = consent.tag
@@ -142,7 +147,7 @@ async function close() {
   <div class="account-page" :aria-busy="busy">
     <header class="ac-head">
       <div>
-        <h1>我的账号</h1>
+        <h1>{{ settings ? '个人设置' : archive ? '学习档案' : '我的账号' }}</h1>
         <p>{{ account.session?.account.username }} · {{ account.session?.account.role === 'admin' ? '管理员' : '学习者' }}</p>
       </div>
       <button class="secondary" :disabled="busy" @click="run(load)">刷新核对</button>
@@ -152,10 +157,27 @@ async function close() {
       <button v-if="stale" class="quiet" :disabled="busy" @click="run(load)">重新读取</button>
       <button v-else class="quiet" @click="error = message = ''">知道了</button>
     </div>
-    <p v-if="!profile && busy" role="status">正在读取本人档案…</p>
+    <nav v-if="archive" aria-label="学习档案入口" class="ac-nav">
+      <RouterLink to="/profile">基础与偏好</RouterLink>
+      <RouterLink to="/records">学习记录</RouterLink>
+      <RouterLink to="/journals">日志与补录</RouterLink>
+      <RouterLink to="/outcomes">学习成果</RouterLink>
+      <RouterLink to="/exercises">练习素材</RouterLink>
+    </nav>
+    <nav v-else-if="settings" aria-label="设置入口" class="ac-nav">
+      <RouterLink to="/settings">通用与账号</RouterLink>
+      <RouterLink to="/services">AI 授权与活动</RouterLink>
+      <RouterLink to="/privacy">数据与回收站</RouterLink>
+      <RouterLink v-if="account.session?.account.role === 'admin'" to="/admin">管理中心</RouterLink>
+    </nav>
+    <p v-if="!profile && !settings && busy" role="status">正在读取本人档案…</p>
     <div :inert="busy" class="ac-stack">
+      <section v-if="settings" class="ac-box ac-theme">
+        <div><h2>界面主题</h2><p>当前为{{ dark ? '深色' : '浅色' }}，仅保存在此浏览器。</p></div>
+        <button class="secondary" @click="theme">{{ dark ? '切换浅色' : '切换深色' }}</button>
+      </section>
       <form v-if="profile" class="ac-box" @submit.prevent="run(save)" @input="changed = true">
-        <h2>学习档案</h2>
+        <h2>{{ archive ? '个人基础与偏好' : '学习档案' }}</h2>
         <p>以下内容都可跳过。基础只表达你的自述，不会自动标记掌握程度。</p>
         <div class="ac-grid">
           <label v-for="(title, key) in fields" :key="key">{{ title }}
@@ -289,7 +311,7 @@ async function close() {
         </div>
       </section>
 
-      <details class="ac-box">
+      <details v-if="!archive" class="ac-box">
         <summary>修改密码</summary>
         <p>修改后，所有设备都需要重新登录。</p>
         <form @submit.prevent="run(changePassword)">
@@ -301,7 +323,7 @@ async function close() {
           <div class="ac-actions"><button class="primary">修改密码并退出</button></div>
         </form>
       </details>
-      <details class="ac-box">
+      <details v-if="!archive" class="ac-box">
         <summary class="ac-danger">申请注销账号</summary>
         <p>请先导出需要保留的数据。确认后立即退出所有设备，停止分析和排程，撤销相关授权。7 天内可在登录页用原账号和密码撤销申请，届时需重新授权。到期后将清理个人数据，无法恢复。</p>
         <p v-if="account.session?.account.role === 'admin'" class="ac-danger">你签发的可用邀请码也将立即撤销，撤回注销不会恢复邀请码。</p>
@@ -314,3 +336,11 @@ async function close() {
     </div>
   </div>
 </template>
+
+<style scoped>
+.ac-nav, .ac-theme { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 28px; }
+.ac-nav { margin-top: 14px; border-bottom: 1px solid var(--line); }
+.ac-nav a { padding: 10px 0; min-height: 46px; color: var(--muted); border-bottom: 3px solid transparent; }
+.ac-nav a:hover, .ac-nav [aria-current=page] { color: var(--green); border-color: var(--green); font-weight: 600; }
+.ac-theme { justify-content: space-between; }
+</style>

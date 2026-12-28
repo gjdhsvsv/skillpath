@@ -98,7 +98,7 @@ export interface Difficulty extends ReportDetails {
   session_id: string
 }
 export interface Study {
-  today?: { task_id: string; title: string; start_min: number | null; completed: boolean }[]
+  today?: { task_id: string; title: string; start_min: number | null; scheduled: boolean; completed: boolean }[]
   week_start: string
   record_count: number
   duration_sec: number
@@ -175,38 +175,62 @@ export const useStudy = defineStore('study', () => {
   const reviewRevision = ref(0)
   const switchTo = ref<Target>()
   const selected = ref<string>()
+  const feedbackFor = ref<string>()
   const live = ref<string>()
+  const opened = ref(0)
+  const recordRevision = ref(0)
+  // A paused session can return after another task. Never persist its private text in the browser.
+  const sessionNotes = ref<Record<string, string>>({})
+  const feedbackDrafts = ref<Record<string, {
+    version: number; position: string; result?: Outcome; feeling: string; remaining: number | ''
+    mode: Entry['duration_mode']; actual: number | null
+  }>>({})
+  const reporting = ref<Record<string, boolean>>({})
   const unsent = ref<Record<string, { body: Feedback; key: string }>>({})
-  const active = computed(() => study.value?.sessions.find(needsTimerAction) ??
+  const active = computed(() => study.value?.sessions.find(s => s.id === feedbackFor.value) ??
+    study.value?.sessions.find(needsTimerAction) ??
     study.value?.sessions.find(s => s.id === selected.value) ?? study.value?.sessions[0])
   function mark(session: Attempt) {
     live.value = session.state === 'running' ? session.id + session.segment_started_at : undefined
     selected.value = session.id
   }
   watch(() => account.session?.csrf_token, () => {
-    switchTo.value = selected.value = live.value = undefined
+    switchTo.value = selected.value = live.value = feedbackFor.value = undefined
     busy.value = false
     message.value = ''
     reviewRevision.value++
+    sessionNotes.value = {}
+    feedbackDrafts.value = {}
+    reporting.value = {}
     unsent.value = {}
   }, { flush: 'sync' })
 
   async function report(input: Feedback) {
     const id = input.session_id ?? input.record_id!
+    if (reporting.value[id]) throw new Error('正在保存这条困难。')
     const { body, key } = reportRequest(input, unsent.value[id])
     const token = account.session?.csrf_token
+    // Keep the same key and submission state if the editor is remounted mid-request.
+    reporting.value[id] = true
+    unsent.value[id] = { body, key }
     try {
       const response = await api.value.write<ReportDetails>('post', '/difficulties', body, undefined, key)
       if (token === account.session?.csrf_token) delete unsent.value[id]
       return response.data.data
-    } catch (err) {
-      if (token && token === account.session?.csrf_token) unsent.value[id] = { body, key }
-      throw err
+    } finally {
+      if (token === account.session?.csrf_token) delete reporting.value[id]
     }
   }
 
+  // A paused timer can still have an unsaved feedback form in any view.
+  function focusFeedback() {
+    if (!feedbackFor.value || feedbackFor.value !== active.value?.id) return false
+    opened.value++
+    return true
+  }
+
   async function open(target: Target) {
-    if (busy.value || !account.session) return
+    if (busy.value || !account.session || focusFeedback()) return
     busy.value = true
     message.value = ''
     const token = account.session.csrf_token
@@ -231,9 +255,10 @@ export const useStudy = defineStore('study', () => {
     } finally {
       if (token === account.session?.csrf_token) busy.value = false
     }
+    opened.value++
     if (router.currentRoute.value.path !== '/workspace') await router.push('/workspace')
     else await account.revalidate(true)
     window.scrollTo(0, 0)
   }
-  return { study, api, busy, active, selected, live, switchTo, mark, open, message, unsent, report, reviewRevision }
+  return { study, api, busy, active, selected, live, feedbackFor, focusFeedback, opened, recordRevision, switchTo, mark, open, message, sessionNotes, feedbackDrafts, unsent, reporting, report, reviewRevision }
 })

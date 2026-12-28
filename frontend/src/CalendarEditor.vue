@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
-import { calendarApi, clock, days, offsetDay, weekday, type Calendar, type CalendarDraft,
-  type EditRef, type Rule, type TimeChange } from './calendar'
+import { ChevronLeft, ChevronRight, Clock3 } from '@lucide/vue'
+import { calendarApi, clock, days, offsetDay, shortDate, weekday, type Calendar, type CalendarDraft,
+  type EditRef, type Rule, type Scope, type TimeChange } from './calendar'
 import { useAccount } from './store'
 import { explain } from './api'
 import TimeGrid from './TimeGrid.vue'
@@ -9,7 +10,7 @@ import WeekMeter from './WeekMeter.vue'
 
 const props = defineProps<{
   cal: Calendar; cancelDay?: number; busy: boolean; stale: boolean; initial?: CalendarDraft
-  savedVersion?: number; canSaveDraft: boolean
+  savedVersion?: number; canSaveDraft: boolean; currentWeek: boolean
 }>()
 const emit = defineEmits<{
   save: [change: TimeChange, edit?: EditRef]
@@ -18,16 +19,17 @@ const emit = defineEmits<{
   draft: [content: CalendarDraft]
   discard: []
   stale: []
+  jump: [by: number]
 }>()
 const account = useAccount()
 const token = account.session!.csrf_token
 const api = calendarApi(token)
 const week = props.cal.week_start
 const sunday = offsetDay(week, 6)
-const panels = [
-  ['grid', '每周时段'], ['daily', '日预算'], ['weekly', '周预算'],
-  ['exception', '日期例外'], ['copy', '复制一周'],
-] as const
+const panels = { grid: '每周固定作息', daily: '日预算', weekly: '周预算', exception: '指定日期调整', copy: '复制一周' }
+const budgets = ['daily', 'weekly'] as const
+const cancellation = ref(props.cancelDay)
+const canCancel = props.cal.rules.length > 0 || props.cal.rule_items.some(r => r.scope === 'once' && !r.start_date && r.slots.length)
 const rows = Array.from({ length: 48 }, (_, i) => 30 * i)
 const defaults = (): CalendarDraft => ({
   panel: props.cal.mode === 'slots' ? 'grid' : props.cal.mode,
@@ -38,6 +40,10 @@ const defaults = (): CalendarDraft => ({
   start: 1140, end: 1200, operation: 'cancel', from: offsetDay(week, -7),
 })
 const form = reactive<CalendarDraft>(props.initial ? JSON.parse(JSON.stringify(props.initial)) : defaults())
+if (cancellation.value !== undefined) {
+  form.panel = 'grid'
+  form.grid.scope = 'once'
+}
 const grid = ref(props.initial?.panel === 'grid' ? form.grid : undefined)
 const gridDirty = ref(false)
 const message = ref('')
@@ -51,6 +57,11 @@ watch(changed, value => emit('dirty', value), { immediate: true })
 const available = computed(() => form.panel === 'weekly' ? Number(form.weekly)
   : form.daily.reduce((sum, min) => sum + Number(min), 0))
 const budget = computed(() => form.panel === 'daily' || form.panel === 'weekly')
+const overlapping = computed(() => {
+  if (form.panel !== 'exception' || form.operation !== 'cancel' || form.end <= form.start) return []
+  return props.cal.current?.items.filter(t => !t.completed && t.day === form.first && t.start_min !== null &&
+    t.start_min < form.end && t.start_min + t.minutes > form.start) ?? []
+})
 
 function reset(panel: CalendarDraft['panel']) {
   if (changed.value && !window.confirm('切换设置会放弃尚未保存的编辑，继续吗？')) return false
@@ -59,9 +70,15 @@ function reset(panel: CalendarDraft['panel']) {
   Object.assign(form, next, { panel })
   gridDirty.value = false
   grid.value = undefined
+  cancellation.value = undefined
   baseline.value = snapshot.value
   message.value = ''
   return true
+}
+
+function selectGrid(scope: Scope) {
+  if (form.panel === 'grid' && form.grid.scope === scope) return
+  if (reset('grid')) form.grid.scope = scope
 }
 
 function saveDraft() {
@@ -120,7 +137,7 @@ async function manage(rule: Rule, remove: boolean) {
   fetching.value = true
   try {
     const latest = await api.rule(rule.id)
-    if (account.session?.csrf_token !== token) return
+    if (account.session?.csrf_token !== token || props.stale) return
     if (latest.rule.version !== rule.version) { emit('stale'); return }
     const edit = { id: rule.id, etag: latest.etag }
     if (remove) { emit('remove', edit); return }
@@ -150,20 +167,42 @@ async function manage(rule: Rule, remove: boolean) {
 
 <template>
   <section class="calendar-editor" aria-label="编辑作息" :inert="busy || fetching">
-    <div class="calendar-actions calendar-tools">
-      <button v-for="[id, name] in panels" :key="id" class="quiet" :aria-pressed="form.panel === id"
-        :disabled="stale" @click="form.panel !== id && reset(id)">{{ name }}</button>
-      <button class="secondary draft-save" :disabled="stale || !canSaveDraft || (!changed && !initial)"
+    <div class="calendar-mode budget-mode" role="group" aria-label="只填学习时长">
+      <Clock3 :size="18" /><span>只填学习时长</span>
+      <button v-for="id in budgets" :key="id" :aria-pressed="form.panel === id"
+        :disabled="stale" @click="form.panel !== id && reset(id)">{{ panels[id] }}</button>
+    </div>
+    <div class="calendar-tools">
+      <div class="calendar-tabs" role="group" aria-label="作息设置">
+        <button :aria-pressed="form.panel === 'grid' && form.grid.scope === 'future'"
+          :disabled="stale" @click="selectGrid('future')">每周固定<span>作息</span></button>
+        <button :aria-pressed="form.panel === 'exception'" :disabled="stale"
+          @click="form.panel !== 'exception' && reset('exception')">指定日期调整</button>
+        <button v-if="canCancel || form.grid.scope === 'once'" :aria-pressed="form.panel === 'grid' && form.grid.scope === 'once'"
+          :disabled="stale" @click="selectGrid('once')">仅本周取消</button>
+      </div>
+      <div class="week-nav">
+        <button class="quiet" aria-label="上一周" @click="emit('jump', -1)"><ChevronLeft :size="17" /></button>
+        <span>{{ shortDate(week) }} – {{ shortDate(sunday) }}</span>
+        <button class="quiet" aria-label="下一周" @click="emit('jump', 1)"><ChevronRight :size="17" /></button>
+        <button v-if="!currentWeek" class="back-week" @click="emit('jump', 0)">回本周</button>
+      </div>
+      <button class="quiet draft-save" :disabled="!canSaveDraft || (!changed && !initial)"
         @click="saveDraft">保存作息草稿</button>
     </div>
     <p v-if="message" role="alert" class="week-warning">{{ message }}</p>
-    <TimeGrid v-if="form.panel === 'grid'" :cal="cal" :cancel-day="cancelDay" :initial="grid"
+    <TimeGrid v-if="form.panel === 'grid'" :key="form.grid.scope" :cal="cal" :cancel-day="cancellation"
+      :scope="form.grid.scope" :initial="grid" @copy="reset('copy')"
       :busy="busy" :stale="stale" @dirty="gridDirty = $event"
       @change="(scope, slots) => form.grid = { scope, slots }"
       @save="(scope, slots) => emit('save', { scope, slots })" @discard="emit('discard')" />
     <form v-else class="week-layout" @submit.prevent="submit">
       <div class="week-panel calendar-form">
-        <h2>{{ form.edit ? '修改规则' : panels.find(([id]) => id === form.panel)?.[1] }}</h2>
+        <div class="grid-heading">
+          <h2>{{ form.edit ? '修改规则' : panels[form.panel] }}</h2>
+          <button v-if="form.panel !== 'copy'" type="button" class="quiet" :disabled="stale"
+            @click="reset('copy')">复制一周</button>
+        </div>
         <template v-if="budget">
           <p class="calendar-hint">按分钟填写。0 表示不安排，预留约 20% 缓冲。清单不指定学习时刻。</p>
           <div v-if="form.panel === 'daily'" class="calendar-fields">
@@ -196,13 +235,25 @@ async function manage(rule: Rule, remove: boolean) {
           <p class="calendar-hint">将来源周实际可用的时段或预算复制到 {{ week }} 至 {{ sunday }}。只替换这一周的作息，不复制学习任务。</p>
         </template>
       </div>
-      <aside class="week-sidebar">
-        <WeekMeter v-if="budget" :available="available" />
-        <section class="week-panel selection">
-          <p class="calendar-hint">保存后作息立即生效，周计划需单独确认。若锁定位置受影响，请先核对冲突。</p>
-          <button class="primary" type="submit" :disabled="stale">{{ cal.active_tasks ? '保存时间并预览' : '保存时间' }}</button>
+      <aside class="week-panel week-sidebar">
+        <WeekMeter v-if="budget" :available="available" :label="form.repeat ? '每周可用时间' : '本周可用时间'" />
+        <template v-else-if="form.panel === 'exception'">
+          <h2>{{ form.operation === 'cancel' ? '取消时段' : '增加时段' }}</h2>
+          <p v-if="form.first">{{ form.first }}{{ form.scope === 'future' ? ' 起每周' : form.scope === 'range' ? ' 至 ' + form.last : ' · 仅本次' }}</p>
+          <p v-if="form.first">{{ days[weekday(form.first)] }} {{ clock(form.start) }}–{{ clock(form.end) }}</p>
+          <div v-if="overlapping.length" class="impact">
+            <strong>本周与此时段重叠的任务</strong>
+            <p v-for="task in overlapping" :key="task.recommendation_id ?? task.task_id">
+              {{ task.title }}{{ task.locked ? ' · 已锁定' : '' }}
+            </p>
+          </div>
+        </template>
+        <h2 v-else>复制到 {{ shortDate(week) }} 这一周</h2>
+        <p class="selection-tip">保存后作息立即生效，周计划需单独确认。若锁定位置受影响，请先核对冲突。</p>
+        <div class="selection">
+          <button class="primary" type="submit" :disabled="stale">{{ cal.active_tasks || cal.current ? '保存时间并预览' : '保存时间' }}</button>
           <button class="quiet" type="button" @click="emit('discard')">放弃编辑</button>
-        </section>
+        </div>
       </aside>
     </form>
     <details v-if="cal.rule_items.length" class="week-panel calendar-rules">

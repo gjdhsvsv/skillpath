@@ -30,13 +30,21 @@ function setup(presets: Preset[] = [...extensions, { ...monthly, topic_ids: poin
 
 afterEach(() => vi.restoreAllMocks())
 
-test('只列出已安装的预设，月报排第一，旧版单月报仍显示原有基础项', () => {
-  const editor = setup()
-  expect(editor.presets.value.map(item => item.id)).toEqual(['excel-monthly', ...codes])
+test('新建目标优先 Python 基础语法、其次月报，其余已安装预设保持原序', () => {
+  const editor = setup([monthly, ...extensions.slice(1), extensions[0]])
+  expect(editor.presets.value.map(item => item.id)).toEqual(['python-basics', 'excel-monthly', ...codes.slice(1)])
   editor.changeMode('preset')
-  expect(editor.form.template_id).toBe('excel-monthly')
+  expect(editor.form.template_id).toBe('python-basics')
+  const withoutBasics = setup([...extensions.slice(1), monthly])
+  withoutBasics.changeMode('preset')
+  expect(withoutBasics.form.template_id).toBe('excel-monthly')
+})
+
+test('旧版单月报仍默认月报并显示原有基础项', () => {
   const legacy = setup([monthly])
   expect(legacy.presets.value).toEqual([monthly])
+  legacy.changeMode('preset')
+  expect(legacy.form.template_id).toBe('excel-monthly')
   legacy.form.title = '我修改过的标题'
   legacy.form.known_topic_ids = ['py.read']
   legacy.restore()
@@ -46,9 +54,33 @@ test('只列出已安装的预设，月报排第一，旧版单月报仍显示�
   expect(legacy.startingPoints.value).toEqual(points)
 })
 
+test('安装 Python 基础语法后，未记录预设编号的旧草稿仍按月报恢复，不回写', async () => {
+  setActivePinia(createPinia())
+  const scope = effectScope()
+  onTestFinished(() => scope.stop())
+  const api = learning('test')
+  const { form, changeMode, restore } = setup()
+  const content = {
+    ...form, title: '门店月报', criteria: '核对各店总额', known_topic_ids: ['py.read'], selected_resources: { 1: 'original' },
+  }
+  delete content.template_id
+  const draft = {
+    key: 'key', source_ref: { kind: 'goal_draft' as const, id: 'draft' }, source_version: 2, saved_at: '', content,
+  }
+  vi.spyOn(api, 'draft').mockResolvedValue({ draft, tag: '"v2"' })
+  const save = vi.spyOn(api, 'save').mockResolvedValue({ draft, tag: '"v3"' })
+  const editor = scope.run(() => useGoalDraft(api, form))!
+  changeMode('preset')
+  expect(form.template_id).toBe('python-basics')
+  await editor.open(restore)
+  expect(form).toMatchObject({ ...content, template_id: 'excel-monthly' })
+  await editor.flush()
+  expect(save).not.toHaveBeenCalled()
+})
+
 test('换预设只保留亲自勾选且仍可跳过的基础，不把目标或前置自动记为已会', () => {
   const { form, changeMode, startingPoints } = setup()
-  changeMode('preset')
+  changeMode('preset', monthly.id)
   form.known_topic_ids = ['py.read']
   form.selected_resources = { 1: 'old' }
   changeMode('preset', 'public-api')
@@ -64,7 +96,7 @@ test('换预设只保留亲自勾选且仍可跳过的基础，不把目标或�
   expect(form).toMatchObject({ template_id: null, known_topic_ids: [] })
   form.target_topic_ids = ['py.files']
   changeMode('preset')
-  expect(form).toMatchObject({ template_id: 'excel-monthly', target_topic_ids: [], known_topic_ids: [] })
+  expect(form).toMatchObject({ template_id: 'python-basics', target_topic_ids: [], known_topic_ids: [] })
 })
 
 test('恢复草稿保留自定义文字，清掉旧的隐藏勾选', () => {

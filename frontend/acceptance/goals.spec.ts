@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { home, menu, navigate, signOut } from './navigation'
 
 const origin = 'http://127.0.0.1:5175'
 const session = '/api/v1/auth/session'
@@ -31,14 +32,14 @@ async function login(page: Page, scenario: Scenario) {
   await expect(password).toBeEditable()
   await password.fill(account.password)
   await password.press('Enter')
-  await expect(page.getByRole('heading', { name: '我的工作台' })).toBeVisible()
+  await expect(home(page)).toBeVisible()
   await expect(page.getByText('还没有学习目标')).toBeVisible()
 }
 
 async function startGoal(page: Page, scenario: Scenario) {
   await login(page, scenario)
   const workspaceVisible = performance.now()
-  await page.getByRole('link', { name: '新建学习目标' }).click()
+  await home(page).getByRole('link', { name: '新建学习目标', exact: true }).click()
   await expect(page.getByRole('button', { name: '预览学习路线' })).toBeVisible()
   return workspaceVisible
 }
@@ -62,6 +63,7 @@ async function checkStages(page: Page) {
 test('390 像素宽的空白工作台可预览、确认月报路线并重开第一节', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const start = await startGoal(page, 'route')
+  await page.getByLabel('预设目标').selectOption('excel-monthly')
   await expect(page.getByRole('main')).toContainText('合并 Excel 月报')
   await page.getByRole('button', { name: '预览学习路线' }).click()
   await expect(page.getByRole('link', { name: 'pathlib · Path.glob' })).toBeVisible()
@@ -77,7 +79,7 @@ test('390 像素宽的空白工作台可预览、确认月报路线并重开第�
   await expect(open).toHaveAttribute('href', chapter)
   await expect(page.getByRole('link', { name: '查看练习素材' })).toHaveAttribute('href', '/exercises')
   await checkStages(page)
-  await page.getByRole('link', { name: '工作台', exact: true }).click()
+  await navigate(page, '学习首页')
   const view = page.getByRole('link', { name: '查看路线' })
   await expect(view).toHaveCount(1)
   await expect(page.getByRole('heading', { name: '合并 Excel 月报' })).toBeVisible()
@@ -97,7 +99,7 @@ test('一句话草稿刷新和重登后可恢复，确认放弃后不建目标',
   await page.reload()
   const sentence = page.getByLabel('想学什么')
   await expect(sentence).toHaveValue(description)
-  await page.getByRole('button', { name: '退出登录' }).click()
+  await signOut(page)
   await expect(page).toHaveURL(origin + '/login')
   await login(page, 'draft')
   await page.getByRole('link', { name: '继续编辑' }).click()
@@ -141,12 +143,13 @@ test('服务端撤销会话后，站内导航清空旧编辑器并要求重登',
     await remote.dispose()
   }
   const expired = page.waitForResponse(r => r.url() === origin + session && r.status() === 401)
-  await page.getByRole('link', { name: '工作台', exact: true }).click()
+  await navigate(page, '学习首页')
   expect((await (await expired).json()).error.code).toBe('SESSION_EXPIRED')
   await expect(page).toHaveURL(origin + '/login')
   await expect(page.getByLabel('用户名')).toBeVisible()
   await expect(page.getByLabel('想学什么')).toHaveCount(0)
   await expect(page.getByRole('button', { name: '退出登录' })).toHaveCount(0)
+  await expect(menu(page)).toHaveCount(0)
 })
 
 function draftWrite(page: Page) {
@@ -171,7 +174,7 @@ test.describe('目标编辑回归', { tag: '@regression' }, () => {
     for (const text of ['合并两家门店的 Excel 月报。', '改为合并三家门店的 Excel 月报，并核对合计。']) {
       // Keep exit adjacent to the edit. Waiting for autosave would hide lost changes.
       await sentence.fill(text)
-      await page.getByRole('button', { name: '退出登录' }).click()
+      await signOut(page)
       await expect(page).toHaveURL(origin + '/login')
       await login(page, 'logout')
       const resume = page.getByRole('link', { name: '继续编辑' })
@@ -204,6 +207,7 @@ test.describe('目标编辑回归', { tag: '@regression' }, () => {
 
   test('清空时长后仅中文有缺口，先保存目标再放宽语言并确认同一目标的路线', async ({ page }) => {
     await startGoal(page, 'language')
+    await page.getByLabel('预设目标').selectOption('excel-monthly')
     const minutes = await enterMinutes(page)
     await minutes.clear()
     const language = page.getByLabel('可用语言')
@@ -307,7 +311,7 @@ test.describe('目标编辑回归', { tag: '@regression' }, () => {
     expect(posts).toBe(1)
   })
 
-  test('同济授权明确展示模型和校内额度，勾选、预览和保存均不触发解析', async ({ page }) => {
+  test('目标授权显示实际模型和额度提示，勾选、预览和保存均不触发解析', async ({ page }) => {
     const scope = { purpose: 'goal_parse', category: 'goal_draft' }
     const writes: unknown[] = []
     let attempts = 0
@@ -335,7 +339,8 @@ test.describe('目标编辑回归', { tag: '@regression' }, () => {
     await startGoal(page, 'minutes')
     await saveSentence(page, '我想用 Python 合并门店的 Excel 月报。')
     await page.getByText('AI 整理目标与授权').click()
-    await expect(page.getByText(/同济大学人工智能服务平台.*Qwen4-35B-A3B.*校内额度/)).toBeVisible()
+    await expect(page.getByText(/Qwen4-35B-A3B.*消耗额度/)).toBeVisible()
+    await expect(page.locator('main')).not.toContainText(/同济|校内|tongji/i)
     const enabled = page.getByRole('checkbox', { name: '启用外部 AI' })
     const allowed = page.getByRole('checkbox', { name: '允许解析当前目标描述' })
     const save = page.getByRole('button', { name: '保存授权设置' })

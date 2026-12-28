@@ -5,11 +5,14 @@ import type { Calendar, Plan } from '../src/calendar'
 import type { Artifact, Journal } from '../src/journal'
 import type { Document } from '../src/library'
 import type { Consent } from '../src/service'
-import type { Activity, Attempt, Entry } from '../src/study'
+import type { Attempt, Entry } from '../src/study'
+import {
+  currentStudy, home, mainNav, menu, navigate, openMenu, openRecords, sharedFragments, signOut, visit, webFragments,
+} from './navigation'
 
 const origin = 'http://127.0.0.1:5175'
 const api = origin + '/api/v1'
-const phone = { width: 390, height: 844 }
+const narrow = { width: 390, height: 844 }
 type Case = 'm6-graph' | 'm6-recovery' | 'm6-other' |
   'm6-goals' | 'm6-fragment' | 'm6-calendar' | 'm6-library' | 'm6-journal' |
   'm6-manual' | 'm6-outcome' | 'm6-privacy' | 'm6-services' | 'm6-admin' | 'm6-invited'
@@ -41,7 +44,6 @@ const button = (scope: Page | Locator, name: string) => scope.getByRole('button'
 const link = (scope: Page | Locator, name: string) => scope.getByRole('link', { name, exact: true })
 const field = (scope: Page | Locator, name: string) => scope.getByLabel(name, { exact: true })
 const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true })
-const menu = (page: Page) => field(page, '学习与账号菜单')
 
 async function credentials(page: Page, scenario: Case) {
   await field(page, '用户名').fill(accounts[scenario].username)
@@ -53,24 +55,72 @@ async function login(page: Page, scenario: Case) {
   await expect(page).toHaveURL(origin + '/login')
   await credentials(page, scenario)
   await button(page, '登录').click()
-  await expect(heading(page, '我的工作台')).toBeVisible()
-}
-
-async function visit(page: Page, name: string) {
-  await menu(page).click()
-  await link(page.locator('details[open]').filter({ has: menu(page) }), name).click()
-  await expect(page.locator('details[open]').filter({ has: menu(page) })).toHaveCount(0)
+  await expect(home(page)).toBeVisible()
 }
 
 async function theme(page: Page, mode: 'dark' | 'light') {
   await menu(page).click()
-  await button(page, mode === 'dark' ? '切换深色' : '切换浅色').click()
+  await button(openMenu(page), mode === 'dark' ? '切换深色' : '切换浅色').click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', mode)
 }
 
 async function fits(page: Page) {
   await expect.poll(() => page.evaluate(() =>
     document.documentElement.scrollWidth - window.innerWidth), { message: '页面横向溢出像素' }).toBeLessThanOrEqual(0)
+}
+
+async function checkResponsiveHome(page: Page) {
+  const nav = mainNav(page)
+  const trigger = button(page, '打开导航')
+  const rail = page.getByRole('complementary').filter({ has: nav })
+  const main = page.getByRole('main')
+  await page.setViewportSize({ width: 1440, height: 960 })
+  await expect(home(page)).toBeVisible()
+  await expect(home(page).getByRole('group', { name: '可用时长' }).getByRole('button')).toHaveText([
+    '5 分钟', '15 分钟', '30 分钟', '自定义',
+  ])
+  await expect(rail).toHaveCSS('width', '228px')
+  await expect(page.getByRole('banner')).toHaveCSS('height', '84px')
+  await expect(nav.getByRole('link')).toHaveText([
+    '学习首页', '学习目标', '学习日历', '知识图谱', '资源库', '学习档案', '学习分析', '个人设置',
+  ])
+  const width = await main.evaluate(el => el.clientWidth)
+  expect(width).toBeGreaterThan(1080)
+  expect(width).toBeLessThan(1160)
+  await button(page, '折叠侧栏').press('Enter')
+  const expand = button(page, '展开侧栏')
+  await expect(expand).toBeFocused()
+  await expect(expand).toHaveAttribute('aria-expanded', 'false')
+  await expect(rail).toHaveCSS('width', '78px')
+  expect(await main.evaluate(el => el.clientWidth)).toBeGreaterThan(width)
+  await expect(link(nav, '知识图谱')).toBeInViewport()
+  await expand.press('Space')
+  await expect(button(page, '折叠侧栏')).toHaveAttribute('aria-expanded', 'true')
+  await expect(rail).toHaveCSS('width', '228px')
+
+  for (const width of [993, 992, 768, 767, 320, narrow.width]) {
+    await page.setViewportSize({ width, height: narrow.height })
+    await expect(page.getByRole('navigation', { name: '移动导航' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /手机/ })).toHaveCount(0)
+    if (width < 768) {
+      await expect(nav).toHaveCount(0)
+      await trigger.press('Enter')
+      await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+      await expect(rail).toHaveCSS('width', '228px')
+    } else {
+      await expect(trigger).toHaveCount(0)
+      await expect(rail).toHaveCSS('width', width > 992 ? '228px' : '78px')
+    }
+    await expect(nav.locator('a[aria-current="page"]')).toHaveAccessibleName('学习首页')
+    await expect(link(nav, '学习档案')).toBeInViewport()
+    if (width < 768) {
+      await page.keyboard.press('Escape')
+      await expect(nav).toHaveCount(0)
+      await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+      await expect(trigger).toBeFocused()
+    }
+    await fits(page)
+  }
 }
 
 async function read<T>(page: Page, path: string): Promise<T> {
@@ -93,7 +143,7 @@ async function submit<T>(page: Page, name: string, path: string, status = 201, m
 async function createGoal(page: Page, title: string, kind: 'course' | 'skill') {
   await link(page, '新建学习目标').click()
   await button(page, '手动填写').click()
-  await field(page, '学习目标').fill(title)
+  await page.getByRole('main').getByRole('textbox', { name: '学习目标', exact: true }).fill(title)
   await field(page, '怎样算完成').fill('能独立读出每个工作表的行数')
   await page.getByLabel('目标类型').selectOption(kind)
   await field(page.getByRole('group', { name: '想学的知识点' }), '读取 Excel').check()
@@ -157,9 +207,9 @@ test('两类目标共用练习，调整优先级、暂停恢复后，知识自�
       await button(rows.nth(index), '跳过').click()
       await expect(button(rows.nth(index), '恢复练习')).toBeVisible()
     }
-    await link(page, '工作台').click()
+    await navigate(page, '学习首页')
     const session = await submit<Attempt>(page, '开始学习', '/study-sessions')
-    await button(page, '结束学习').click()
+    await button(currentStudy(page), '结束学习').click()
     await button(page, '已完成').click()
     await field(page, '按估时记录').check()
     await submit<Entry>(page, '保存记录', '/study-sessions/' + session.id + '/finish')
@@ -175,34 +225,37 @@ test('两类目标共用练习，调整优先级、暂停恢复后，知识自�
 })
 
 test('窄屏深色下按可用时间找碎片学习，5 分钟无匹配，自定义 9 分钟完成短步骤', async ({ page }) => {
-  await page.setViewportSize(phone)
+  await page.setViewportSize(narrow)
   await login(page, 'm6-fragment')
   await theme(page, 'dark')
   await link(page, '新建学习目标').click()
+  await page.getByLabel('预设目标').selectOption('excel-monthly')
   await page.getByText('已会内容与选材偏好').click()
   for (const topic of ['列出门店文件', '读取 Excel', '字典映射']) await field(page, topic).check()
   await button(page, '预览学习路线').click()
   await button(page, '确认目标和路线').click()
+  await expect(page).toHaveURL(/\/goals\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i)
   await expect(page.getByRole('heading', { level: 1, name: '合并 Excel 月报' })).toBeVisible()
-  await link(page, '工作台').click()
-  await expect(heading(page, '我的工作台')).toBeVisible()
+  await navigate(page, '学习首页')
+  await expect(home(page)).toBeVisible()
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-  type Choices = { items: Activity[]; gaps: string[] }
-  await field(page, '可用时长').selectOption('5')
-  const short = await submit<Choices>(page, '手机 5 分钟', '/recommendations', 200)
+  await test.step('键盘收展网页侧栏，缩窗时切换到图标栏和导航抽屉', () => checkResponsiveHome(page))
+  const longer = await webFragments(page, 30)
+  expect(longer.items[0]).toMatchObject({ title: '统一表头' })
+  await expect(heading(page, '统一表头 · ' + longer.items[0].estimated_min + ' 分钟')).toBeVisible()
+  const short = await sharedFragments(page, 5)
   expect(short.items).toHaveLength(0)
   expect(short.gaps.length).toBeGreaterThan(0)
   await expect(page.getByText(short.gaps[0])).toBeVisible()
-  await field(page, '可用时长').selectOption('0')
-  await field(page, '自定义分钟').fill('9')
-  const fit = await submit<Choices>(page, '手机 9 分钟', '/recommendations', 200)
+  await expect(home(page).getByRole('complementary', { name: '碎片学习' }).getByRole('article')).toHaveCount(0)
+  const fit = await sharedFragments(page, 9)
   expect(fit.items).toMatchObject([{ scope_kind: 'step', estimated_min: 8, title: '统一表头' }])
   await expect(heading(page, '统一表头 · 8 分钟')).toBeVisible()
   await fits(page)
   const session = await submit<Attempt>(page, '开始短步骤', '/study-sessions')
   expect(session.stop_at).toBe(fit.items[0].stop_at)
-  await button(page, '结束学习').click()
+  await button(currentStudy(page), '结束学习').click()
   await expect(button(page, '已完成')).toBeDisabled()
   await button(page, '部分完成').click()
   await field(page, '按估时记录').check()
@@ -215,7 +268,7 @@ test('窄屏深色下按可用时间找碎片学习，5 分钟无匹配，自定
 
 test('日历从时段改周预算，先解决原锁冲突，确认清单后锁定的次序不能被零预算冲掉', async ({ page }) => {
   await login(page, 'm6-calendar')
-  await link(page, '学习日历').click()
+  await navigate(page, '学习日历')
   const budget = page.getByRole('region', { name: '本周时间预算' })
   await expect(budget).toContainText('300 分钟可用')
   const original = (await read<Calendar>(page, '/calendar')).current!
@@ -280,18 +333,30 @@ async function checkWeekAgenda(page: Page, plan: Plan, tuesdayOff: boolean) {
   const budget = page.getByRole('region', { name: '本周时间预算' })
   await expect(budget.locator('dd').nth(1)).toHaveText(plan.scheduled_min + ' 分钟')
 
-  const strip = page.locator('.day-strip button')
+  const strip = page.getByRole('group', { name: '按日期查看' }).getByRole('button')
   await expect(strip.locator('span')).toHaveText(days.map(d => d.name))
   await expect(strip.locator('strong')).toHaveText(days.map(d => d.number))
-  await expect(strip.locator('small')).toHaveText(days.map(d =>
-    d.cancelled ? '取消' : d.minutes ? d.minutes + '分' : '—'))
   for (const [i, d] of days.entries()) {
     await expect(strip.nth(i)).toHaveAccessibleName(`${d.name}${d.date}，已排${d.minutes}分钟`)
+    if (d.tasks.length) {
+      const day = page.getByRole('region', { name: d.name + '安排', exact: true })
+      await expect(day.getByRole('heading', { level: 3 })).toHaveText(d.tasks.map(t => t.title))
+    }
   }
+  // Daily minute badges are visible only in the narrower week grid.
+  const viewport = page.viewportSize()!
+  if (viewport.width > 1024) await page.setViewportSize({ ...viewport, width: 1024 })
+  await expect(strip.locator('small:visible')).toHaveText(days.map(d =>
+    d.cancelled ? '取消' : d.minutes ? d.minutes + '分' : '—'))
+  if (viewport.width > 1024) await page.setViewportSize(viewport)
+  // The week grid uses the date strip. The list also shows each day's header and full goal names.
+  const views = page.getByRole('group', { name: '计划视图', exact: true })
+  await button(views, '任务清单').click()
+  await expect(button(views, '任务清单')).toHaveAttribute('aria-pressed', 'true')
   const groups = page.locator('.agenda-day')
   const shown = days.filter(d => d.tasks.length || d.cancelled)
-  await expect(groups.locator('header b')).toHaveText(shown.map(d => d.name))
-  await expect(groups.locator('header > span:first-of-type')).toHaveText(shown.map(d => d.date))
+  await expect(groups.locator('header b:visible')).toHaveText(shown.map(d => d.name))
+  await expect(groups.locator('header > span:first-of-type:visible')).toHaveText(shown.map(d => d.date))
   await expect(groups.getByRole('article')).toHaveCount(placed.length)
   for (const [i, { tasks }] of shown.entries()) {
     const rows = groups.nth(i).getByRole('article')
@@ -308,6 +373,8 @@ async function checkWeekAgenda(page: Page, plan: Plan, tuesdayOff: boolean) {
       minutes: t.minutes + ' 分钟', goals: t.goal_titles.join(' · '),
     })))
   }
+  await button(views, '周视图').click()
+  await expect(strip).toHaveCount(7)
 }
 
 async function invitedPractice(page: Page) {
@@ -319,10 +386,11 @@ async function invitedPractice(page: Page) {
   await expect(button(page, '编辑建议')).toBeVisible()
   page.once('dialog', prompt => prompt.accept())
   await button(page, '放弃草稿').click()
-  await expect(heading(page, '我的工作台')).toBeVisible()
+  await expect(home(page)).toBeVisible()
   expect(await goals(page)).toEqual([])
 
   await link(page, '新建学习目标').click()
+  await page.getByLabel('预设目标').selectOption('excel-monthly')
   await button(page, '预览学习路线').click()
   await button(page, '确认目标和路线').click()
   await expect(link(page, '打开第一节')).toHaveAttribute('href', /#pathlib.Path.glob$/)
@@ -331,7 +399,7 @@ async function invitedPractice(page: Page) {
   const session = await submit<Attempt>(page, '开始学习', '/study-sessions')
   expect(session.scope_kind).toBe('task')
   expect((await read<Calendar>(page, '/calendar')).current).toBeNull()
-  await button(page, '结束学习').click()
+  await button(currentStudy(page), '结束学习').click()
   await button(page, '已完成').click()
   await field(page, '按估时记录').check()
   const refreshed = page.waitForResponse(r => r.url() === api + '/workspace' && r.status() === 200)
@@ -347,7 +415,7 @@ async function invitedPractice(page: Page) {
 
   // Use next week, when every slot is still editable for a newly registered account.
   await page.setViewportSize({ width: 1366, height: 900 })
-  await link(page, '学习日历').click()
+  await navigate(page, '学习日历')
   await button(page, '下一周').click()
   await expect(button(page, '回本周')).toBeVisible()
   await button(page, '选择空闲时间').click()
@@ -382,7 +450,7 @@ async function invitedPractice(page: Page) {
   await checkWeekAgenda(page, current, true)
   await fits(page)
 
-  const strip = page.locator('.day-strip button')
+  const strip = page.getByRole('group', { name: '按日期查看' }).getByRole('button')
   const monday = strip.first()
   const tuesday = strip.nth(1)
   await monday.focus()
@@ -393,7 +461,7 @@ async function invitedPractice(page: Page) {
   await expect(page.getByRole('region', { name: '周二安排' })).toContainText('当天已取消')
   await expect(page.locator('.agenda-item')).toHaveCount(0)
 
-  // Chrome pinch zoom changes the visual viewport without changing the tablet layout.
+  // Chrome pinch zoom changes the visual viewport without changing the layout viewport.
   const cdp = await page.context().newCDPSession(page)
   const scale = () => page.evaluate(() => window.visualViewport!.scale)
   try {
@@ -431,8 +499,9 @@ test('受邀注册、越权拦截与重新启用后，从预览到完成学习�
   await login(page, 'm6-admin')
   await visit(page, '管理中心')
   await expect(heading(page, '用户管理')).toBeVisible()
+  const admin = page.getByRole('navigation', { name: '管理功能', exact: true })
   for (const label of ['账号与邀请', '知识维护', '资源审核', '服务管理']) {
-    await expect(link(page, label)).toBeVisible()
+    await expect(link(admin, label)).toBeVisible()
   }
   await field(page, '可注册人数').fill('1')
   await field(page, '过期时间（本地）').fill(new Date(Date.now() + 86400000).toISOString().slice(0, 16))
@@ -463,7 +532,7 @@ test('受邀注册、越权拦截与重新启用后，从预览到完成学习�
   await button(page, '关闭并隐藏').click()
   await expect(page.getByRole('status').locator('code')).toHaveCount(0)
 
-  const context = await browser.newContext({ baseURL: origin, viewport: phone, serviceWorkers: 'block' })
+  const context = await browser.newContext({ baseURL: origin, viewport: narrow, serviceWorkers: 'block' })
   try {
     await localOnly(context)
     const guest = await context.newPage()
@@ -476,7 +545,10 @@ test('受邀注册、越权拦截与重新启用后，从预览到完成学习�
     await login(guest, 'm6-invited')
     await guest.keyboard.press('Alt+Shift+KeyM')
     await expect(menu(guest)).toBeFocused()
-    await expect(link(guest, '我的账号')).toBeVisible()
+    for (const label of ['我的账号', '学习记录', '练习素材']) {
+      await expect(link(openMenu(guest), label)).toBeVisible()
+    }
+    await expect(button(openMenu(guest), '退出登录')).toBeVisible()
     await expect(link(guest, '管理中心')).toHaveCount(0)
     await fits(guest)
     await guest.keyboard.press('Escape')
@@ -514,7 +586,7 @@ const monthly = '合并 Excel 月报'
 const goals = (page: Page) => read<{ id: string; title: string; state: string }[]>(page, '/goals')
 
 test('登记纸质资料，关联个人目标与知识点，窄屏刷新后按章节检索并找回书签', async ({ page }) => {
-  await page.setViewportSize(phone)
+  await page.setViewportSize(narrow)
   await login(page, 'm6-library')
   const target = (await goals(page)).find(g => g.title === sales)!
   await visit(page, '学习资源库')
@@ -556,7 +628,7 @@ test('登记纸质资料，关联个人目标与知识点，窄屏刷新后按�
   await fits(page)
   await page.setViewportSize({ width: 1280, height: 800 })
   await link(page, '读取 Excel').click()
-  const topic = page.locator('[aria-label="知识点列表"] button[aria-pressed="true"]')
+  const topic = field(page, '知识点列表').getByRole('button', { pressed: true })
   await expect(topic).toContainText('读取 Excel')
   for (const width of [320, 375, 320]) {
     await page.setViewportSize({ width, height: 800 })
@@ -621,10 +693,10 @@ test('日志关联已有记录，自动存草稿后刷新找回，保存原文�
 })
 
 test('双目标线下补录按单日去重，未知时长单独计次，仅导出当天学习记录', async ({ page }) => {
-  await page.setViewportSize(phone)
+  await page.setViewportSize(narrow)
   await login(page, 'm6-manual')
   const before = await daily(page)
-  await link(page, '学习记录').click()
+  await openRecords(page)
   await button(page, '补录线下学习').click()
   const title = '纸上核对工作表列名'
   await field(page, '学习内容').fill(title)
@@ -745,8 +817,16 @@ test('学习目标移入回收站后从日常列表消失，恢复为暂停状�
   await expect(page.getByText('暂无可恢复的内容。')).toBeVisible()
   expect(await goals(page)).toMatchObject([{ id, title, state: 'paused' }])
   await visit(page, '全部目标')
+  const paused = page.getByRole('button', { name: /^已暂停\s*1$/ })
+  await expect(paused).toHaveAttribute('aria-expanded', 'false')
+  await paused.click()
+  await expect(paused).toHaveAttribute('aria-expanded', 'true')
+  await button(page, title).click()
+  await expect(page).toHaveURL('/goals?id=' + id)
+  await expect(heading(page, title)).toBeVisible()
   await button(page, '恢复学习').click()
   await expect(button(page, '暂停目标')).toBeVisible()
+  expect(await goals(page)).toMatchObject([{ id, title, state: 'active' }])
   expect((await progress(page, id)).tasks.map(t => t.id)).toEqual(before.tasks.map(t => t.id))
 })
 
@@ -810,7 +890,7 @@ test('本机模拟授权变化时中止发送，重读后必须重新确认内�
   await login(page, 'm6-services')
   const base = await read<Consent>(page, '/me/consents')
   const data = {
-    ...base, ai_enabled: true,
+    ...base, ai_enabled: true, model: 'DeepSeek-V4.1-Flash',
     availability: { ...base.availability, journal_extract: true, profile_review: true },
     extensions: base.extensions.map(p => ({ ...p, allowed: ['journal_extract', 'profile_review'].includes(p.purpose) })),
   }
@@ -834,7 +914,9 @@ test('本机模拟授权变化时中止发送，重读后必须重新确认内�
   await visit(page, 'AI 授权与活动')
   const draft = field(page, '已完成的学习活动、用时与困难')
   await draft.fill('今天练习合并月报 25 分钟')
-  const confirm = field(page, '我已核对内容，同意本次发送至同济平台')
+  await expect(page.getByText(/DeepSeek-V4.1-Flash.*消耗额度/)).toBeVisible()
+  await expect(page.locator('main')).not.toContainText(/同济|校内|tongji/i)
+  const confirm = field(page, '我已核对内容，同意本次发送给 DeepSeek-V4.1-Flash')
   await confirm.check()
   await button(page, '提交分析').click()
   await expect(page.getByText(/授权或预览已变化/)).toBeVisible()
@@ -862,7 +944,7 @@ test('F10 从全局、目标任务和困难聚焦读取 Excel，按范围查看�
   const topic = '读取 Excel'
   const lesson = '辨认表头行'
   const practice = '核对门店行数'
-  await link(page, '学习记录').click()
+  await openRecords(page)
   for (const [goal, title] of [[course, lesson], [skill, practice]]) {
     await button(page, '补录线下学习').click()
     await field(page, '学习内容').fill(title)
@@ -888,8 +970,8 @@ test('F10 从全局、目标任务和困难聚焦读取 Excel，按范围查看�
   await source.check()
   await button(page, '保存判断').click()
   await expect(page.getByText('存在困难 · ' + basis)).toBeVisible()
-  await link(page, '工作台').click()
-  await expect(heading(page, '我的工作台')).toBeVisible()
+  await navigate(page, '学习首页')
+  await expect(home(page)).toBeVisible()
 
   const routes = () => Promise.all([courseId, skillId].map(id => read(page, '/goals/' + id + '/route')))
   const before = await routes()
@@ -928,7 +1010,7 @@ test('F10 从全局、目标任务和困难聚焦读取 Excel，按范围查看�
   await expect(heading(page, course)).toBeVisible()
   await link(page, task.title).click()
   await checkTopic(courseId)
-  await link(page, '学习记录').click()
+  await openRecords(page)
   await fromDifficulty.click()
   await checkTopic()
   await page.goto('/knowledge?topic_id=py.retired')
@@ -986,9 +1068,16 @@ test('F31 五类草稿断网未上传时保留输入，换号隔离，重登恢�
   }
 
   async function switchTo(other: Case) {
-    await button(page, '退出登录').click()
+    await signOut(page)
     await expect(page).toHaveURL(origin + '/login')
+    await expect(mainNav(page)).toHaveCount(0)
+    await expect(menu(page)).toHaveCount(0)
+    await expect(currentStudy(page)).toHaveCount(0)
     await login(page, other)
+    await menu(page).click()
+    await expect(openMenu(page).getByText(accounts[other].username, { exact: true })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(menu(page)).toBeFocused()
   }
   const unexpected: string[] = []
   context.on('request', request => {

@@ -4,9 +4,14 @@ import { explain, status } from './api'
 import { MONTHLY, type Domain, type Draft, type Form, type GoalSuggestion, type learning } from './learning'
 import { useAccount } from './store'
 
+function presetRank(id: string) {
+  if (id === 'python-basics') return 0
+  return id === MONTHLY ? 1 : 2
+}
+
 export function useGoalPresets(form: Form, domain: Ref<Domain | undefined>) {
   const presets = computed(() => [...(domain.value?.presets ?? [])].sort(
-    (a, b) => Number(b.id === MONTHLY) - Number(a.id === MONTHLY),
+    (a, b) => presetRank(a.id) - presetRank(b.id),
   ))
   const preset = computed(() => presets.value.find(item => item.id === form.template_id))
   const startingPoints = computed(() => {
@@ -93,7 +98,8 @@ export function useGoalDraft(api: ReturnType<typeof learning>, form: Form) {
       const restored = await api.draft(key)
       draft.value = restored.draft
       tag = restored.tag
-      Object.assign(form, restored.draft.content)
+      // Drafts from before template_id belong to the monthly preset, regardless of the new default.
+      Object.assign(form, { template_id: null }, restored.draft.content)
       restore?.()
       message.value = form.mode === restored.draft.content.mode ? '草稿已恢复' : '原预设未安装，已保留草稿供手动填写'
     }

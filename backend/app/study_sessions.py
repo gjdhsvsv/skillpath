@@ -42,7 +42,7 @@ class Update(Command):
 
 
 class Transition(Update):
-    action: Literal["pause", "resume", "abandon", "position"]
+    action: Literal["pause", "hold", "resume", "abandon", "position"]
     segment_sec: Seconds | None = None
 
 
@@ -96,7 +96,7 @@ _QUERY = """
 def segment(row, now: datetime) -> int:
     start = row.segment_started_at
     if row.state == "paused" and row.pauses:
-        # An account closure freezes the unchecked segment at the request, even after reversal.
+        # A hold or account closure freezes the unchecked segment at the request.
         pause = row.pauses[-1]
         if pending := pause.get("pending_start"):
             start = datetime.fromisoformat(pending)
@@ -306,6 +306,14 @@ def _reconcile(
     pauses = list(row.pauses)
     elapsed = row.elapsed_sec
     passed = segment(row, now)
+    if body.action == "hold":
+        _check(row.state == "running", "只能停止正在进行的计时。")
+        _check("segment_sec" not in body.model_fields_set, "停止计时时请勿提交本段时长。")
+        pause = {"start": now.isoformat(), "end": None}
+        if passed:
+            pause["pending_start"] = row.segment_started_at.isoformat()
+        pauses.append(pause)
+        return "paused", elapsed, pauses
     if row.state == "paused" and not passed:
         _check(
             body.action == "resume" and body.segment_sec is None,
@@ -314,14 +322,19 @@ def _reconcile(
         _end_pause(pauses, now)
         return "running", elapsed, pauses
     seconds = body.segment_sec
-    if body.action == "resume" or _needs_check(row, ctx, now, login):
-        _check(seconds is not None, "请先核对本段实际学习时间。")
+    if seconds is None and (body.action == "resume" or _needs_check(row, ctx, now, login)):
+        raise Problem(
+            422,
+            "VALIDATION_FAILED",
+            "请先核对本段实际学习时间。",
+            details={"missing": "segment_sec"},
+        )
     count = seconds if seconds is not None else passed
     _check(count <= passed, "实际学习时间不能超过这段经过的时间。")
     resume = body.action == "resume"
     if row.state == "paused" or not resume or count < passed:
         if row.state == "paused":
-            # Replace the open hold with the whole excluded interval, including cooling-off.
+            # Exclude both uncredited time and the wait for confirmation.
             cut = datetime.fromisoformat(pauses.pop()["pending_start"]) + timedelta(seconds=count)
         else:
             cut = row.segment_started_at + timedelta(seconds=count) if count < passed else now

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { Plan } from '../src/calendar'
+import { home, navigate } from './navigation'
 
 const origin = 'http://127.0.0.1:5175'
 const calendarURL = origin + '/api/v1/calendar'
@@ -31,12 +32,12 @@ async function login(page: Page, scenario: Scenario) {
   await page.getByLabel('用户名').fill(account.username)
   await page.getByLabel('密码', { exact: true }).fill(account.password)
   await button(page, '登录').click()
-  await expect(page.getByRole('heading', { name: '我的工作台' })).toBeVisible()
+  await expect(home(page)).toBeVisible()
 }
 
 async function openCalendar(page: Page, scenario: Scenario) {
   await login(page, scenario)
-  await page.getByRole('link', { name: '学习日历' }).click()
+  await navigate(page, '学习日历')
   await expect(budget(page)).toBeVisible()
 }
 
@@ -245,7 +246,7 @@ test.describe('学习日历', { tag: '@regression' }, () => {
 
     test('触摸和键盘选相邻时段，保存后下一周沿用每周作息', async ({ page }) => {
       await login(page, 'm3-empty')
-      await page.getByRole('link', { name: '学习日历' }).tap()
+      await navigate(page, '学习日历', 'tap')
       await button(page, '设置每周时间').tap()
       await expect(button(page, '每周固定')).toHaveAttribute('aria-pressed', 'true')
       const first = button(page, '周二 19:00–19:30')
@@ -297,12 +298,14 @@ test.describe('学习日历', { tag: '@regression' }, () => {
 
   test('普通用户确认月报路线后，从路线页安排并重开首份周计划', async ({ page }) => {
     await login(page, 'm3-route')
-    await page.getByRole('link', { name: '新建学习目标' }).click()
+    await home(page).getByRole('link', { name: '新建学习目标', exact: true }).click()
+    await page.getByLabel('预设目标').selectOption('excel-monthly')
     await button(page, '预览学习路线').click()
     await button(page, '确认目标和路线').click()
     const schedule = page.getByRole('link', { name: '安排学习时间' })
     await expect(schedule).toBeVisible()
-    const firstStep = await page.getByRole('heading', { level: 2 }).first().innerText()
+    const route = page.getByRole('list', { name: '学习路线', exact: true })
+    const firstStep = await route.getByRole('heading', { level: 2 }).innerText()
     await schedule.click()
     // The ordinary account uses the real clock. Monday of next week is always ahead.
     await button(page, '下一周').click()

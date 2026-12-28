@@ -1,5 +1,5 @@
 import { computed, onMounted, onScopeDispose, ref, watch, type Ref } from 'vue'
-import { onBeforeRouteLeave } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { useWorkingDraft, type DraftKind } from './journalDraft'
 import { useAccount } from './store'
 
@@ -111,6 +111,7 @@ export function useJournalEditor<T extends object>(
   }
   const unregister = account.onBeforeLogout(leave)
   onBeforeRouteLeave(leave)
+  onBeforeRouteUpdate((to, from) => to.query.goal_id === from.query.goal_id || leave())
   onMounted(() => {
     window.addEventListener('beforeunload', warn)
     if (key) void open()

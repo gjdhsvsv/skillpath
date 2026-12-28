@@ -8,7 +8,7 @@ import './journal.css'
 import { explain } from './api'
 import ReviewConsent from './ReviewConsent.vue'
 
-const props = defineProps<{ sessionId?: string; recordId?: string; recordRevision?: number }>()
+const props = defineProps<{ sessionId?: string; recordId?: string; recordRevision?: number; recordModel?: string | null }>()
 const emit = defineEmits<{ saved: [value: ReportDetails] }>()
 const account = useAccount()
 const flow = useStudy()
@@ -22,7 +22,7 @@ const allowReview = computed(() => category.value === 'knowledge' && !extra.valu
 watch(category, value => { extra.value = extra.value.filter(c => c !== value) })
 const description = ref(previous?.description ?? '')
 const error = ref('')
-const saving = ref(false)
+const saving = computed(() => !!flow.reporting[id])
 const revision = ref(0)
 
 function close() {
@@ -34,9 +34,13 @@ function close() {
   delete flow.unsent[id]
 }
 
+// A retry started on the home page may finish after this form has been reopened.
+watch(() => flow.unsent[id]?.key, (key, prior) => {
+  if (prior && !key) close()
+})
+
 async function submit() {
   if (saving.value) return
-  saving.value = true
   error.value = ''
   try {
     const categories = extra.value.length ? [category.value, ...extra.value] : undefined
@@ -48,12 +52,9 @@ async function submit() {
     }
     const result = await flow.report(input)
     emit('saved', result)
-    close()
     await account.revalidate(true)
   } catch (err) {
     error.value = explain(err)
-  } finally {
-    saving.value = false
   }
 }
 </script>
@@ -80,14 +81,14 @@ async function submit() {
         </div>
       </details>
       <label>困难描述
-        <textarea v-model="description" rows="2" maxlength="600" :placeholder="category === 'knowledge'
-          ? '选填，例如两份月报的列名不同，不知道如何对应' : '选填，例如今天只有手机'"></textarea>
+        <textarea v-model="description" :disabled="saving" rows="2" maxlength="600" :placeholder="category === 'knowledge'
+          ? '选填，例如两份月报的列名不同，不知道如何对应' : '选填，例如电脑无法打开文件'"></textarea>
       </label>
       <p class="study-note">{{ allowReview ? '保留原问题，可以先复习再回到原任务。' :
         category === 'environment' && !extra.length ? '保留进度，等设备合适再继续。' : '本次仅在本机保存，多种原因合为一条反馈。' }}</p>
       <ReviewConsent v-if="!recordId" v-show="allowReview" @revision="revision = $event" />
       <template v-else-if="allowReview">
-        <p v-if="recordRevision" class="study-note">本页顶部可撤回授权。保存新困难会将描述发送至同济平台，请勿填写隐私信息。</p>
+        <p v-if="recordRevision" class="study-note">保存新困难会将描述发送给 {{ recordModel }}。请勿填写隐私信息，可在本页顶部撤回授权。</p>
         <p v-else class="study-note">本次仅在本机保存。</p>
       </template>
       <p v-if="error" class="study-alert" role="alert">{{ error }}</p>

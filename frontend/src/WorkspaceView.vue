@@ -1,13 +1,40 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { ArrowRight, BookOpen, Check, Layers, Clock3, Compass, Plus, PencilLine } from '@lucide/vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { ArrowRight, BookOpen, Check, Layers, Clock3, Compass, Plus, PencilLine, ExternalLink } from '@lucide/vue'
 import { useAccount } from './store'
 import { listDrafts, type DraftBrief } from './learning'
 import { explain } from './api'
 import StudyBoard from './StudyBoard.vue'
-import { duration, needsTimerAction } from './study'
+import LessonVideo from './LessonVideo.vue'
+import { duration, useStudy } from './study'
+import { calendarApi, days, weekday, type Calendar } from './calendar'
 
 const account = useAccount()
+const flow = useStudy()
+const week = ref<Calendar>()
+const calendarIssue = ref('')
+const greeting = computed(() => {
+  if (!week.value) return '你好'
+  const minute = week.value.now_min % 1440
+  return minute < 360 ? '夜深了' : minute < 720 ? '上午好' : minute < 1080 ? '下午好' : '晚上好'
+})
+const dayLabel = computed(() => {
+  const day = week.value?.today
+  if (!day) return ''
+  const [, month, date] = day.split('-').map(Number)
+  return month + ' 月 ' + date + ' 日 · ' + days[weekday(day)]
+})
+watch(() => account.workspace, async (_, __, cleanup) => {
+  let current = true
+  cleanup(() => { current = false })
+  calendarIssue.value = ''
+  try {
+    const data = await calendarApi(account.session!.csrf_token).load()
+    if (current) week.value = data
+  } catch (error) {
+    if (current) { week.value = undefined; calendarIssue.value = explain(error) }
+  }
+}, { immediate: true })
 const drafts = ref<DraftBrief[]>([])
 const cursor = ref<string | null>(null)
 const issue = ref('')
@@ -30,16 +57,17 @@ onMounted(loadDrafts)
 </script>
 
 <template>
-  <section v-if="account.workspace" aria-labelledby="workspace">
-    <div class="section-title">
+  <section v-if="account.workspace" aria-label="学习首页" class="home">
+    <header v-if="!flow.active" class="home-heading">
       <div>
-        <p class="caption">个人学习空间</p>
-        <h1 id="workspace">我的工作台</h1>
+        <h1 id="workspace">{{ greeting }}，{{ account.session?.account.username }}</h1>
+        <p v-if="week"><time :datetime="week.today">{{ dayLabel }}</time>
+          <span v-if="week.sample_clock"> · 示例时间</span>
+        </p>
       </div>
-      <RouterLink v-if="account.workspace.goals.length" class="secondary create" to="/goals/new"><Plus :size="17" />新建学习目标</RouterLink>
-      <RouterLink v-else class="badge" to="/goals">全部目标</RouterLink>
-    </div>
-
+      <RouterLink class="secondary" to="/records?manual=1"><Plus :size="19" />补录学习</RouterLink>
+    </header>
+    <StudyBoard v-if="flow.active || account.workspace.goals.some(g => g.state === 'active')" :week="week" :calendar-issue="calendarIssue" />
     <section v-if="drafts.length || issue" aria-label="目标草稿" class="drafts">
       <article v-for="draft in drafts" :key="draft.key">
         <PencilLine :size="18" />目标草稿
@@ -49,19 +77,31 @@ onMounted(loadDrafts)
       <p v-if="issue" role="alert">{{ issue }}</p>
       <button v-if="cursor || issue" class="quiet" :disabled="loading" @click="loadDrafts">{{ issue ? '重试' : '更多草稿' }}</button>
     </section>
-    <StudyBoard v-if="account.workspace.goals.some(g => g.state === 'active') ||
-      account.workspace.study.sessions.some(needsTimerAction)" />
-    <div v-else-if="!account.workspace.goals.length" class="empty">
+    <div v-if="!account.workspace.goals.length && !flow.active" class="empty">
       <div>
-        <span class="tile"><Compass :size="25" /></span>
-        <h2>还没有学习目标</h2>
-        <p>从合并门店月报开始，看看第一步要学什么、用哪份材料。不用先安排时间。</p>
+        <h2 class="starter-label"><Compass :size="18" />还没有学习目标</h2>
+        <template v-if="account.workspace.starter?.url">
+          <h3>Python 基础语法 · 写出第一个程序</h3>
+          <p>新建 first.py，用 print 输出一句话。改一改这句话，再运行一次，看看结果有什么变化。</p>
+          <div class="starter-links" role="group" aria-label="Python 入门材料">
+            <LessonVideo :material="account.workspace.starter" />
+            <a :href="account.workspace.starter.url" target="_blank" rel="noopener noreferrer">
+              <BookOpen :size="18" />阅读 · {{ account.workspace.starter.resource_title }} <ExternalLink :size="14" />
+            </a>
+          </div>
+        </template>
+        <p v-else>从一个想学的目标开始，选好材料就能直接学习，稍后再安排时间。</p>
         <div class="welcome-actions">
           <RouterLink class="primary" to="/goals/new">新建学习目标 <ArrowRight :size="18" /></RouterLink>
-          <RouterLink class="quiet" to="/exercises">查看练习素材</RouterLink>
+          <RouterLink class="quiet" to="/exercises">查看练习素材 · Excel 月报</RouterLink>
         </div>
       </div>
       <img src="/path.svg" alt="" />
+    </div>
+    <div v-if="account.workspace.goals.length || flow.active" class="home-goals">
+      <RouterLink to="/goals" class="study-link">全部目标<ArrowRight :size="16" /></RouterLink>
+      <RouterLink v-if="flow.active" class="study-link" to="/records?manual=1">补录学习</RouterLink>
+      <RouterLink class="secondary" to="/goals/new"><Plus :size="17" />新建学习目标</RouterLink>
     </div>
     <div v-if="account.workspace.goals.length" class="goals">
       <article v-for="goal in account.workspace.goals" :key="goal.id" class="goal">
@@ -103,3 +143,27 @@ onMounted(loadDrafts)
     </section>
   </section>
 </template>
+
+<style scoped>
+.empty .starter-label { display: flex; gap: 8px; align-items: center; margin: 0 0 18px; color: var(--muted); font-size: var(--text-label); }
+.empty h3 { margin: 0 0 10px; }
+.starter-links { display: grid; justify-items: start; gap: 4px; margin-top: 20px; color: var(--green); }
+.starter-links a:not(.intro-video) { display: inline-flex; align-items: center; gap: 9px; min-height: 40px; font-weight: 600; }
+.starter-links a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.home-heading, .home-goals { display: flex; gap: 16px; align-items: center; justify-content: space-between; }
+.home-heading { align-items: flex-start; margin: 0 0 23px; }
+.home-heading h1 { font-size: var(--text-page); }
+.home-heading p { margin-top: 6px; color: var(--muted); font-size: var(--text-aux); }
+.home-heading .secondary { margin-top: 2px; min-width: 180px; font-size: var(--text-body); font-weight: 600; gap: 24px; }
+.home-goals { margin: 24px 0 16px; flex-wrap: wrap; }
+.home-goals a:first-child { margin-right: auto; font-size: var(--text-body); }
+@media (max-width: 767px) {
+  .home-heading { margin-bottom: 18px; align-items: center; }
+
+  .home-heading p { margin-top: 3px; }
+  .home-heading .secondary { padding: 4px 0; flex-shrink: 0; min-width: auto; min-height: 44px; color: var(--green); gap: 4px; background: transparent; border: none; }
+  .home-heading .secondary svg { width: 16px; }
+  .home-goals { gap: 10px; }
+  .home-goals .secondary { padding: 8px 12px; }
+}
+</style>

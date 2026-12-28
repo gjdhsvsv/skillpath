@@ -111,7 +111,7 @@ async function parse() {
     <p v-if="consent && !consent.available" class="hint">本机未启用外部 AI，可直接使用下方预览。</p>
     <details v-if="consent && (consent.available || consent.ai_enabled || consent.items[0].allowed)">
       <summary>AI 整理目标与授权</summary>
-      <p v-if="consent.available" class="hint">点击“请 AI 整理”才会将上面这句话和 Python 方向发送至{{ consent.provider_name }}（{{ consent.model }}）。调用可能消耗校内额度。请勿填写个人信息或密钥。</p>
+      <p v-if="consent.available" class="hint">点击“请 AI 整理”后，才会把上面这句话和 Python 方向发送给 {{ consent.model }}。调用可能消耗额度。请勿填写个人信息或密钥。</p>
       <label class="check"><input v-model="enabled" type="checkbox" :disabled="saving" @change="clear" />启用外部 AI</label>
       <p v-if="consent.ai_enabled" class="hint">关闭总开关并保存，会同时撤回全部 AI 用途的授权。</p>
       <label class="check"><input v-model="allowed" type="checkbox" :disabled="saving" @change="clear" />允许解析当前目标描述</label>
@@ -137,10 +137,10 @@ async function parse() {
 </template>
 
 <style scoped>
-.assist { font-size: 14px; }
+.assist { font-size: var(--text-body); }
 summary { color: var(--green); font-weight: 600; padding-top: 14px; }
 summary:hover { color: var(--pine-hover); }
 section { padding: 12px; background: var(--subtle); border-radius: var(--radius); margin-top: 12px; box-shadow: inset 0 0 0 1px var(--line); }
-section strong { color: var(--green); }
+section strong { color: var(--green); font-size: var(--text-card); }
 .inline-link { display: inline-flex; }
 </style>

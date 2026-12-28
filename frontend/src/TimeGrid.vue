@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { Check, Minus, X } from '@lucide/vue'
+import { Check, Minus, Undo2, X } from '@lucide/vue'
 import WeekMeter from './WeekMeter.vue'
 import { cells, cellsPerDay, clock, days, effective, offsetDay, ranges, shortDate, weekday,
   type Calendar, type Scope, type Slot } from './calendar'
 
 const props = defineProps<{
-  cal: Calendar; cancelDay?: number; busy: boolean; stale: boolean
+  cal: Calendar; cancelDay?: number; busy: boolean; stale: boolean; scope: Scope
   initial?: { scope: Scope; slots: Slot[] }
 }>()
 const emit = defineEmits<{
@@ -14,8 +14,8 @@ const emit = defineEmits<{
   change: [scope: Scope, slots: Slot[]]
   dirty: [pending: boolean]
   discard: []
+  copy: []
 }>()
-const scope = ref<Scope>(props.initial?.scope ?? (props.cancelDay === undefined ? 'future' : 'once'))
 // Dated exceptions must never become part of the next recurring template.
 const template = props.cal.rule_items.find(r => r.scope === 'future' && r.operation === 'replace' && !r.start_date)
 const fixed = cells(template?.slots ?? [])
@@ -23,9 +23,10 @@ const allowed = cells(props.cal.rules)
 const removed = cells(props.cal.rule_items.find(r => r.scope === 'once' && !r.start_date)?.slots ?? [])
 const exceptions = cells(props.cal.cancelled)
 for (const id of removed) exceptions.delete(id)
-const once = computed(() => scope.value === 'once')
+const once = computed(() => props.scope === 'once')
 const initial = computed(() => once.value ? removed : fixed)
 const selected = ref(props.initial ? cells(props.initial.slots) : new Set(initial.value))
+const previous = ref<Set<number>>()
 const changed = computed(() => selected.value.size !== initial.value.size ||
   [...selected.value].some(id => !initial.value.has(id)))
 const active = computed(() => once.value ? effective(effective(allowed, exceptions), selected.value)
@@ -37,6 +38,18 @@ const affected = computed(() => props.cal.current?.items.filter(e => {
   return Array.from({ length: count }, (_, i) => first + i).some(id => !active.value.has(id))
 }) ?? [])
 const daily = computed(() => ranges(active.value))
+const selections = computed(() => {
+  const groups: { first: number; last: number; start: number; end: number }[] = []
+  for (const s of ranges(selected.value)) {
+    const last = groups.at(-1)
+    if (!once.value && last && last.last + 1 === s.weekday && last.start === s.start_min && last.end === s.end_min) {
+      last.last = s.weekday
+    } else {
+      groups.push({ first: s.weekday, last: s.weekday, start: s.start_min, end: s.end_min })
+    }
+  }
+  return groups
+})
 const scroller = ref<HTMLDivElement>()
 const start = ref(38)
 const end = ref(40)
@@ -46,7 +59,9 @@ const dates = days.map((_, d) => offsetDay(props.cal.week_start, d))
 const message = ref('')
 const cellId = (day: number, row: number) => day * cellsPerDay + row
 const enabled = (id: number) => !props.stale && (!once.value || (allowed.has(id) && !exceptions.has(id)) || removed.has(id))
-const firstSlot = props.cal.rules[0]
+const firstSlot = props.initial?.slots[0] ?? (once.value
+  ? props.cal.rules.find(s => s.weekday === onDay.value + 1) ?? props.cal.rules[0]
+  : template?.slots[0])
 const cursor = ref(cellId((firstSlot?.weekday ?? 1) - 1, Math.floor((firstSlot?.start_min ?? 1140) / 30)))
 const entry = computed(() => enabled(cursor.value) ? cursor.value : [...allowed, ...removed].find(enabled))
 let drag: { origin: number; add: boolean; base: Set<number> } | undefined
@@ -68,12 +83,17 @@ function move(event: KeyboardEvent, day: number, row: number) {
 
 function update(ids: number[], add: boolean, base = selected.value) {
   const copy = new Set(base)
+  let applied = false
   for (const id of ids.filter(enabled)) {
+    if (copy.has(id) === add) continue
+    applied = true
     if (add) copy.add(id)
     else copy.delete(id)
   }
-  selected.value = copy
   message.value = ''
+  if (!applied) return
+  previous.value = base
+  selected.value = copy
 }
 
 function wholeDay(day: number) {
@@ -81,15 +101,15 @@ function wholeDay(day: number) {
   update(ids, ids.some(id => !selected.value.has(id)))
 }
 if (props.cancelDay !== undefined) wholeDay(props.cancelDay)
-watch([selected, scope], () => {
+watch(selected, () => {
   emit('dirty', changed.value)
-  emit('change', scope.value, ranges(selected.value))
+  emit('change', props.scope, ranges(selected.value))
 }, { immediate: true })
 
-function pick(next: Scope) {
-  if (next === scope.value || (changed.value && !window.confirm('放弃这一页还没保存的时段？'))) return
-  scope.value = next
-  selected.value = new Set(initial.value)
+function undo() {
+  if (!previous.value) return
+  selected.value = previous.value
+  previous.value = undefined
   message.value = ''
 }
 
@@ -125,6 +145,10 @@ function enter(e: PointerEvent, id: number) {
 }
 
 function finish() { drag = undefined }
+function cancelDrag() {
+  if (drag) undo()
+  finish()
+}
 function clickCell(event: MouseEvent, id: number) {
   // Keyboard and touch use click. Mouse dragging has already applied the range.
   if (event.detail === 0 || ('pointerType' in event && event.pointerType !== 'mouse')) {
@@ -134,92 +158,108 @@ function clickCell(event: MouseEvent, id: number) {
 
 onMounted(() => {
   window.addEventListener('pointerup', finish)
-  window.addEventListener('pointercancel', finish)
+  window.addEventListener('pointercancel', cancelDrag)
   const focus = firstSlot?.start_min ?? 1140
   const box = scroller.value
   if (box) {
-    const row = box.children[Math.max(1, Math.floor(focus / 30) - 2)]
-    box.scrollTop = row.getBoundingClientRect().top - box.getBoundingClientRect().top
+    const row = box.children[1 + Math.max(0, Math.floor(focus / 30) - 2)]
+    box.scrollTop = row.getBoundingClientRect().top - box.getBoundingClientRect().top - box.children[0].clientHeight
   }
 })
 onUnmounted(() => {
   window.removeEventListener('pointerup', finish)
-  window.removeEventListener('pointercancel', finish)
+  window.removeEventListener('pointercancel', cancelDrag)
 })
 </script>
 
 <template>
   <div class="week-layout" :inert="busy">
     <div class="week-panel time-edit">
-      <div class="switcher scope" aria-label="调整范围">
-        <button :aria-pressed="!once" @click="pick('future')">每周固定</button>
-        <button :aria-pressed="once" :disabled="!allowed.size && !removed.size" @click="pick('once')">仅本周取消</button>
+      <div class="grid-heading">
+        <h2>{{ once ? '选择本周要取消的时段' : '选择愿意用来学习的时段' }}</h2>
+        <button class="quiet" :disabled="stale" @click="emit('copy')">复制上周</button>
       </div>
       <p class="calendar-hint" id="grid-help">{{ once
-        ? '点选要取消的绿色时段，或点击星期取消整天。再次点击可恢复。'
-        : '点选或拖过空闲时段，每格 30 分钟。从所选周起每周重复。' }}方向键移动，空格选择。</p>
+        ? '点击时段或星期取消，再次点击恢复。只影响本周。'
+        : '点击或拖动选择，每格 30 分钟。重复点击可以取消。' }}</p>
+      <p class="grid-keys" id="grid-keys">方向键移动，空格或回车选择。</p>
       <p v-if="cal.rule_items.some(r => r.start_date)" class="calendar-hint">有单独生效的日期规则。时间格只编辑固定作息和本周取消，其他例外请在下方规则中调整。</p>
-      <div class="cell-legend">
-        <span><i class="free-cell"></i>{{ once ? '可用' : '勾选为每周固定' }}</span>
-        <span><i class="cut-cell"></i>本周取消</span>
-        <span><i></i>未选择</span>
-      </div>
-      <div ref="scroller" class="time-grid" aria-label="可用时间表" aria-describedby="grid-help" role="group">
+      <div ref="scroller" class="time-grid" aria-label="可用时间表" aria-describedby="grid-help grid-keys" role="group">
         <div class="grid-row grid-days">
-          <span>时间</span>
+          <span></span>
           <template v-for="(day, i) in days" :key="day">
             <button v-if="once" :disabled="!rows.some(r => enabled(cellId(i, r)))"
               :aria-label="(daily.some(s => s.weekday === i + 1) ? '取消本' : '恢复本') + day" @click="wholeDay(i)">
               {{ day }}<small>{{ dates[i].slice(-2) }} 日</small>
             </button>
-            <span v-else>{{ day }}<small>{{ dates[i].slice(-2) }} 日</small></span>
+            <span v-else>{{ day }}</span>
           </template>
         </div>
         <div class="grid-row" v-for="row in rows" :key="row">
           <span>{{ clock(row * 30) }}</span>
           <template v-for="(day, i) in days" :key="day">
             <button :aria-label="day + ' ' + clock(row * 30) + '–' + clock((row + 1) * 30)"
+              :aria-description="shortDate(dates[i]) + ((once ? selected : removed).has(cellId(i, row)) ? '，本周取消' : '')"
               :data-cell="cellId(i, row)" :tabindex="entry === cellId(i, row) ? 0 : -1"
               @focus="cursor = cellId(i, row)" @keydown="move($event, i, row)"
               :aria-pressed="selected.has(cellId(i, row))" :disabled="!enabled(cellId(i, row))"
               :class="{ 'free-cell': active.has(cellId(i, row)), 'cut-cell': (once ? selected : removed).has(cellId(i, row)) }"
               @pointerdown="begin($event, cellId(i, row))" @pointerenter="enter($event, cellId(i, row))"
               @click="clickCell($event, cellId(i, row))">
-              <Check v-if="(once ? active : selected).has(cellId(i, row))" :size="15" />
-              <X v-else-if="(once ? selected : removed).has(cellId(i, row))" :size="15" />
+              <Check v-if="(once ? active : selected).has(cellId(i, row))" :size="20" />
+              <X v-else-if="(once ? selected : removed).has(cellId(i, row))" :size="18" />
             </button>
           </template>
         </div>
       </div>
-      <details class="time-range">
-        <summary>按起止时间选择</summary>
-        <div>
-          <select aria-label="星期" v-model="onDay"><option v-for="(day,i) in days" :key="day" :value="i">{{ day }}</option></select>
-          <select aria-label="开始时间" v-model="start"><option v-for="r in rows" :key="r" :value="r">{{ clock(r*30) }}</option></select>
-          <span>至</span>
-          <select aria-label="结束时间" v-model="end"><option v-for="r in rows" :key="r" :value="r+1">{{ clock((r+1)*30) }}</option></select>
-          <button class="secondary" @click="range(true)">{{ once ? '取消这段时间' : '添加时段' }}</button>
-          <button class="quiet" @click="range(false)"><Minus :size="15" />{{ once ? '恢复时段' : '移除时段' }}</button>
+      <div class="grid-footer">
+        <div class="cell-legend">
+          <span><i class="free-cell"><Check :size="17" /></i>{{ once ? '可用' : '愿意学习' }}</span>
+          <span><i></i>未选择</span>
+          <span v-if="once || removed.size"><i class="cut-cell"><X :size="16" /></i>本周取消</span>
         </div>
-        <p v-if="message" role="alert">{{ message }}</p>
-      </details>
+        <details class="time-range">
+          <summary>按起止时间选择</summary>
+          <div>
+            <select aria-label="星期" v-model="onDay"><option v-for="(day,i) in days" :key="day" :value="i">{{ day }}</option></select>
+            <select aria-label="开始时间" v-model="start"><option v-for="r in rows" :key="r" :value="r">{{ clock(r*30) }}</option></select>
+            <span>至</span>
+            <select aria-label="结束时间" v-model="end"><option v-for="r in rows" :key="r" :value="r+1">{{ clock((r+1)*30) }}</option></select>
+            <button class="secondary" :disabled="stale" @click="range(true)">{{ once ? '取消这段时间' : '添加时段' }}</button>
+            <button class="quiet" :disabled="stale" @click="range(false)"><Minus :size="15" />{{ once ? '恢复时段' : '移除时段' }}</button>
+          </div>
+          <p v-if="message" role="alert">{{ message }}</p>
+        </details>
+        <button v-if="previous" class="quiet undo-selection" :disabled="stale" @click="undo">
+          <Undo2 :size="16" />撤销上次选择
+        </button>
+      </div>
     </div>
-    <aside class="week-sidebar">
-      <WeekMeter :available="active.size * 30" />
-      <div class="week-panel selection">
-        <strong>{{ once ? '本周取消' : '每周可用' }}</strong>
+    <aside class="week-panel week-sidebar">
+      <WeekMeter :available="active.size * 30" :label="once || removed.size ? '本周可用时间' : '每周可用时间'">
         <div class="selections" aria-live="polite">
           <p v-if="!selected.size">{{ once ? '没有取消的时段' : '还没有选择时段' }}</p>
-          <div v-for="s in ranges(selected)" :key="s.weekday + '-' + s.start_min">
-            <span>{{ once ? shortDate(dates[s.weekday - 1]) : days[s.weekday - 1] }}</span>
-            <span>{{ clock(s.start_min) }} – {{ clock(s.end_min) }}</span>
-          </div>
+          <p v-for="s in selections" :key="s.first + '-' + s.start">
+            {{ once ? '取消 ' + shortDate(dates[s.first - 1]) : days[s.first - 1] }}<template v-if="s.first !== s.last">至{{ days[s.last - 1] }}</template>
+            {{ clock(s.start) }} – {{ clock(s.end) }}
+          </p>
         </div>
-        <p v-if="!once && removed.size" class="calendar-hint">本周单独取消的时段仍会保留。</p>
-        <p v-if="affected.length" class="impact">本周受影响的任务有{{ affected.map(e => '「' + e.title + '」').join('、') }}。</p>
-        <p class="calendar-hint">保存后时间立即生效，计划需单独确认。</p>
+      </WeekMeter>
+      <div class="selection-tip">
+        <template v-if="once">
+          <strong>仅调整这一周</strong>
+          <p>其他周的固定作息不变，保存时间后还需确认周计划。</p>
+        </template>
+        <template v-else>
+          <strong>临时有事？</strong>
+          <p>到「指定日期调整」取消一次。这里的时间从所选周起每周重复。</p>
+        </template>
+        <p v-if="!once && removed.size">每周固定 {{ selected.size * 30 }} 分钟，本周单独取消的时段仍会保留。</p>
+      </div>
+      <p v-if="affected.length" class="impact">本周受影响的任务有{{ affected.map(e => '「' + e.title + '」').join('、') }}。</p>
+      <div class="selection">
         <button class="primary" :disabled="!changed || stale" @click="emit('save', scope, ranges(selected))">
-          {{ cal.active_tasks ? '保存时间并预览' : '保存时间' }}
+          {{ cal.active_tasks || cal.current ? '保存时间并预览' : '保存时间' }}
         </button>
         <button class="quiet" @click="emit('discard')">放弃编辑</button>
       </div>

@@ -70,7 +70,7 @@ REVIEWS = (
     "m5-filter",
 )
 M6_D04 = ("m6-calendar", "m6-library", "m6-journal", "m6-manual", "m6-outcome")
-V1 = ("v1-presets", "v1-graph", "v1-timer")
+V1 = ("v1-presets", "v1-graph", "v1-timer", "v1-start", "v1-videos")
 M6 = (
     "m6-goals",
     "m6-fragment",

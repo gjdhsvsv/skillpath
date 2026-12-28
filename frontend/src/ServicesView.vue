@@ -258,7 +258,7 @@ onUnmounted(() => {
       </p>
       <p v-else-if="!consent" role="status">正在读取授权…</p>
       <template v-else>
-        <p>{{ consent.provider_name }} · {{ consent.model ?? '模型配置不可用' }}。可能消耗校内额度。撤回授权会阻止尚未发送的请求，已发送的内容无法收回，旧候选将失效。</p>
+        <p>{{ consent.model ?? '模型配置不可用' }}。调用可能消耗额度。撤回授权会阻止尚未发送的请求，已发送的内容无法收回，旧候选将失效。</p>
         <p v-if="!Object.values(consent.availability).some(Boolean)" class="sp-warn">当前没有已启用的外部服务。仍可手填、查看库内推荐、排程和统计。</p>
         <label class="sp-check sp-master"><input v-model="enabled" type="checkbox" :disabled="saving || !consent.model && !enabled"
           @change="!enabled && items.forEach(i => i.allowed = false)" />启用外部 AI</label>
@@ -314,7 +314,7 @@ onUnmounted(() => {
           </label>
           <p v-if="materials.length < 2">可比较的材料不足。<button class="quiet" @click="loadMaterials">重新读取</button></p>
         </fieldset>
-        <label class="sp-check"><input type="checkbox" v-model="confirmed" :disabled="busy || task === 'profile_review' && !complete" />我已核对内容，同意本次发送至同济平台</label>
+        <label class="sp-check"><input type="checkbox" v-model="confirmed" :disabled="busy || task === 'profile_review' && !complete" />我已核对内容，同意本次发送给 {{ consent?.model }}</label>
         <button class="secondary" :disabled="!confirmed || !complete || busy || waiting" @click="work('send')">提交分析</button>
       </template>
       <p v-if="issue" role="alert">{{ issue }}</p>

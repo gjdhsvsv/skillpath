@@ -1,19 +1,14 @@
 <script setup lang="ts">
 import { onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { ChevronDown, BookOpen, Goal, Network, NotebookPen, Award, UserRound, Sparkles, ShieldCheck, Settings, Moon, Sun } from '@lucide/vue'
+import { ChevronDown, BookOpen, Goal, Network, NotebookPen, Award, UserRound, Sparkles, ShieldCheck, Settings, Moon, Sun, LogOut, Clock3, Files, SlidersHorizontal } from '@lucide/vue'
+import { dark, theme } from './theme'
 import { useAccount } from './store'
 
+defineEmits<{ logout: [] }>()
 const account = useAccount()
 const route = useRoute()
 const menu = ref<HTMLDetailsElement>()
-const dark = ref(document.documentElement.dataset.theme === 'dark')
-function theme() {
-  dark.value = !dark.value
-  const value = dark.value ? 'dark' : 'light'
-  document.documentElement.dataset.theme = value
-  try { localStorage.setItem('skillpath.theme', value) } catch { /* Tab only. */ }
-}
 function shortcut(e: KeyboardEvent) {
   if (!menu.value || e.defaultPrevented || e.isComposing || e.repeat || !e.altKey || !e.shiftKey || e.code !== 'KeyM') return
   e.preventDefault()
@@ -26,8 +21,11 @@ const links = [
   { path: '/goals', label: '全部目标', icon: Goal },
   { path: '/knowledge', label: '知识图谱', icon: Network },
   { path: '/resources', label: '学习资源库', icon: BookOpen },
+  { path: '/records', label: '学习记录', icon: Clock3 },
+  { path: '/exercises', label: '练习素材', icon: Files },
   { path: '/journals', label: '日志与补录', icon: NotebookPen },
   { path: '/outcomes', label: '学习成果', icon: Award },
+  { path: '/settings', label: '个人设置', icon: SlidersHorizontal },
   { path: '/account', label: '我的账号', icon: UserRound },
   { path: '/services', label: 'AI 授权与活动', icon: Sparkles },
   { path: '/privacy', label: '数据与回收站', icon: ShieldCheck },
@@ -49,16 +47,17 @@ watch(() => route.fullPath, close)
   <details v-if="account.session" ref="menu" class="personal" @focusout="blur" @keydown.esc="escape">
     <summary aria-label="学习与账号菜单" aria-keyshortcuts="Alt+Shift+M" title="学习与账号菜单 · Alt + Shift + M">
       <span class="avatar" aria-hidden="true">{{ account.session.account.username[0].toUpperCase() }}</span>
-      <span class="username">{{ account.session.account.username }}</span>
       <ChevronDown :size="15" />
     </summary>
     <div class="menu-overlay" @click="close"></div>
     <div class="personal-links" @click="close">
+      <p class="username">{{ account.session.account.username }}</p>
       <RouterLink v-for="link in links" :key="link.path" :to="link.path">
         <component :is="link.icon" :size="17" />{{ link.label }}
       </RouterLink>
       <RouterLink v-if="account.session.account.role === 'admin'" to="/admin"><Settings :size="17" />管理中心</RouterLink>
       <button type="button" @click="theme"><Sun v-if="dark" :size="17" /><Moon v-else :size="17" />{{ dark ? '切换浅色' : '切换深色' }}</button>
+      <button type="button" @click="$emit('logout')"><LogOut :size="17" />退出登录</button>
     </div>
   </details>
 </template>
@@ -79,15 +78,15 @@ watch(() => route.fullPath, close)
 .personal-links a, .personal-links button { display: flex; align-items: center; gap: 10px; padding: 10px 14px; min-height: 44px; font-weight: 500; }
 .personal-links button { width: 100%; border-top: 1px solid var(--line); }
 .personal-links button:hover { color: var(--green); background: var(--soft); }
-.personal-links a:nth-child(6) { border-top: 1px solid var(--line); }
+.personal-links a[href="/settings"] { border-top: 1px solid var(--line); }
 .personal-links a:hover, .personal-links a:focus-visible, .personal-links a.router-link-active { background: var(--soft); color: var(--green); }
 .personal-links :focus-visible { outline-color: var(--green); outline-offset: -3px; }
 .personal-links a.router-link-active { font-weight: 600; box-shadow: inset 3px 0 var(--green); }
-.username { max-width: min(15vw, 150px); text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
-@media (max-width: 740px) {
-  .username { max-width: min(26vw, 150px); }
-}
-@media (min-width: 741px) and (max-width: 960px), (max-width: 360px) {
-  .username { display: none; }
+.username { padding: 8px 14px; max-width: 225px; font-weight: 600; overflow-wrap: anywhere; border-bottom: 1px solid var(--line); }
+.avatar { display: grid; place-items: center; background: #356b55; color: #fff; width: 42px; height: 42px; border-radius: 50%; font-size: var(--text-body); font-weight: 600; }
+@media (max-width: 767px) {
+  .personal summary { justify-content: center; min-width: 44px; }
+  .personal summary svg { display: none; }
+  .avatar { width: 34px; height: 34px; }
 }
 </style>

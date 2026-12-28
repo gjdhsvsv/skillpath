@@ -10,6 +10,7 @@ from app.auth import Current
 from app.difficulties import Difficulty, reports
 from app.http import Database, Result
 from app.records import totals
+from app.route_planner import Material, reviewed_chapters
 from app.study_options import Activity, options
 from app.study_sessions import Session, open_sessions
 from app.week import planning_context
@@ -44,6 +45,7 @@ class TodayTask(BaseModel):
     task_id: UUID
     title: str
     start_min: int | None
+    scheduled: bool
     completed: bool
 
 
@@ -62,6 +64,34 @@ class Workspace(BaseModel):
     goals: list[GoalSummary]
     recent: RecentRecord | None
     study: Study
+    starter: Material | None
+    demo_videos: bool
+
+
+def _starter(db: Database, uid: int) -> Material | None:
+    # The chapter picker also accepts personal resources. The workspace session list
+    # can hide paused attempts whose goals are no longer active.
+    if not db.scalar(
+        text("""
+        SELECT 1 FROM resources
+        WHERE code='python-tutorial' AND owner_id IS NULL AND status='published'
+          AND NOT EXISTS (SELECT 1 FROM study_sessions
+                          WHERE user_id=:uid AND state IN ('running','paused'))
+        """),
+        {"uid": uid},
+    ):
+        return None
+    chapter = reviewed_chapters(db, uid, item_ids=["v1-run"], topic_ids=["py.run"]).get(
+        ("v1-run", "py.run")
+    )
+    if (
+        chapter is None
+        or chapter.resource_id != "python-tutorial"
+        or not chapter.url
+        or not chapter.url.startswith("https://docs.python.org/")
+    ):
+        return None
+    return chapter.material()
 
 
 @router.get("/workspace")
@@ -105,6 +135,7 @@ def workspace(
     today = db.execute(
         text("""
         SELECT t.public_id AS task_id,t.title,min(e.start_min) AS start_min,
+               bool_or(e.task_id IS NOT NULL) AS scheduled,
                t.state='completed' AND NOT t.needs_review AS completed
         FROM tasks t LEFT JOIN plan_entries e ON (e.user_id,e.task_id)=(t.user_id,t.id)
           AND e.day=:today AND e.recommendation_id IS NULL
@@ -120,9 +151,12 @@ def workspace(
     """),
         {"uid": ctx.uid, "today": ctx.now.date(), "monday": ctx.monday},
     ).mappings()
+    sessions = open_sessions(db, ctx.uid, workspace=True)
     data = Workspace(
         account_id=current.session.account.id,
         goals=goals,
+        starter=_starter(db, ctx.uid) if not goals and not sessions else None,
+        demo_videos=request.app.state.settings.environment in {"demo", "test"},
         recent=RecentRecord.model_validate(row) if row else None,
         study=Study(
             week_start=ctx.monday,
@@ -130,7 +164,7 @@ def workspace(
             record_count=week.record_count,
             today=[TodayTask.model_validate(t) for t in today],
             tasks=options(db, ctx.uid) if goals else [],
-            sessions=open_sessions(db, ctx.uid, workspace=True),
+            sessions=sessions,
             difficulties=reports(db, ctx.uid, "open"),
         ),
     )

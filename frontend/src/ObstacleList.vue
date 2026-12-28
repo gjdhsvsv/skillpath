@@ -94,7 +94,7 @@ async function update(d: ReportDetails, mode: 'resolve' | 'follow' | 'reject') {
           <span class="study-note">剩余时间待定 · {{ review(d)?.position || '上次复习尚未结束' }}</span>
           <button class="secondary" :disabled="flow.busy" @click="flow.open(review(d)!)">继续复习</button>
         </div>
-        <p v-else class="study-note">可用「手机 15 分钟」查看对应的复习。</p>
+        <p v-else class="study-note">在碎片学习中选「15 分钟」，查看对应的复习。</p>
       </template>
     </article>
   </div>

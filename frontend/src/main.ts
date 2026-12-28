@@ -19,7 +19,11 @@ const router = createRouter({
   routes: [
     { path: '/', redirect: '/workspace' },
     { path: '/login', component: LoginView },
-    { path: '/workspace', component: WorkspaceView },
+    { path: '/home', redirect: '/workspace' },
+    { path: '/workspace', component: WorkspaceView, meta: { title: '学习首页' } },
+    { path: '/profile', component: () => import('./AccountView.vue'), meta: { title: '学习档案' } },
+    { path: '/settings', component: () => import('./AccountView.vue'), meta: { title: '个人设置' } },
+    { path: '/analysis', component: () => import('./AnalysisView.vue'), meta: { title: '学习分析' } },
     { path: '/calendar', component: CalendarView },
     { path: '/records', component: RecordsView },
     { path: '/exercises', component: ExercisesView },
@@ -32,16 +36,13 @@ const router = createRouter({
     { path: '/services', component: () => import('./ServicesView.vue'), meta: { title: 'AI 授权与活动' } },
     { path: '/privacy', component: () => import('./PrivacyView.vue'), meta: { title: '数据与回收站' } },
     { path: '/admin', component: () => import('./AdminView.vue'), meta: { title: '管理中心' } },
-    { path: '/goals/new', component: GoalView },
+    { path: '/goals/new', component: GoalView, meta: { title: '新建学习目标' } },
     { path: '/goals/:id', component: GoalView },
     { path: '/:pathMatch(.*)*', redirect: '/workspace' },
   ],
   scrollBehavior: () => ({ top: 0 }),
 })
 
-try {
-  if (localStorage.getItem('skillpath.theme') === 'dark') document.documentElement.dataset.theme = 'dark'
-} catch { /* Theme changes still work in this tab when storage is blocked. */ }
 const app = createApp(App)
 app.use(createPinia())
 const account = useAccount()

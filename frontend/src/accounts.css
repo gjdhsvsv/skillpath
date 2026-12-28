@@ -6,10 +6,10 @@
   border: 1px solid var(--line);
   border-radius: var(--radius);
 }
-.account-page h1 { font-size: clamp(26px, 3vw, 32px); }
-.account-page h2, .account-page summary { font: 600 21px/1.55 var(--serif); }
-.account-page h3, .account-page .ac-row summary { font: 600 17px/1.5 var(--serif); color: var(--green); }
-.account-page p, .account-page .ac-actions { color: var(--muted); font-size: 14px; }
+.account-page h1 { font-size: var(--text-page); }
+.account-page h2, .account-page summary { font: 600 var(--text-card)/1.55 var(--font-ui); }
+.account-page h3, .account-page .ac-row summary { font: 600 var(--text-card)/1.5 var(--font-ui); color: var(--green); }
+.account-page p, .account-page .ac-actions { color: var(--muted); font-size: var(--text-aux); }
 .account-page p { margin-top: 6px; }
 .account-page .ac-head, .account-page .ac-actions, .account-page .ac-choices,
 .account-page .ac-list > li, .account-page .ac-feedback, .account-page .ac-inline {
@@ -26,27 +26,27 @@
 .account-page .ac-inline { align-items: end; }
 .account-page .ac-inline > label { flex: 1 1 180px; }
 .account-page .ac-grid { display: grid; gap: 0 22px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.account-page label, .account-page legend { font-size: 14px; font-weight: 600; line-height: 1.6; margin: 16px 0 0; min-width: 0; }
+.account-page label, .account-page legend { font-size: var(--text-label); font-weight: 600; line-height: 1.6; margin: 16px 0 0; min-width: 0; }
 .account-page fieldset { padding: 0; border: 0; min-width: 0; margin: 16px 0 0; }
 .account-page legend { padding: 0; margin: 0; font-weight: 600; }
 .account-page input:not([type="checkbox"]), .account-page select {
   display: block; margin-top: 6px; width: 100%; min-width: 0; max-width: 100%;
   background: var(--surface); color: var(--ink); padding: 9px 12px;
   border: 1px solid var(--field); border-radius: var(--radius); min-height: 44px;
-  font-family: inherit; font-size: 15px; font-weight: 400; line-height: 1.5;
+  font-family: inherit; font-size: var(--text-body); font-weight: 400; line-height: 1.5;
 }
 .account-page .ac-choices { margin-top: 10px; }
 .account-page .ac-choices label { display: inline-flex; min-height: 38px; cursor: pointer; gap: 6px; align-items: center; margin: 0; font-weight: 400; }
 .account-page input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var(--green); flex: none; }
 .account-page .ac-danger { color: var(--danger); }
 .account-page .ac-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; background: var(--subtle); padding: 16px; }
-.account-page .ac-facts dt, .account-page .ac-facts dd + dd { font-size: 13px; color: var(--muted); }
+.account-page .ac-facts dt, .account-page .ac-facts dd + dd { font-size: var(--text-aux); color: var(--muted); }
 .account-page .ac-facts dd { margin: 4px 0 0; color: var(--green); }
 .account-page .ac-row, .account-page .ac-list > li { border-top: 1px solid var(--line); padding-top: 16px; margin-top: 16px; }
 .account-page .ac-list { margin: 0; padding: 0; list-style: none; }
 .account-page .ac-manage, .account-page .ac-issued { flex-basis: 100%; min-width: 0; background: var(--paper); padding: 18px; }
 .account-page .ac-issued { margin-top: 16px; background: var(--soft); }
-.account-page .ac-issued code { display: block; user-select: all; margin: 12px 0; font-size: 16px; }
+.account-page .ac-issued code { display: block; user-select: all; margin: 12px 0; font-size: var(--text-body); }
 .account-page button:disabled { cursor: not-allowed; }
 @media (max-width: 680px) {
   .account-page .ac-grid { grid-template-columns: minmax(0, 1fr); }

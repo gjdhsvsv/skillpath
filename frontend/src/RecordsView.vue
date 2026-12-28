@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { onMounted, ref, watch } from 'vue'
+import { onBeforeRouteUpdate, useRoute } from 'vue-router'
 import { ArrowLeft, Check, Clock3, PencilLine } from '@lucide/vue'
+import { offsetDay } from './calendar'
 import { useAccount } from './store'
 import { explain } from './api'
 import { useStudy, duration, outcomes, type ReportDetails } from './study'
@@ -19,11 +20,15 @@ const flow = useStudy()
 const api = useJournalApi()
 const route = useRoute()
 const goal = typeof route.query.goal_id === 'string' ? route.query.goal_id : undefined
+const day = route.query.day
+const start = typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(Date.parse(day)) &&
+  day < '9999-12-31' && offsetDay(day, 0) === day ? day : undefined
+const end = start ? offsetDay(start, 1) : undefined
 const entries = ref<RecordEntry[]>([])
 const options = ref<Options>()
 const statsRevision = ref(0)
-const manual = ref(false)
-const filter = ref<{ goal_id?: string; start_day?: string; end_day?: string }>({ goal_id: goal })
+const manual = ref(route.query.manual === '1')
+const filter = ref<{ goal_id?: string; start_day?: string; end_day?: string }>({ goal_id: goal, start_day: start, end_day: end })
 const difficulties = ref<ReportDetails[]>([])
 const loaded = ref(false)
 const busy = ref(false)
@@ -37,6 +42,11 @@ const note = ref('')
 const position = ref('')
 const remaining = ref<number | ''>('')
 const revision = ref(0)
+const reviewModel = ref<string | null>(null)
+function setReview(value: number, model: string | null) {
+  revision.value = value
+  reviewModel.value = model
+}
 const unbound = (e: RecordEntry) => difficulties.value.filter(d => e.session_id && d.session_id === e.session_id && !d.record_id)
 const related = (e: RecordEntry) => difficulties.value.filter(d => d.record_id === e.id ||
   (!!e.session_id && e.session_id === d.session_id && !d.record_id))
@@ -61,6 +71,10 @@ async function load() {
   finally { if (seq === request) busy.value = false }
 }
 onMounted(load)
+watch(() => flow.recordRevision, () => { statsRevision.value++; void load() })
+onBeforeRouteUpdate((to, from) => (!editing.value && !manual.value) ||
+  ['goal_id', 'day', 'manual'].every(key => to.query[key] === from.query[key]) ||
+  window.confirm('切换记录范围会放弃尚未保存的修改，继续吗？'))
 
 function edit(e: RecordEntry) {
   message.value = issue.value = ''
@@ -138,11 +152,11 @@ async function remove(e: RecordEntry) {
       <RouterLink class="study-link" to="/journals">日志与笔记</RouterLink>
       <RouterLink class="study-link" to="/outcomes">成果档案</RouterLink>
     </div>
-    <JournalManual v-if="manual && options" :options="options" @cancel="manual = false"
+    <JournalManual v-if="manual && options" :options="options" :goal-id="goal" @cancel="manual = false"
       @saved="manual = false; refreshed('补录已保存，任务状态保持不变。')" />
-    <JournalStats v-if="options" :options="options" :initial-goal="goal" :revision="statsRevision"
+    <JournalStats v-if="options" :options="options" :initial-goal="goal" :initial-start="start" :initial-end="end" :revision="statsRevision"
       @filter="filter = $event; load()" />
-    <ReviewConsent settings @revision="revision = $event" />
+    <ReviewConsent settings @revision="setReview" />
     <p v-if="message" class="study-banner" role="status">{{ message }}</p>
     <p v-if="issue" class="study-alert" role="alert">{{ issue }}
       <button class="quiet" :disabled="busy" @click="editing = undefined; load()">刷新核对</button>
@@ -184,7 +198,8 @@ async function remove(e: RecordEntry) {
         <RouterLink class="study-link" :to="{path:'/journals',query:{record_id:e.id}}">写关联笔记</RouterLink>
         <button class="quiet journal-danger" :disabled="busy || !!editing" @click="remove(e)">移入回收站</button>
       </div>
-      <ReportDifficulty v-if="(e.session_id || e.source !== 'session') && !e.recommendation_id" :record-id="e.id" :record-revision="revision" @saved="load()" />
+      <ReportDifficulty v-if="(e.session_id || e.source !== 'session') && !e.recommendation_id"
+        :record-id="e.id" :record-revision="revision" :record-model="reviewModel" @saved="load()" />
       <button v-for="d in unbound(e)" :key="d.id" class="secondary" :disabled="busy" @click="link(d,e)">补关联困难</button>
       <ObstacleList :items="related(e)" @changed="load" />
     </article>

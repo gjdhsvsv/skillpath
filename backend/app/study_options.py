@@ -195,7 +195,7 @@ def _choice(row, chapters) -> tuple[Activity, Activity | None] | None:
                 "estimate_source": "step",
                 "stop_at": stop,
                 "completion_rule": stop,
-                "reason": "手机上可以先核对示例。完成这一步后，原练习仍可继续。",
+                "reason": "用这段时间先核对示例。完成这一步后，原练习仍可继续。",
             }
         )
     if row.scope_kind == "step":
