@@ -177,9 +177,8 @@ def run_service_once(
         except Problem as e:
             if e.code == "AI_BUSY":
                 return False
-            status = (
-                "failed" if e.code in ("AI_BUDGET_EXHAUSTED", "PRIVATE_INPUT") else invalid_state(e)
-            )
+            failed = e.code in ("AI_BUDGET_EXHAUSTED", "AI_CALL_BUDGET_EXCEEDED", "PRIVATE_INPUT")
+            status = "failed" if failed else invalid_state(e)
             _finish(db, jid, status, e.code)
             return True
         claim = db.execute(

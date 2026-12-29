@@ -32,6 +32,19 @@ def test_missing_file_uses_tongji_defaults(demo):
     assert config.host == "agi.tongji.edu.cn"
     assert config.path == "/v1/chat/completions"
     assert config.monthly_tokens == 20_000_000
+    assert config.max_output_tokens == 800
+
+
+@pytest.mark.parametrize("with_month", [False, True])
+def test_protected_output_limit_keeps_the_same_consent_scope(demo, with_month):
+    values = {"base_url": BASE_URL, "model": OTHER_MODEL, "max_output_tokens": 999_453}
+    if with_month:
+        values["monthly_tokens"] = 12_000_000
+    (demo.directory / "goal_provider.json").write_text(json.dumps(values), encoding="utf-8")
+    config = demo.goal_provider()
+    assert config.max_output_tokens == 999_453
+    assert config.monthly_tokens == (12_000_000 if with_month else 20_000_000)
+    assert config.scope == GoalProvider(model=OTHER_MODEL).scope
 
 
 @pytest.mark.parametrize("limit", [0, 15000, 20_000_000])
@@ -80,6 +93,10 @@ def assert_redacted(error, caplog, *values):
         pytest.param({"monthly_tokens": -1}, id="negative-budget"),
         pytest.param({"monthly_tokens": 20_000_001}, id="over-maximum-budget"),
         pytest.param({"monthly_tokens": "200"}, id="string-budget"),
+        pytest.param({"max_output_tokens": True}, id="boolean-output"),
+        pytest.param({"max_output_tokens": "100"}, id="string-output"),
+        pytest.param({"max_output_tokens": 0}, id="zero-output"),
+        pytest.param({"max_output_tokens": 1_000_001}, id="excess-output"),
     ],
 )
 def test_invalid_provider_rejected_by_constructor_and_file_loader(demo, caplog, change):

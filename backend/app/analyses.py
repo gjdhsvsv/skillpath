@@ -14,7 +14,7 @@ from sqlalchemy import Connection, Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.auth import Current, lock_current, require_identity
-from app.config import GoalProvider, Settings
+from app.config import MAX_CALL_TOKENS, GoalProvider, Settings
 from app.drafts import Source, source_changed
 from app.goal_candidate import GoalCandidate, GoalInput
 from app.goal_provider import Parsed, ProviderFailure, parse_goal, reservation, validate_candidate
@@ -333,6 +333,10 @@ def _reserve(
     # One local PostgreSQL lock covers the short check-and-reserve transaction.
     purpose = params.get("purpose", "goal_parse")
     policy = gate(db, purpose, params.get("epoch"))
+    if amount > MAX_CALL_TOKENS:
+        raise Problem(
+            503, "AI_CALL_BUDGET_EXCEEDED", "超出单次额度，请缩短提交内容或使用本机功能。"
+        )
     priced = policy.price_target == fingerprint(f"{params['base_url']}|{params['model']}")
     db.execute(text("SELECT pg_advisory_xact_lock(71810402)"))
     recover_goals(db)

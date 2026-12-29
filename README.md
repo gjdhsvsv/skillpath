@@ -151,7 +151,9 @@ npm.cmd --prefix frontend run test:e2e
 
 ### 可选的同济 AI 辅助
 
-默认只使用本机规则。真实解析仅支持 demo 的单一部署目标，默认是同济大学人工智能服务平台 `https://agi.tongji.edu.cn/v1` 上的 `Qwen4-35B-A3B`。如需调整，按[部署说明](docs/11-deployment.md)在用户目录的 `.skillpath/skillpath-demo-v01/goal_provider.json` 设置 `base_url` 和 `model`，重启后重新核对授权。网页不能指定地址或模型。
+默认只使用本机规则。真实解析仅支持 demo 的单一部署目标，默认是同济大学人工智能服务平台 `https://agi.tongji.edu.cn/v1` 上的 `Qwen4-35B-A3B`。如需调整，按[部署说明](docs/11-deployment.md#tongji)在用户目录的 `.skillpath/skillpath-demo-v01/goal_provider.json` 设置 `base_url` 和 `model`，重启后重新核对授权。网页不能指定地址或模型。
+
+开发期每次输入与输出合计预算 100 万 Token，月上限仍为 2,000 万。本机 demo 已授权配置 `max_output_tokens=999453`，未配置时默认 800。系统先为输入留出额度。用量未明时一笔可能占用近 100 万 Token，月度余额不足[本次预留](docs/07-ai-design.md#budget)时暂停新增付费调用。
 
 根据[同题实测](docs/m6-model-comparison.md)，需要分辨计划与实际活动、保留多项学习条件时，优先试用同济的 `DeepSeek-V4.1-Flash`。同一部署只配置一个模型。切换后需重新核对授权、超时及预算，未授权时继续走本机规则。
 

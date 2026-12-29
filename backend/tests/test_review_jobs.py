@@ -632,15 +632,20 @@ def test_web_and_worker_share_one_slot_and_release_it(client, dual, run, calls, 
     assert job(client, issue)["result"] == ANSWER and calls() == [("succeeded", 120, 36)]
 
 
-def test_shared_budget_exhaustion_keeps_local_feedback(client, dual, run, calls):
+@pytest.mark.parametrize("code", ["AI_BUDGET_EXHAUSTED", "AI_CALL_BUDGET_EXCEEDED"])
+def test_shared_budget_exhaustion_keeps_local_feedback(client, dual, run, calls, monkeypatch, code):
     draft, issue = dual
-    limited = GoalProvider(monthly_tokens=10)
+    limited = GoalProvider()
+    if code == "AI_CALL_BUDGET_EXCEEDED":
+        monkeypatch.setattr(analyses, "MAX_CALL_TOKENS", 10)
+    else:
+        limited = GoalProvider(monthly_tokens=10)
     client.app.state.goal_provider = limited
     client.app.state.goal_parser = forbidden
-    error(post(client, goals.ANALYSE, draft), 503, "AI_BUDGET_EXHAUSTED")
+    error(post(client, goals.ANALYSE, draft), 503, code)
     assert run(config=limited) and not calls() and not run(config=limited)
     saved = job(client, issue)
-    assert saved["status"] == "failed" and saved["error_code"] == "AI_BUDGET_EXHAUSTED"
+    assert saved["status"] == "failed" and saved["error_code"] == code
     assert data(client.get(f"{ISSUES}/{issue['id']}"))["advice"]
     (pick,) = study.fragment(client, difficulty_id=issue["id"])["items"]
     assert pick["recommendation_id"] == issue["id"]

@@ -13,11 +13,11 @@ from unicodedata import normalize
 
 from pydantic import BaseModel
 
-from app.config import GoalProvider
+from app.config import MAX_CALL_TOKENS, GoalProvider
 from app.goal_candidate import GoalCandidate, GoalInput
 from app.service_templates import prompt
 
-_MAX_TOKENS = 800
+_FRAMING_TOKENS = 256
 _MAX_BYTES = 32 * 1024
 _TIMEOUT = 15
 # No resource, topic or task references are supplied to this template.
@@ -82,7 +82,7 @@ def request_body(prompt: str, data: dict, config: GoalProvider) -> bytes:
         "model": config.model,
         "stream": False,
         "response_format": {"type": "json_object"},
-        "max_tokens": _MAX_TOKENS,
+        "max_tokens": config.max_output_tokens,
         "messages": [
             {"role": "system", "content": prompt},
             {"role": "user", "content": json.dumps(data, ensure_ascii=False)},
@@ -91,12 +91,20 @@ def request_body(prompt: str, data: dict, config: GoalProvider) -> bytes:
     # This template option belongs to Qwen. Other deployments use the common JSON contract.
     if config.model == "Qwen4-35B-A3B":
         request["chat_template_kwargs"] = {"reasoning_effort": "off"}
-    return json.dumps(request, ensure_ascii=False).encode("utf-8")
+    body = json.dumps(request, ensure_ascii=False).encode("utf-8")
+    # The caller reserves input and output together. A shorter decimal field
+    # can only reduce this estimate. The shared budget check rejects input
+    # that leaves no room for even one token.
+    available = MAX_CALL_TOKENS - len(body) - _FRAMING_TOKENS
+    if config.max_output_tokens > available:
+        request["max_tokens"] = max(1, available)
+        body = json.dumps(request, ensure_ascii=False).encode("utf-8")
+    return body
 
 
 def reserve_bytes(body: bytes) -> int:
     # Count the complete UTF-8 request plus headroom for provider message framing.
-    return len(body) + 256 + _MAX_TOKENS
+    return len(body) + _FRAMING_TOKENS + json.loads(body)["max_tokens"]
 
 
 def _body(draft: GoalInput, config: GoalProvider, version: str | None = None) -> bytes:

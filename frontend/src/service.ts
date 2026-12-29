@@ -26,6 +26,7 @@ const states: Record<string, string> = {
   AI_OUTPUT_LIMIT: '回复达到长度上限，未采用截断内容，也未重新发送',
   INSUFFICIENT_SAMPLES: '需要至少 3 次已完成且用时有效的学习会话',
   AI_NOT_SENT: '确认未发送', AI_TIMEOUT: '响应超时', AI_UNAVAILABLE: '服务暂不可用',
+  AI_CALL_BUDGET_EXCEEDED: '超出单次额度，请缩短提交内容或使用本机功能',
   AI_BUDGET_EXHAUSTED: '本月剩余额度不足', AI_BUSY: '服务繁忙', CONSENT_REQUIRED: '授权已变化',
   WORKER_INTERRUPTED: '后台处理中断', SOURCE_CHANGED: '资料已变化或已过期',
   FORBIDDEN: '权限已变化', PRIVATE_INPUT: '输入可能含有隐私', STATE_CONFLICT: '任务状态已变化',

@@ -233,15 +233,18 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\ops\start.ps1 -Environ
 
 <a id="tongji"></a>**本机同济平台配置。** 默认关闭六种外部分析。只有 demo 可使用下列单一配置。M2、M6 使用合成输入完成的实测和[两模型配对实验](m6-model-comparison.md)均已结束。新增实测前重新确认平台、模型、授权及额度，常规回归采用模拟响应。
 
-1. **服务配置。** 在本机用户目录的 `.skillpath/skillpath-demo-v01/goal_provider.json` 中填写地址和模型。M5 可选 monthly_tokens，取 0～20,000,000 的整数，0 会阻止新请求通过预算检查。禁止写入密钥或额外字段。[Settings.goal_provider()](../backend/app/config.py) 在文件缺失时使用下列默认值。旧的两字段配置继续有效。文件存在但内容非法时关闭外部解析。
+1. **服务配置。** 在本机用户目录受保护的 `.skillpath/skillpath-demo-v01/goal_provider.json` 中填写地址和模型。可选整数 `monthly_tokens`（0～20,000,000，0 暂停新调用）和 `max_output_tokens`（1～1,000,000）。禁止写入密钥或额外字段。[配置默认值](../backend/app/config.py)如下，旧的两字段配置仍有效。内容非法时关闭外部解析。
 
    ```json
    {
      "base_url": "https://agi.tongji.edu.cn/v1",
      "model": "Qwen4-35B-A3B",
-     "monthly_tokens": 20000000
+     "monthly_tokens": 20000000,
+     "max_output_tokens": 800
    }
    ```
+
+   本机 demo 已授权将 `max_output_tokens` 设为 `999453`。独立短请求使用 `max_tokens=999453` 时，同济网关返回 HTTP 200，仅说明接受了该参数，未验证实际生成长度或校方硬上限。
 
 2. **地址和凭据。** 只允许 HTTPS 主机 agi.tongji.edu.cn 和经校验的版本路径。默认生成的请求路径为 /v1/chat/completions。密钥只从同目录独立、无扩展名的 `tongji_api_key` 读取，不使用旧平台凭据。不要将密钥放入命令、环境模板、日志或仓库。
 3. **启用与同意。** 只有目标解析用途在 demo 进程显式设置 `SP_GOAL_AI=1` 才能启用。本人须针对当前平台、模型、用途和数据类别明确授权并主动请求。TLS 建连后、发送 POST 前回调复查配置、凭据、授权和来源版本。建连期间撤权可阻止发送。手填、预设和规则选材仍可用。
@@ -264,7 +267,7 @@ finally { Pop-Location }
 
 只有新的外部调用范围和额度已经获得明确许可，才考虑启用真实服务。分别在 Web 与 Worker 的 demo 终端设置 SP_DIFFICULTY_AI 为 1。按 README 启动 Web，在另一个终端从仓库根目录运行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\ops\worker.ps1 -Once`。`-Once` 至多处理一份作业，去掉该参数会持续领取，直至 Ctrl+C。目标解析开关保持独立。启动 Worker 前核对已有授权和未处理作业，停止 Web 不会自动停止独立 Worker。撤回分析许可应在本人账号保存授权变更，停止进程不等于撤回。
 
-修改服务地址、模型或月额度后重启两个进程。单独修改预算不转移用途许可。共享月额度按上海时区计算，在途最多 5 项，Web 满员返回 429，后台等待可用名额。Worker 未启动时仍可保存记录和复习。超时后发送结果未知，保留用量预留和名额，作业待核对，不自动重发。详见[原型授权与恢复](07-ai-design.md#m5)。
+修改服务地址、模型、输出上限或月额度后重启 Web 和 Worker。单独修改预算不改变用途授权绑定。共享月额度按上海时区计算，在途最多 5 项，Web 满员返回 429，后台等待可用名额。Worker 未启动时仍可保存记录和复习。超时后发送结果未知，保留用量预留和名额，作业待核对，不自动重发。详见[原型授权与恢复](07-ai-design.md#m5)。
 
 以下列出后续运行目标。本机演示通过[进程开关和授权](m6-operations.md#ai)控制同济模型，不读取 `AI_MODE`。Linux 部署入口[校验配置](../backend/app/config.py)，只接受 `AI_MODE=rules`。模拟适配器只在独立测试环境装入。
 
@@ -289,6 +292,8 @@ finally { Pop-Location }
 模板发布和预算调整通过[管理员接口](06-api-design.md#api6)处理。配置或授权变化后，领取与发送前再次核对。已发送但随后撤权的结果不采纳，仍按实际发生情况核对用量。管理员不能查看私人日志或完整问答。
 
 ### 8.3 初始参数与降级
+
+当前开发期单次输入与输出合计预算 1,000,000 Token。系统为输入留出额度后调整输出上限，详见[预留与结算](07-ai-design.md#budget)。用量未明时，本机 demo 单笔可能占用近 100 万 Token，月余额不足本次预留时暂停新增付费调用。六项用途共用 15 秒超时和 32 KiB 响应体上限，下表保留分场景设计目标。
 
 | 参数 | 初始值 | 如何检查 |
 | --- | --- | --- |

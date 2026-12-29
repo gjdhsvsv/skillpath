@@ -694,7 +694,7 @@ Idempotency-Key: 36ba91c4-5840-43b4-866e-4b920413ab71
 
 ### 6.2 模型额度与降级
 
-Web 与 Worker 复用[全局并发和预留规则](03-architecture.md#jobs)。同时最多 5 个模型调用，月预算核算已用与在途预留。名额用尽时，同步目标解析返回 429 AI_BUSY，已受理的后台作业排队等待。预算耗尽、模型关闭或供应商不可用时不得自动切换供应商。
+Web 与 Worker 复用[全局并发和预留规则](03-architecture.md#jobs)。开发期单次输入与输出合计预算 1,000,000 Token，月上限 20,000,000 Token。[预留与结算](07-ai-design.md#budget)由服务端处理。5 个并发名额用尽时，目标解析返回 429 AI_BUSY，已受理的后台作业排队等待。预算耗尽、模型关闭或供应商不可用时保留手填、库内推荐和规则排程，不自动切换供应商。
 
 `GET /me/ai-activity` 和 `GET /admin/usage` 的 `usage.fallback_calls` 统计已发出但结果无效或未明的调用，按调用创建月份归属。本人查看当月，管理员可按月和账号筛选，见[降级计数](07-ai-design.md#fallback-count)。
 
@@ -702,7 +702,7 @@ Web 与 Worker 复用[全局并发和预留规则](03-architecture.md#jobs)。�
 | --- | --- |
 | 保存日志或学习活动 | 保存接口返回日志或学习记录。提取日志和分析困难分别申请，缺少分析授权不影响主操作 |
 | 用户主动要求未授权的分析 | 403 CONSENT_REQUIRED，提示核对授权，不返回私人正文 |
-| 服务关闭或预算不足 | 服务关闭返回 503 AI_DISABLED。同步预留不足返回 503 AI_BUDGET_EXHAUSTED。后台请求可能已返回 202，领取时额度不足则标记 failed，错误码 AI_BUDGET_EXHAUSTED。保留手填、库内推荐和规则排程 |
+| 服务关闭或预算不足 | 服务关闭返回 503 AI_DISABLED。缩减输出后预留仍超单次预算返回 503 AI_CALL_BUDGET_EXCEEDED，月余额不足本次预留返回 503 AI_BUDGET_EXHAUSTED。已返回 202 的后台作业若在领取时超预算，标记 failed 并记录对应错误码，不出站 |
 | 外部服务超时且结果未知 | 已受理作业转为 needs_review。同步请求返回安全错误及可查询的引用，不能假定未收费 |
 | 已撤权或来源有变化 | 不再出站，丢弃不允许采用的结果，已发生的用量按调用标识结算一次 |
 
@@ -768,7 +768,7 @@ data: {"call_id":"call_5","status":"completed"}
 | 413、415 | PAYLOAD_TOO_LARGE、UNSUPPORTED_MEDIA_TYPE | 缩小批次或改用允许格式 |
 | 422 | VALIDATION_FAILED、DEPENDENCY_CYCLE、INVALID_REFERENCE | 指明可公开的字段、导入项或环路位置，修正后重新提交 |
 | 429 | RATE_LIMITED、AI_BUSY | 限频时按 Retry-After 等待。模型名额已满时可先在本机预览，不自动重发 |
-| 500、503 | INTERNAL_ERROR、SERVICE_UNAVAILABLE、AI_DISABLED、AI_BUDGET_EXHAUSTED | 展示安全说明和追踪号，区分核心保存未确认与可跳过的 AI 能力 |
+| 500、503 | INTERNAL_ERROR、SERVICE_UNAVAILABLE、AI_DISABLED、AI_CALL_BUDGET_EXCEEDED、AI_BUDGET_EXHAUSTED | 展示安全说明和追踪号，区分核心保存未确认与可跳过的 AI 能力 |
 
 接口校验、身份与业务冲突由 FastAPI 统一异常处理器转换。HTTP 成功但候选没有匹配结果时返回空数据及理由。服务不可用和空数据分别呈现，不能让用户误以为自己的历史已经丢失。
 

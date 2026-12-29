@@ -91,6 +91,16 @@ def test_tongji_flash_uses_standard_json_and_counts_reasoning_only_once(transpor
     assert config.scope != CONFIG.scope
 
 
+def test_deepseek_output_and_reserved_input_fit_one_call(transport):
+    config = GoalProvider(model="DeepSeek-V4.1-Flash", max_output_tokens=999_453)
+    draft = GoalInput(description="图书" * 500, direction="python")
+    provider.parse_goal(draft, "synthetic-only", config)
+    body = transport.return_value.request.call_args.args[2]
+    output = json.loads(body)["max_tokens"]
+    assert 800 < output < config.max_output_tokens
+    assert provider.reservation(draft, config) == len(body) + 256 + output == 1_000_000
+
+
 def test_request_and_reservation_use_the_same_deployment_config(transport):
     config = GoalProvider(base_url="https://agi.tongji.edu.cn/test/v1", model="test-deployment")
     provider.parse_goal(DRAFT, "synthetic-only", config)

@@ -1,5 +1,6 @@
 """AI-08/09. Real reservations and settlements, synthetic adapters only."""
 
+import json
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
@@ -38,6 +39,53 @@ def goal(client, index):
         "source_ref": saved["source_ref"],
         "source_version": saved["source_version"],
     }
+
+
+@pytest.mark.parametrize("estimate", [999_999, 1_000_000, 1_000_001])
+def test_single_call_limit_and_actual_settlement(client, ready, monkeypatch, estimate):
+    (job,) = journals(client, 1)
+    monkeypatch.setattr(service_worker, "reserve_bytes", lambda _: estimate)
+    snapshots = []
+
+    def respond(_, before_post):
+        before_post()
+        snapshots.append(data(client.get(services.HISTORY))["usage"]["reserved_tokens"])
+        return services.REPLY
+
+    assert ready(respond) and not ready()
+    saved = services.result(client, job)
+    usage = data(client.get(services.HISTORY))["usage"]
+    assert usage["active"] == usage["reserved_tokens"] == 0
+    if estimate > 1_000_000:
+        assert saved["status"] == "failed" and saved["error_code"] == "AI_CALL_BUDGET_EXCEEDED"
+        assert not snapshots and usage["accounted_tokens"] == usage["calls"] == 0
+    else:
+        assert snapshots == [estimate] and saved["status"] == "succeeded"
+        assert usage["accounted_tokens"] == 150 and usage["calls"] == 1
+
+
+def test_worker_reserves_the_actual_output_parameter_and_releases_the_difference(client, ready):
+    config = replace(services.CONFIG, model="DeepSeek-V4.1-Flash", max_output_tokens=999_453)
+    client.app.state.goal_provider = config
+    services.allow(client)
+    job = services.jobs(client, services.JOURNAL)
+    pending = []
+
+    def respond(draft, before_post):
+        before_post()
+        body = draft.body(config)
+        output = json.loads(body)["max_tokens"]
+        usage = data(client.get(services.HISTORY))["usage"]
+        pending.append((len(body) + 256 + output, usage["reserved_tokens"], output))
+        return services.REPLY
+
+    assert ready(respond, config=config)
+    assert services.result(client, job)["status"] == "succeeded"
+    ((requested, reserved, output),) = pending
+    assert 800 < output < config.max_output_tokens
+    assert requested == reserved == 1_000_000
+    usage = data(client.get(services.HISTORY))["usage"]
+    assert usage["reserved_tokens"] == 0 and usage["accounted_tokens"] == 150
 
 
 def test_two_web_and_three_workers_hold_five_slots(client, ready):
