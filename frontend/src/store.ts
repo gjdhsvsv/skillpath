@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { checkPracticeTabs } from './practiceTabs'
 import { defineStore } from 'pinia'
 import { api, explain, status, type Session, type Workspace } from './api'
@@ -12,7 +12,10 @@ export const useAccount = defineStore('account', () => {
   const workspace = ref<Workspace | null>(null)
   const error = ref('')
   const busy = ref(false)
-  const locked = ref(false)
+  // Both checks pause edits. Only navigation may keep the current page visible.
+  const gate = ref<'open' | 'navigation' | 'private'>('open')
+  const locked = computed(() => gate.value !== 'open')
+  const concealed = computed(() => gate.value === 'private')
   const beforeLogout = new Set<() => Promise<boolean>>()
   let version = 0
   let latestCheck = 0
@@ -25,7 +28,7 @@ export const useAccount = defineStore('account', () => {
   function clear() {
     version++
     beforeLogout.clear()
-    locked.value = false
+    gate.value = 'open'
     session.value = null
     workspace.value = null
     error.value = ''
@@ -33,12 +36,13 @@ export const useAccount = defineStore('account', () => {
   }
 
   // Keep a live editor mounted while rechecking the same session.
-  async function revalidate(refresh = false) {
+  async function revalidate(refresh = false, reason: 'security' | 'navigation' = 'security') {
     const previous = session.value
     if (!previous) return
     const request = version
     const check = ++latestCheck
-    locked.value = true
+    gate.value = reason === 'navigation' && !locked.value && workspace.value?.account_id === previous.account.id
+      ? 'navigation' : 'private'
     error.value = ''
     try {
       const current = await api.session()
@@ -50,7 +54,10 @@ export const useAccount = defineStore('account', () => {
       }
       // Rollback keeps the same login while changing which writes are available.
       const modeChanged = JSON.stringify(current.learning_mode) !== JSON.stringify(previous.learning_mode)
-      if (modeChanged) previous.learning_mode = current.learning_mode
+      if (modeChanged) {
+        gate.value = 'private'
+        previous.learning_mode = current.learning_mode
+      }
       if (modeChanged || refresh || !workspace.value) {
         const data = await api.workspace()
         if (request !== version || check !== latestCheck) return
@@ -60,10 +67,11 @@ export const useAccount = defineStore('account', () => {
         }
         workspace.value = data
       }
-      locked.value = false
+      gate.value = 'open'
     } catch (err) {
       if (request !== version || check !== latestCheck) return
       if (status(err) !== 401) {
+        gate.value = 'private'
         error.value = explain(err)
         return
       }
@@ -96,7 +104,7 @@ export const useAccount = defineStore('account', () => {
       const authorized = !!session.value
       if (expired) clear()
       if (expired && !credentials && !authorized) return
-      if (!expired && (!credentials || authorized)) locked.value = true
+      if (!expired && (!credentials || authorized)) gate.value = 'private'
       error.value = explain(err)
     } finally {
       if (request === version) busy.value = false
@@ -144,5 +152,5 @@ export const useAccount = defineStore('account', () => {
     return request === version
   }
 
-  return { session, workspace, error, busy, locked, enter, logout, onBeforeLogout, revalidate }
+  return { session, workspace, error, busy, locked, concealed, enter, logout, onBeforeLogout, revalidate }
 })

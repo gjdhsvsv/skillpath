@@ -45,6 +45,9 @@ watch(hasLesson, shown => { if (shown) void loadSchedule() }, { immediate:true }
 const showFragments = computed(() => knownGoals.value?.length || drafts.value?.length ||
   state.value?.draft || state.value?.dismissed || state.value?.favorites.length)
 const ready = computed(() => !!state.value && !!goals.value && !!drafts.value)
+// Wait before choosing a dashboard that would immediately yield to the welcome screen.
+const decidingWelcome = computed(() => !ready.value && !goalsFailed.value && !draftsFailed.value &&
+  !discoveryFailed.value && (route.query.explore || (!readOnly.value && !showFragments.value)))
 const empty = computed(() => ready.value && !goals.value?.length && !drafts.value?.length && !state.value?.draft)
 const welcome = computed(() => !!route.query.explore ||
   (!readOnly.value && empty.value && !state.value?.dismissed && !state.value?.favorites.length))
@@ -73,6 +76,7 @@ onMounted(load)
 
 <template>
   <DiscoveryView v-if="state && welcome" embedded :initial="state" @dismissed="load" />
+  <p v-else-if="decidingWelcome" role="status">正在准备可试用的示例…</p>
   <section v-else class="discovery-home" aria-label="学习首页">
     <header>
       <h1>你好，{{ account.session?.account.username }}</h1>

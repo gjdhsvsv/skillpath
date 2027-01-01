@@ -159,12 +159,80 @@ test('保存失败可取消退出并继续编辑，明确放弃才退出', async
   expect(logout).toHaveBeenCalledOnce()
 })
 
+test('导航核对期间保留当前页面，回首页等工作台刷新完成后才恢复交互', async () => {
+  const store = signedIn()
+  const previous = store.workspace
+  const session = vi.spyOn(api, 'session').mockResolvedValue(second)
+  let finish!: (data: Workspace) => void
+  const workspace = vi.spyOn(api, 'workspace').mockReturnValue(new Promise(resolve => { finish = resolve }))
+  const check = store.revalidate(true, 'navigation')
+  expect(store.locked).toBe(true)
+  expect(store.concealed).toBe(false)
+  await vi.waitFor(() => expect(workspace).toHaveBeenCalledOnce())
+  expect(session).toHaveBeenCalledOnce()
+  expect(store.workspace).toBe(previous)
+  expect(store.locked).toBe(true)
+  expect(store.concealed).toBe(false)
+  finish({ ...empty })
+  await check
+  expect(store.workspace).not.toBe(previous)
+  expect(store.locked).toBe(false)
+  expect(store.concealed).toBe(false)
+})
+
+test('导航核对被安全检查接管后，迟到的成功响应不能显示个人内容', async () => {
+  const store = signedIn()
+  let finish!: (data: Session) => void
+  vi.spyOn(api, 'session').mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    .mockRejectedValueOnce(new Error('offline'))
+  const pending = store.revalidate(false, 'navigation')
+  const security = store.revalidate()
+  expect(store.concealed).toBe(true)
+  await security
+  finish(second)
+  await pending
+  expect(store.locked).toBe(true)
+  expect(store.concealed).toBe(true)
+  expect(store.error).toBeTruthy()
+})
+
+test('导航遇到权限收回时先遮蔽，工作台核对失败仍须锁屏', async () => {
+  const store = signedIn()
+  vi.spyOn(api, 'session').mockResolvedValue({ ...second, learning_mode: { member: true, features: [] } })
+  let fail!: (error: Error) => void
+  const workspace = vi.spyOn(api, 'workspace').mockReturnValue(new Promise((_, reject) => { fail = reject }))
+  const check = store.revalidate(false, 'navigation')
+  await vi.waitFor(() => expect(workspace).toHaveBeenCalledOnce())
+  expect(store.concealed).toBe(true)
+  fail(new Error('offline'))
+  await check
+  expect(store.concealed).toBe(true)
+  expect(store.error).toBeTruthy()
+})
+
+test('导航时会话失效或账号变更，移除旧页面和工作台', async () => {
+  const session = vi.spyOn(api, 'session').mockResolvedValueOnce(current)
+    .mockResolvedValueOnce({ ...second, csrf_token: 'replaced' })
+    .mockRejectedValueOnce({ isAxiosError: true, response: { status: 401 } })
+  const workspace = vi.spyOn(api, 'workspace')
+  for (let i = 0; i < 3; i++) {
+    const store = signedIn()
+    await store.revalidate(true, 'navigation')
+    expect(store.session).toBeNull()
+    expect(store.workspace).toBeNull()
+    expect(store.error).toBeTruthy()
+  }
+  expect(session).toHaveBeenCalledTimes(3)
+  expect(workspace).not.toHaveBeenCalled()
+})
+
 test('断网复核期间锁住原工作区，重试同一会话后恢复未保存的输入', async () => {
   const { store, save, form } = await editDraft()
   const previous = store.workspace
   vi.spyOn(api, 'session').mockRejectedValueOnce(new Error('offline')).mockResolvedValue(second)
   const check = store.revalidate()
   expect(store.locked).toBe(true)
+  expect(store.concealed).toBe(true)
   await check
   expect(store.locked).toBe(true)
   expect(store.error).toBeTruthy()

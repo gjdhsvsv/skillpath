@@ -2,6 +2,7 @@
 @import './workspace.css';
 
 :root {
+  scrollbar-gutter: stable;
   --ink: #1b221e;
   --muted: #56645c;
   --green: #2c5947;
@@ -75,6 +76,15 @@ button:disabled { opacity: .66; cursor: wait; }
 }
 svg { flex-shrink: 0; }
 .loading { display: grid; place-items: center; min-height: 90svh; color: var(--muted); }
+.nav-pending {
+  position: fixed; inset: 0 0 auto; z-index: 80; height: 3px;
+  background: var(--green); pointer-events: none; transform-origin: left;
+  animation: nav-progress 2s ease-out .18s both;
+}
+@keyframes nav-progress { from { transform: scaleX(0); } to { transform: scaleX(.9); } }
+@media (prefers-reduced-motion: reduce) {
+  .nav-pending { animation-duration: 1ms; animation-timing-function: steps(1, end); }
+}
 
 .brand {
   display: inline-flex;

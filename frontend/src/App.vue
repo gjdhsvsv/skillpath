@@ -61,18 +61,19 @@ watch(() => router.currentRoute.value.path, (path) => {
 </script>
 
 <template>
-  <div v-if="account.locked" class="loading">
+  <div v-if="account.concealed" class="loading">
     <div v-if="account.error" class="wrap retry" role="alert">
       {{ account.error }} 已隐藏个人内容，请重试以核对登录状态。
       <button class="secondary" @click="checkSession"><RefreshCw :size="16" />重试</button>
     </div>
     <p v-else role="status">正在核对登录状态…</p>
   </div>
+  <div v-else-if="account.locked" class="nav-pending" role="status" aria-label="正在切换页面"></div>
   <div v-if="!$route.name && !$route.matched.length" role="status" class="loading">正在打开 SkillPath…</div>
   <template v-else-if="$route.path === '/login'">
     <RouterView v-if="!account.locked" @signed-in="tabs?.postMessage('changed')" />
   </template>
-  <AppShell v-else-if="account.session" v-show="!account.locked" :key="account.session.account.id"
-    :inert="account.busy" @logout="signOut" />
+  <AppShell v-else-if="account.session" v-show="!account.concealed" :key="account.session.account.id"
+    :inert="account.busy || account.locked" @logout="signOut" />
   <p v-else-if="!account.locked" role="status" class="loading">正在核对登录状态…</p>
 </template>

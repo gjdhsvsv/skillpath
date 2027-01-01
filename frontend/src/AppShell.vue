@@ -52,8 +52,7 @@ function jump() {
   content.value?.focus({preventScroll:true})
   window.scrollTo({top:0})
 }
-// The session check briefly hides this shell. Restore keyboard focus only
-// for navigation initiated here, never on browser Back or a canceled edit.
+// Restore focus after menu navigation, never on browser Back or a canceled edit.
 let fromMenu = false
 function rememberClick(e: MouseEvent) {
   if (e.button || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || !(e.target instanceof Element)) return

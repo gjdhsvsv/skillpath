@@ -65,8 +65,9 @@ router.beforeEach(async (to, from) => {
   await initial
   if (from.matched.length && from.path !== '/login' && to.path !== from.path && account.session) {
     if (account.locked || account.busy) return false
-    await account.revalidate(to.path === '/workspace')
-    if (account.locked) return false
+    const owner = account.session
+    await account.revalidate(to.path === '/workspace', 'navigation')
+    if (account.locked || account.busy || (account.session && account.session !== owner)) return false
   }
   if (account.locked && !account.session) return !from.matched.length
   if (to.path !== '/login' && !account.session) {
@@ -79,7 +80,8 @@ router.beforeEach(async (to, from) => {
   if (to.path === '/admin' && account.session?.account.role !== 'admin') return '/workspace'
 })
 client.interceptors.response.use(undefined, (err) => {
-  if (account.session && !account.locked && err.config?.url !== '/auth/session' &&
+  // A pending navigation must not mask a failed private request from the current page.
+  if (account.session && !account.concealed && err.config?.url !== '/auth/session' &&
       (status(err) === 401 || err.response?.data?.error?.code === 'CSRF_INVALID')) {
     void account.revalidate().then(() => {
       if (!account.session) void router.replace('/login')
