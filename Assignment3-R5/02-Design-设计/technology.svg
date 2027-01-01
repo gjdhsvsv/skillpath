@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="568" viewBox="0 0 1080 568" role="img" aria-labelledby="technologyTitle technologyDesc">
+<title id="technologyTitle">R5 application and persistence boundaries</title><desc id="technologyDesc">Vue views issue reads and explicit writes to a FastAPI application. Server-held rollout, ownership and retry checks mediate access to separate PostgreSQL records.</desc>
+<defs><marker id="technologyEnd" viewBox="0 0 10 10" refX="8.6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#527675"/></marker></defs>
+<rect width="1080" height="568" fill="#F3F6F3" rx="16"/>
+<rect x="25" y="25" width="1030" height="100" rx="12" fill="#143938" stroke="#143938" stroke-width="1.6"/>
+<text x="47" y="65" font-family="Arial, Helvetica, sans-serif" font-size="26" font-weight="700" fill="#FFFFFF" text-anchor="start" letter-spacing="0">Vue 3  /  TypeScript</text>
+<text x="47" y="99" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="400" fill="#DDFAED" text-anchor="start" letter-spacing="0">Vue Router   ·   Pinia   ·   Axios</text>
+<text x="1033" y="65" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="700" fill="#FFFFFF" text-anchor="end" letter-spacing="0">Home     →     Lesson     →     Review</text>
+<text x="1033" y="99" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#DDFAED" text-anchor="end" letter-spacing="0">Send the goal ID and explicit action</text>
+<path d="M178 125 V184" fill="none" stroke="#527675" stroke-width="2.6" marker-end="url(#technologyEnd)"/>
+<path d="M540 125 V184" fill="none" stroke="#527675" stroke-width="2.6" marker-end="url(#technologyEnd)"/>
+<path d="M902 125 V184" fill="none" stroke="#527675" stroke-width="2.6" marker-end="url(#technologyEnd)"/>
+<text x="200" y="162" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="700" fill="#3B5557" text-anchor="start" letter-spacing="0">JSON / v1 + v2</text>
+<text x="562" y="162" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="700" fill="#3B5557" text-anchor="start" letter-spacing="0">Version checks</text>
+<text x="924" y="162" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="700" fill="#3B5557" text-anchor="start" letter-spacing="0">Retry key</text>
+<rect x="25" y="187" width="306" height="110" rx="12" fill="#FFFFFF" stroke="#B3C5C1" stroke-width="1.6"/>
+<text x="46" y="222" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700" fill="#143938" text-anchor="start" letter-spacing="0">Plan and route</text>
+<text x="46" y="255" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">Resolve intent, filters</text>
+<text x="46" y="283" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">and approved mappings.</text>
+<rect x="387" y="187" width="306" height="110" rx="12" fill="#FFFFFF" stroke="#B3C5C1" stroke-width="1.6"/>
+<text x="408" y="222" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700" fill="#143938" text-anchor="start" letter-spacing="0">Lesson and drafts</text>
+<text x="408" y="255" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">Read a position or save</text>
+<text x="408" y="283" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">a versioned edit.</text>
+<rect x="749" y="187" width="306" height="110" rx="12" fill="#FFFFFF" stroke="#B3C5C1" stroke-width="1.6"/>
+<text x="770" y="222" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700" fill="#143938" text-anchor="start" letter-spacing="0">Activity and review</text>
+<text x="770" y="255" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">Record time, mark tasks</text>
+<text x="770" y="283" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">and query history.</text>
+<path d="M178 297 V335" fill="none" stroke="#527675" stroke-width="2.6" marker-end="url(#technologyEnd)"/>
+<path d="M540 297 V335" fill="none" stroke="#527675" stroke-width="2.6" marker-end="url(#technologyEnd)"/>
+<path d="M902 297 V335" fill="none" stroke="#527675" stroke-width="2.6" marker-end="url(#technologyEnd)"/>
+<rect x="25" y="338" width="1030" height="71" rx="12" fill="#DFF1E9" stroke="#9BCDBE" stroke-width="1.6"/>
+<text x="540" y="382" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700" fill="#126558" text-anchor="middle" letter-spacing="0">FastAPI   /   Validate identity, ownership, pilot rights and write intent</text>
+<path d="M540 409 V457" fill="none" stroke="#527675" stroke-width="2.6" marker-end="url(#technologyEnd)"/>
+<text x="561" y="439" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="700" fill="#3B5557" text-anchor="start" letter-spacing="0">SQLAlchemy 2 + psycopg 3</text>
+<rect x="25" y="460" width="1030" height="82" rx="12" fill="#E6EFF8" stroke="#ADC2D8" stroke-width="1.6"/>
+<text x="45" y="495" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700" fill="#315779" text-anchor="start" letter-spacing="0">PostgreSQL 17</text>
+<text x="45" y="525" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">Alembic 0031</text>
+<text x="1032" y="495" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="700" fill="#315779" text-anchor="end" letter-spacing="0">Route nodes   ·   Group drafts   ·   Practice positions</text>
+<text x="1032" y="525" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="end" letter-spacing="0">Activities   ·   Task marks   ·   Request receipts</text>
+</svg>

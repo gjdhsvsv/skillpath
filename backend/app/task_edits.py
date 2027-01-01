@@ -15,6 +15,7 @@ from app.http import Database, Problem, Result
 from app.plans import advance
 from app.route_planner import Step, reviewed_chapters
 from app.routes import attach_task
+from app.s1 import enabled, guard_legacy_learning, member
 from app.study_options import options
 from app.week import planning_context
 from app.writes import begin_write
@@ -57,7 +58,17 @@ def _add(db: Connection, uid: int, gid: int, goal: Goal, body: EditTask, links) 
     existing = next(
         (link for link in links if link.topic_code == body.topic_id and not link.removed), None
     )
-    if existing:
+    pilot = member(db, uid)
+    if existing or (
+        pilot
+        and db.scalar(
+            text("""
+        SELECT 1 FROM route_nodes WHERE user_id=:uid AND goal_id=:gid
+        AND topic_code=:topic AND NOT removed LIMIT 1
+    """),
+            {"uid": uid, "gid": gid, "topic": body.topic_id},
+        )
+    ):
         raise state_conflict("路线已有这一知识点。已跳过的练习可以直接恢复。")
     topic = db.scalar(
         text("SELECT name FROM topics WHERE active AND code=:topic AND domain_id=:domain"),
@@ -70,15 +81,15 @@ def _add(db: Connection, uid: int, gid: int, goal: Goal, body: EditTask, links) 
         text("""
         SELECT e.from_code,t.name,CASE WHEN NOT k.needs_review THEN k.level END
         FROM topic_edges e JOIN topics t ON t.code=e.from_code
-        LEFT JOIN knowledge_status k ON k.topic_code=t.code AND k.user_id=:uid
+        LEFT JOIN knowledge_status k ON NOT :pilot AND k.topic_code=t.code AND k.user_id=:uid
         WHERE e.kind='required' AND e.to_code=:topic
     """),
-        {"uid": uid, "topic": body.topic_id},
+        {"uid": uid, "topic": body.topic_id, "pilot": pilot},
     ):
         link = next((link for link in links if link.topic_code == code and not link.skipped), None)
         if link:
             parents.append(link.task_id)
-        elif level not in ("understood", "applied"):
+        elif not pilot and level not in ("understood", "applied"):
             raise state_conflict(f"请先补充或确认前置知识「{name}」。")
     stage = db.scalar(
         text("""
@@ -98,6 +109,18 @@ def _add(db: Connection, uid: int, gid: int, goal: Goal, body: EditTask, links) 
         material=chapter.material(),
     )
     tid = attach_task(db, uid, step, parents)
+    high = max((link.ordinal for link in links), default=0)
+    if pilot:
+        high = max(
+            high,
+            db.scalar(
+                text("""
+            SELECT coalesce(max(ordinal),0) FROM route_nodes WHERE user_id=:uid AND goal_id=:gid
+        """),
+                {"uid": uid, "gid": gid},
+            )
+            or 0,
+        )
     db.execute(
         text("""
         INSERT INTO task_goals(user_id,goal_id,task_id,ordinal,stage_id) VALUES(:uid,:gid,:tid,:ordinal,:stage)
@@ -109,7 +132,7 @@ def _add(db: Connection, uid: int, gid: int, goal: Goal, body: EditTask, links) 
             "gid": gid,
             "tid": tid,
             "stage": stage,
-            "ordinal": max((link.ordinal for link in links), default=0) + 1,
+            "ordinal": high + 1,
         },
     )
 
@@ -153,8 +176,19 @@ def _edit(db: Connection, uid: int, gid: int, body: EditTask, links) -> None:
         raise Problem(404, "NOT_FOUND", "找不到这项任务。")
     # A different goal can finish a shared task while this link is skipped.
     # Restoring the link must not recreate the record or charge the time again.
-    if target.state == "completed" and not (
-        body.action == "restore" and target.skipped and not target.needs_review
+    explicit_skip = (
+        body.action in {"skip", "restore"}
+        and enabled(db, uid, "s6_extension")
+        and db.scalar(
+            text("""SELECT 1 FROM route_nodes n JOIN route_task_progress() p ON p.node_id=n.id
+           WHERE n.user_id=:uid AND n.goal_id=:gid AND n.task_id=:tid AND NOT p.needs_review"""),
+            {"uid": uid, "gid": gid, "tid": target.task_id},
+        )
+    )
+    if (
+        target.state == "completed"
+        and not explicit_skip
+        and not (body.action == "restore" and target.skipped and not target.needs_review)
     ):
         raise state_conflict("已完成的练习保留在原位置。")
     params = {"uid": uid, "gid": gid, "tid": target.task_id}
@@ -181,6 +215,23 @@ def _edit(db: Connection, uid: int, gid: int, body: EditTask, links) -> None:
             raise state_conflict("请在同一阶段内与尚未完成的任务交换顺序。")
         order = {link.task_id: link.ordinal for link in links if not link.removed}
         order[target.task_id], order[dest.task_id] = dest.ordinal, target.ordinal
+        if member(db, uid):
+            # Temporary visits may jump over a gap. A permanent swap must also
+            # respect edges whose other endpoint has no executable task yet.
+            graph = db.execute(
+                text("""
+                SELECT a.task_id,a.ordinal,a.title,b.task_id,b.ordinal,b.title
+                  FROM route_edges e
+                  JOIN route_nodes a ON a.id=e.before_id
+                  JOIN route_nodes b ON b.id=e.after_id
+                 WHERE e.user_id=:uid AND e.goal_id=:gid AND NOT a.removed AND NOT b.removed
+                   AND (a.task_id IN (:tid,:dest) OR b.task_id IN (:tid,:dest))
+            """),
+                {**params, "dest": dest.task_id},
+            )
+            for a, before_pos, before_title, b, after_pos, after_title in graph:
+                if order.get(a, before_pos) >= order.get(b, after_pos):
+                    raise state_conflict(f"「{before_title}」必须在「{after_title}」之前。")
         edges = db.execute(
             text("""
             SELECT before_id,after_id FROM task_links WHERE user_id=:uid
@@ -204,6 +255,10 @@ def _edit(db: Connection, uid: int, gid: int, body: EditTask, links) -> None:
     skip = body.action != "restore"
     if skip == target.skipped and body.action != "remove":
         raise state_conflict("任务状态已经变化，请刷新路线。")
+    # The graph is advisory for the pilot. Removing a referenced task is
+    # still guarded, but a learner may skip a step without skipping its children.
+    if body.action in ("skip", "restore") and member(db, uid):
+        deps = []
     for before, after in deps:
         if skip and before == target.task_id and after in by_id and not by_id[after].skipped:
             raise state_conflict(f"「{by_id[after].title}」需要这项前置练习，请先调整后续任务。")
@@ -227,6 +282,43 @@ def _edit(db: Connection, uid: int, gid: int, body: EditTask, links) -> None:
     )
 
 
+def _sync_nodes(db: Connection, uid: int, gid: int) -> None:
+    """Keep graph identifiers, explicit choices and notes through v1 link edits."""
+    args = {"uid": uid, "gid": gid}
+    db.execute(
+        text("""
+        INSERT INTO route_nodes(user_id,goal_id,task_id,stage_id,ordinal,topic_code,title,
+                                item_code,material_version,skipped,removed)
+        SELECT l.user_id,l.goal_id,t.id,l.stage_id,l.ordinal,t.topic_code,t.title,t.item_code,
+               r.version,l.skipped,l.removed FROM task_goals l
+          JOIN route_heads h ON (h.user_id,h.goal_id)=(l.user_id,l.goal_id)
+          JOIN tasks t ON (t.user_id,t.id)=(l.user_id,l.task_id)
+          LEFT JOIN resource_items i ON i.code=t.item_code
+          LEFT JOIN resources r ON r.code=i.resource_code
+         WHERE l.user_id=:uid AND l.goal_id=:gid AND l.stage_id IS NOT NULL AND t.topic_code IS NOT NULL
+        ON CONFLICT (user_id,goal_id,task_id) DO UPDATE
+        SET skipped=EXCLUDED.skipped,removed=EXCLUDED.removed,ordinal=EXCLUDED.ordinal
+    """),
+        args,
+    )
+    db.execute(
+        text("""
+        INSERT INTO route_edges(user_id,goal_id,before_id,after_id)
+        SELECT a.user_id,a.goal_id,a.id,b.id FROM route_nodes a
+          JOIN task_links e ON (e.user_id,e.before_id)=(a.user_id,a.task_id)
+          JOIN route_nodes b ON (b.user_id,b.goal_id,b.task_id)=(a.user_id,a.goal_id,e.after_id)
+         WHERE a.user_id=:uid AND a.goal_id=:gid ON CONFLICT DO NOTHING
+    """),
+        args,
+    )
+    db.execute(
+        text("""
+        UPDATE route_heads SET version=version+1 WHERE user_id=:uid AND goal_id=:gid
+    """),
+        args,
+    )
+
+
 @router.post("/goals/{goal_id}/tasks")
 def edit(
     goal_id: UUID,
@@ -240,6 +332,7 @@ def edit(
     lock_current(db, request, current)
     write = begin_write(request, response, db, uid, body)
     if not write.replay:
+        guard_legacy_learning(db, uid)
         planning_context(db, uid, write=True)
         gid, goal = owned_goal(db, uid, goal_id, lock=True)
         if body.version != goal.version:
@@ -251,6 +344,8 @@ def edit(
             _add(db, uid, gid, goal, body, links)
         else:
             _edit(db, uid, gid, body, links)
+        if member(db, uid):
+            _sync_nodes(db, uid, gid)
         db.execute(
             text("""
             UPDATE goals SET version=version+1,updated_at=now() WHERE user_id=:uid AND id=:gid

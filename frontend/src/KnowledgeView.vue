@@ -5,20 +5,38 @@ import { ExternalLink, Search, X } from '@lucide/vue'
 import KnowledgeMap from './KnowledgeMap.vue'
 import { explain } from './api'
 import { requestWriter, type Goal } from './learning'
-import { levels, read, type Graph, type Level, type Topic, type TopicDetail } from './progress'
+import { firstTopic, levels, read, topicCaption, type Graph, type Level, type Topic, type TopicDetail } from './progress'
 import { useAccount } from './store'
+import { findHistory, hitLabel, parseScope, useLiveSearch, type Matches } from './historySearch'
 
 const route = useRoute()
 const router = useRouter()
 const account = useAccount()
-const write = requestWriter(account.session!.csrf_token)
+const token = account.session!.csrf_token
+const write = requestWriter(token)
+const mark = requestWriter(token, '/api/v2')
 const goals = ref<Goal[]>([])
 const graph = ref<Graph>({ nodes: [], edges: [] })
+const member = computed(() => !!account.session?.learning_mode?.member)
+const searchable = computed(() => !!account.session?.learning_mode?.features.includes('s5_history'))
+const historyItems = ref<Matches>()
+const from = ref('')
+const through = ref('')
+const currentRange = computed(() => ({start:from.value||undefined,end:through.value||undefined,
+  goal_id:goalId.value||undefined,topic_id:focused.value?.id}))
+const setExpiry = useLiveSearch(() => { if (searchable.value) void load() })
+// A previously open browser may receive its first facts-only graph before
+// the next session refresh. Do not fall back to the old editor in that case.
+const facts = computed(() => member.value || graph.value.nodes[0]?.marked !== undefined)
+const canMark = computed(() => member.value && account.session?.learning_mode?.features.includes('resume_v2'))
 const topicList = ref<HTMLElement>()
+const topicTitle = ref<HTMLElement>()
+const reopen = ref<HTMLButtonElement>()
+let openingTopic: string | undefined
 const focused = ref<TopicDetail>()
 const goalId = computed(() => typeof route.query.goal_id === 'string' ? route.query.goal_id : '')
 const q = ref('')
-const filter = ref<Level | 'review' | 'check' | ''>('')
+const filter = ref<Level | 'review' | 'check' | 'marked' | ''>('')
 const listing = ref(false)
 const checking = ref(false)
 const detailOpen = ref(true)
@@ -41,6 +59,7 @@ const filtered = computed(() => {
   const search = q.value.trim().toLowerCase()
   return graph.value.nodes.filter(t => {
     if (search && ![t.id, t.name, t.description].some(s => s.toLowerCase().includes(search))) return false
+    if (facts.value) return !filter.value || filter.value === 'marked' && !!t.marked
     if (filter.value === 'review') return t.review_requested
     if (filter.value === 'check') return t.needs_review
     return !filter.value || filter.value === t.level
@@ -75,9 +94,20 @@ const prerequisites = computed(() => {
   }
   return topics
 })
-const revisit = (t: Topic) => t.needs_review || t.review_requested || !['understood', 'applied'].includes(t.level)
-const suggestion = computed(() => prerequisites.value.find(revisit))
+const revisit = (t: Topic) => t.needs_review || t.review_requested || !t.level || !['understood', 'applied'].includes(t.level)
+const suggestion = computed(() => facts.value ? undefined : prerequisites.value.find(revisit))
 const last = computed(() => focused.value?.records[0])
+function showDetail() {
+  detailOpen.value = true
+  void nextTick(() => topicTitle.value?.focus())
+}
+function closeDetail() {
+  detailOpen.value = false
+  void nextTick(() => {
+    const selected = topicList.value?.querySelector<HTMLButtonElement>('button[aria-pressed=true]')
+    ;(selected ?? reopen.value)?.focus()
+  })
+}
 function focusGraph() {
   q.value = filter.value = ''
   listing.value = false
@@ -99,8 +129,14 @@ async function load() {
   const ticket = ++generation
   issue.value = ''
   ready.value = false
+  historyItems.value = undefined
   const scope = { goal_id: goalId.value || undefined }
   try {
+    if (searchable.value) {
+      const range = parseScope(route.query)
+      from.value = range.start || ''
+      through.value = range.end || ''
+    }
     const [list, map] = await Promise.all([read<Goal[]>('/goals'), read<Graph>('/knowledge/graph', scope)])
     if (generation !== ticket) return
     goals.value = list
@@ -109,10 +145,20 @@ async function load() {
     // A stale link must never turn an assessment into a write on a different topic.
     const id = route.query.topic_id !== undefined
       ? map.nodes.find(t => t.id === route.query.topic_id)?.id
-      : map.nodes.find(t => t.needs_review)?.id ?? map.nodes.find(t => t.level === 'struggling')?.id
-        ?? map.nodes.find(t => t.level === 'learning')?.id ?? middle ?? map.nodes[0]?.id
-    const detail = id ? await read<TopicDetail>('/knowledge/topics/' + id, scope) : undefined
+      : firstTopic(map.nodes, middle, facts.value)
+    const since = performance.now()
+    const [detail,items] = await Promise.all([
+      id ? read<TopicDetail>('/knowledge/topics/' + id, scope) : undefined,
+      searchable.value ? findHistory(token,{...scope,topic_id:id,facets:true,start:from.value || undefined,end:through.value || undefined}) : undefined,
+    ])
     if (generation !== ticket) return
+    if (items) {
+      setExpiry(items,since)
+      historyItems.value = items
+      const counts = (code:string) => items.facets?.[code] || {total:0,record:0,note:0,bookmark:0,outcome:0}
+      for (const t of graph.value.nodes) t.counts = counts(t.id)
+      if (detail) detail.counts = counts(detail.id)
+    }
     focused.value = detail
     level.value = detail?.level ?? 'unknown'
     review.value = detail?.review_requested ?? false
@@ -120,9 +166,17 @@ async function load() {
     reason.value = ''
     selected.value = []
     ready.value = true
-  } catch (err) { if (generation === ticket) issue.value = explain(err) }
+    if (openingTopic && detail?.id === openingTopic) {
+      openingTopic = undefined
+      showDetail()
+    }
+  } catch (err) {
+    if (generation === ticket) openingTopic = undefined
+    if (generation === ticket) issue.value = err instanceof Error && !('isAxiosError' in err) ? err.message : explain(err)
+  }
 }
-watch(() => route.fullPath, () => {
+watch([() => route.fullPath, member, searchable], () => {
+  if (openingTopic !== route.query.topic_id) openingTopic = undefined
   if (route.query.topic_id !== undefined) listing.value = false
   notice.value = q.value = filter.value = ''
   checking.value = false
@@ -152,15 +206,20 @@ function navigate(id?: string, goal = goalId.value) {
     focusGraph()
     checking.value = false
     if (id === focused.value?.id && id === route.query.topic_id) {
-      void nextTick(() => document.getElementById('topic-title')?.focus())
+      showDetail()
       return
     }
   }
-  void router.replace({ path:'/knowledge', query: { topic_id:id, goal_id:goal || undefined } })
+  openingTopic = id
+  void router.replace({ path:'/knowledge', query: { topic_id:id, goal_id:goal || undefined,
+    start:from.value||undefined,end:through.value||undefined } })
+}
+function applyRange() {
+  void router.replace({path:'/knowledge',query:{...currentRange.value,topic_id:focused.value?.id}})
 }
 async function save() {
   const topic = focused.value
-  if (!topic || busy.value || !reason.value.trim()) return
+  if (facts.value || !topic || busy.value || !reason.value.trim()) return
   busy.value = true
   notice.value = issue.value = ''
   try {
@@ -171,6 +230,25 @@ async function save() {
     notice.value = result.data.data.needs_review ? '新依据已保留。与原判断不一致，请核对后确认。' : '知识判断已记录，已确认的路线保持不变。'
     await load()
   } catch (err) { issue.value = explain(err) }
+  finally { busy.value = false }
+}
+async function toggleMark() {
+  const topic = focused.value
+  if (!canMark.value || !topic || busy.value || account.session?.csrf_token !== token) return
+  const ticket = generation
+  busy.value = true
+  notice.value = issue.value = ''
+  try {
+    const { data: { data: value } } = await mark<Topic>(
+      'put', '/knowledge/topics/' + encodeURIComponent(topic.id) + '/revisit', { marked: !topic.marked },
+    )
+    if (ticket !== generation || account.session?.csrf_token !== token || value.id !== topic.id) return
+    const changed = { marked: value.marked, marked_at: value.marked_at }
+    Object.assign(topic, changed)
+    const point = nodes.value.get(topic.id)
+    if (point) Object.assign(point, changed)
+    notice.value = value.marked ? '已加入“想再看”，可在图谱中筛选。' : '已取消标记。'
+  } catch (err) { if (ticket === generation) issue.value = explain(err) }
   finally { busy.value = false }
 }
 </script>
@@ -190,7 +268,7 @@ async function save() {
       </div>
       <div class="map-tools">
         <button class="primary" :disabled="!ready || !focused || busy"
-          :aria-expanded="checking && !showList" @click="checkPrerequisites">检查前置知识</button>
+          :aria-expanded="checking && !showList" @click="checkPrerequisites">{{ facts ? '查看前置知识' : '检查前置知识' }}</button>
         <label class="topic-search">
           <Search :size="18" aria-hidden="true" />
           <input v-model="q" type="search" placeholder="搜索知识点" aria-label="查找知识点" :disabled="busy"
@@ -198,6 +276,12 @@ async function save() {
         </label>
       </div>
     </div>
+    <form v-if="searchable" class="topic-range" @submit.prevent="applyRange">
+      <label>开始日期 <input v-model="from" type="date" /></label>
+      <label>结束日期 <input v-model="through" type="date" /></label>
+      <button class="secondary">按日期查看</button>
+      <RouterLink class="study-link" to="/knowledge">全部知识与日期</RouterLink>
+    </form>
     <div class="map-tabs" role="group" aria-label="图谱视图">
       <button :aria-pressed="showList && !goalId" :disabled="busy" @click="browse('')">全局知识</button>
       <button :aria-pressed="showList && !!goalId" :disabled="busy || !currentGoal"
@@ -211,7 +295,11 @@ async function save() {
         <div class="map-panel guide-detail">
           <div class="map-heading">
             <h2>{{ showList ? '知识点列表' : focused?.name + '附近的知识' }}</h2>
-            <select v-model="filter" aria-label="筛选状态">
+            <select v-if="facts" v-model="filter" aria-label="筛选个人标记">
+              <option value="">全部知识点</option>
+              <option value="marked">想再看</option>
+            </select>
+            <select v-else v-model="filter" aria-label="筛选状态">
               <option value="">筛选状态</option>
               <option v-for="(label, key) in levels" :key="key" :value="key">{{ label }}</option>
               <option value="check">待复核</option><option value="review">待复习</option>
@@ -220,13 +308,14 @@ async function save() {
           <template v-if="!showList && focused">
             <section v-if="checking" class="prerequisites" aria-label="前置知识检查">
               <p v-if="!prerequisites.length">当前范围内没有必要前置。</p>
+              <p v-else-if="facts">有 {{ prerequisites.length }} 个相关前置知识点，可以按需要查阅。</p>
               <p v-else>本范围内共 {{ prerequisites.length }} 项必要前置，建议回顾 {{ prerequisites.filter(revisit).length }} 项。</p>
               <div v-for="t in prerequisites" :key="t.id" class="map-heading">
-                <button class="study-link" @click="navigate(t.id)">{{ t.name }} · {{ levels[t.level] }}{{ t.needs_review ? ' · 待复核' : '' }}{{ t.review_requested ? ' · 待复习' : '' }}</button>
-                <RouterLink v-if="revisit(t)" class="study-link" :to="{path:'/resources',query:{topic_id:t.id}}">找补学材料</RouterLink>
+                <button class="study-link" @click="navigate(t.id)">{{ t.name }}<template v-if="topicCaption(t, facts)"> · {{ topicCaption(t, facts) }}</template></button>
+                <RouterLink v-if="facts || revisit(t)" class="study-link" :to="{path:'/resources',query:{topic_id:t.id,goal_id:goalId || undefined}}">{{ facts ? '查看材料' : '找补学材料' }}</RouterLink>
               </div>
             </section>
-            <KnowledgeMap :previous="previous" :current="focused" :next="next" @select="navigate" />
+            <KnowledgeMap :previous="previous" :current="focused" :next="next" :facts="facts" @select="navigate" />
           </template>
           <div v-else class="map-heading list-info">
             <span>{{ filtered.length }} 个知识点</span>
@@ -234,66 +323,123 @@ async function save() {
           </div>
         </div>
         <div class="map-directory" :class="{ listing: showList }">
-          <button v-if="!detailOpen && focused" class="study-link" @click="detailOpen = true">查看「{{ focused.name }}」详情</button>
+          <button v-if="!detailOpen && focused" ref="reopen" class="study-link" @click="showDetail">查看「{{ focused.name }}」详情</button>
           <div v-if="!showList && related.length && focused" class="guide-line">
             <button v-for="e in related" :key="e.source + e.target + e.kind" class="study-link"
               @click="navigate(e.source === focused.id ? e.target : e.source)">
               {{ e.kind === 'contains' && e.target === focused.id ? '属于' : relation[e.kind] }} · {{ name(e.source === focused.id ? e.target : e.source) }}
             </button>
           </div>
-          <p v-if="goalId" class="guide-note">图中仅显示本目标涉及的知识。知识判断属于个人，可供其他目标复用。</p>
+          <p v-if="goalId" class="guide-note">图中仅显示本目标涉及的知识。{{ facts ? '“想再看”标记可在全部知识中找回。' : '知识判断属于个人，可供其他目标复用。' }}</p>
           <h2 v-if="!showList">知识点列表</h2>
           <div ref="topicList" class="guide-list" aria-label="知识点列表">
             <button v-for="t in filtered" :key="t.id" :aria-pressed="t.id === focused?.id" @click="navigate(t.id)">
-              <span>{{ t.name }}<small>{{ levels[t.level] }}{{ t.needs_review ? ' · 待复核' : '' }}{{ t.review_requested ? ' · 待复习' : '' }}</small></span>
+              <span>{{ t.name }}<small v-if="topicCaption(t, facts)">{{ topicCaption(t, facts) }}</small></span>
             </button>
             <p v-if="!filtered.length" class="guide-note">未匹配到知识点。</p>
           </div>
         </div>
       </div>
-      <div v-show="detailOpen" class="map-column" @keydown.esc="detailOpen = false">
+      <div v-show="detailOpen" class="map-column" @keydown.esc="closeDetail">
         <p v-if="!focused" class="guide-detail" role="status">
-          这个知识点可能已合并、停用，或不在当前范围内。请从列表重新选择，再填写判断。
+          这个知识点可能已合并、停用，或不在当前范围内。请从列表重新选择{{ facts ? '。' : '，再填写判断。' }}
         </p>
         <article v-else class="guide-detail overview">
           <div class="map-heading">
-            <h2 id="topic-title" tabindex="-1">{{ focused.name }}</h2>
-            <button class="close" aria-label="关闭知识详情" @click="detailOpen = false"><X :size="21" /></button>
+            <h2 id="topic-title" ref="topicTitle" tabindex="-1">{{ focused.name }}</h2>
+            <button class="close" aria-label="关闭知识详情" @click="closeDetail"><X :size="21" /></button>
           </div>
-          <div class="indicators">
+          <div v-if="facts" class="mark-choice">
+            <button class="secondary" :disabled="!canMark || busy" :aria-pressed="!!focused.marked" @click="toggleMark">
+              {{ focused.marked ? '取消“想再看”' : '想再看' }}
+            </button>
+            <p class="guide-note">{{ canMark ? '个人标记不会添加任务或提醒。' : '目前仅可查看已有标记。' }}</p>
+            <p v-if="notice" role="status">{{ notice }}</p>
+          </div>
+          <div v-else-if="focused.level" class="indicators">
             <span :class="{ warning: focused.level === 'struggling' }">{{ levels[focused.level] }}</span>
             <span v-if="focused.needs_review" class="warning">待复核</span>
             <span v-if="focused.review_requested">待复习</span>
           </div>
           <p>{{ focused.description }}</p>
-          <section class="summary">
+          <section v-if="searchable && historyItems" class="summary">
+            <h3>{{ focused.counts?.total ? '相关内容 · '+focused.counts.total : '暂无相关记录' }}</h3>
+            <p v-if="focused.counts?.total || focused.marked">{{ topicCaption(focused,true) }}</p>
+            <div class="detail-actions">
+              <RouterLink v-if="focused.counts?.note" class="study-link"
+                :to="{path:'/search',query:{...currentRange,kind:'note'}}">查看笔记与订正</RouterLink>
+              <RouterLink v-if="focused.counts?.outcome" class="study-link"
+                :to="{path:'/search',query:{...currentRange,kind:'outcome'}}">查看作品</RouterLink>
+              <RouterLink v-if="focused.counts?.bookmark" class="study-link"
+                :to="{path:'/search',query:{...currentRange,kind:'bookmark'}}">查看收藏</RouterLink>
+              <RouterLink class="study-link" :to="{path:'/search',query:currentRange}">检索这一步</RouterLink>
+            </div>
+          </section>
+          <section v-else class="summary">
             <h3 v-if="last">上次学习 · {{ last.local_day }}</h3>
-            <h3 v-else>学习依据</h3>
+            <h3 v-else>{{ facts ? '学习记录' : '学习依据' }}</h3>
             <p v-if="last">{{ last.title }}{{ last.feeling ? ' · ' + last.feeling : '' }}</p>
-            <p v-else-if="focused.evidence.length">{{ focused.evidence[0].reason }}</p>
+            <p v-else-if="facts">还没有关联的学习记录。</p>
+            <p v-else-if="focused.evidence?.length">{{ focused.evidence[0].reason }}</p>
             <p v-else>还没有关联记录，可先登记已有经验。</p>
             <RouterLink class="study-link" :to="{path:'/records',query:{goal_id: goalId || undefined}}">查看学习记录</RouterLink>
           </section>
           <section class="summary">
             <template v-if="suggestion">
               <h3>可以先回顾「{{ suggestion.name }}」</h3>
-              <p class="guide-note">{{ levels[suggestion.level] }} · 约 {{ suggestion.minutes }} 分钟</p>
+              <p class="guide-note">{{ suggestion.level && levels[suggestion.level] }} · 约 {{ suggestion.minutes }} 分钟</p>
             </template>
             <template v-else>
               <h3>{{ focused.materials.length ? '相关材料 · '+focused.materials[0].title : '查看相关学习材料' }}</h3>
               <p class="guide-note">{{ focused.materials[0]?.resource_title || focused.domain_id }} · 难度 {{ focused.difficulty }} / 5 · 约 {{ focused.minutes }} 分钟</p>
             </template>
             <div class="detail-actions">
-              <RouterLink class="primary" :to="{path:'/resources',query:{topic_id:suggestion?.id ?? focused.id}}">{{ suggestion ? '查找补学材料' : '查看学习材料' }}</RouterLink>
+              <RouterLink class="primary" :to="{path:'/resources',query:{topic_id:suggestion?.id ?? focused.id,goal_id:goalId || undefined}}">{{ suggestion ? '查找补学材料' : '查看学习材料' }}</RouterLink>
               <RouterLink class="secondary" to="/calendar">查看学习日历</RouterLink>
-              <button class="study-link" @click="editor?.focus()">修改掌握状态</button>
+              <button v-if="!facts" class="study-link" @click="editor?.focus()">修改掌握状态</button>
               <button class="study-link" @click="associations?.focus()">查看关联目标</button>
             </div>
           </section>
         </article>
         <article v-if="focused" class="guide-detail assessment">
           <p class="caption">{{ focused.domain_id }} · 难度 {{ focused.difficulty }} / 5 · 约 {{ focused.minutes }} 分钟</p>
-          <section class="guide-part">
+          <section v-if="searchable && historyItems" class="guide-part">
+            <h3>最近关联的内容</h3>
+            <p v-if="!historyItems.items.length" class="guide-note">暂无相关记录</p>
+            <ol v-else class="guide-rows">
+              <li v-for="entry in historyItems.items.slice(0,6)" :key="entry.key">
+                <div class="topic-result">
+                  <RouterLink class="study-link" :to="{path:'/search',query:{...currentRange,item:entry.key}}">
+                    {{ hitLabel(entry) }} · {{ entry.title }}
+                  </RouterLink>
+                  <small>{{ entry.day }} · {{ entry.body?.slice(0,72) }}</small>
+                </div>
+              </li>
+            </ol>
+          </section>
+          <section v-else-if="facts" class="guide-part">
+            <h3>学过的内容</h3>
+            <ol v-if="focused.records.length" class="guide-rows">
+              <li v-for="entry in focused.records" :key="entry.id">
+                <div><strong>{{ entry.title }}</strong>
+                  <small>{{ entry.local_day }}<template v-if="entry.feeling"> · {{ entry.feeling }}</template></small>
+                </div>
+              </li>
+            </ol>
+            <p v-else class="guide-note">可以先浏览材料，有需要时再记录。</p>
+            <details v-if="focused.history && (focused.history.status || focused.history.evidence.length)">
+              <summary>过去的自评与原话</summary>
+              <p class="guide-note">以下为过去填写的内容，仅供回顾。</p>
+              <p v-if="focused.history.status">当时的自评 · {{ levels[focused.history.status.level] }} · {{ new Date(focused.history.status.updated_at).toLocaleString() }}</p>
+              <ol class="guide-rows">
+                <li v-for="entry in focused.history.evidence" :key="entry.id">
+                  <div><strong>{{ entry.reason }}</strong>
+                    <small>{{ new Date(entry.created_at).toLocaleString() }} · {{ levels[entry.level] }} · 可查看 {{ entry.evidence_refs.length }} 条引用</small></div>
+                </li>
+              </ol>
+            </details>
+          </section>
+          <section v-else-if="focused.level && focused.evidence" class="guide-part">
             <h3>我的判断 · {{ levels[focused.level] }}</h3>
             <p v-if="notice" class="study-banner" role="status">{{ notice }}</p>
             <p v-if="focused.needs_review" class="study-alert" role="status">依据有变化，原判断暂时保留。可以稍后再复核。</p>
@@ -333,7 +479,7 @@ async function save() {
                 <span v-else>{{ m.title }} · {{ m.location || '线下材料' }}</span>
               </li>
             </ol>
-            <RouterLink class="study-link" :to="{path:'/resources',query:{topic_id:focused.id}}">在资源库中查看</RouterLink>
+            <RouterLink class="study-link" :to="{path:'/resources',query:{topic_id:focused.id,goal_id:goalId || undefined}}">在资源库中查看</RouterLink>
           </section>
         </article>
       </div>
@@ -386,6 +532,9 @@ async function save() {
 .close { display: grid; place-items: center; width: 44px; height: 44px; margin-block: -6px; color: var(--muted); }
 .close:hover { color: var(--green); background: var(--soft); }
 .indicators { margin: 16px 0 24px; }
+.mark-choice { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin: 16px 0; }
+.mark-choice [aria-pressed=true] { background: var(--soft); color: var(--green); }
+.mark-choice [role=status] { flex-basis: 100%; color: var(--green); }
 .indicators span { padding: 3px 10px; background: var(--soft); color: var(--green); border-radius: 4px; font-weight: 600; }
 .indicators span + span { background: var(--paper); color: var(--muted); }
 .indicators .warning { color: var(--amber); background: var(--amber-soft); }
@@ -423,4 +572,7 @@ async function save() {
   .knowledge .section-title > :first-child { width: 100%; }
   .scope select { max-width: calc(100% - 90px); flex: 0 1 auto; }
 }
+.topic-range {display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:0 0 18px;color:var(--muted);font-size:var(--text-aux)}
+.topic-range input {max-width:165px;min-height:40px;margin-left:4px;border-radius:8px;border:1px solid var(--border);padding:7px 10px;color:var(--ink);background:var(--surface)}
+.topic-result {display:grid;min-width:0;overflow-wrap:anywhere;gap:5px}
 </style>

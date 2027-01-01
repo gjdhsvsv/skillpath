@@ -10,6 +10,7 @@ import CalendarView from './CalendarView.vue'
 import RecordsView from './RecordsView.vue'
 import { client, status } from './api'
 import { useAccount } from './store'
+import { afterLogin, rememberBookmark } from './lesson'
 import './style.css'
 import './study.css'
 import './guide.css'
@@ -21,11 +22,14 @@ const router = createRouter({
     { path: '/login', component: LoginView },
     { path: '/home', redirect: '/workspace' },
     { path: '/workspace', component: WorkspaceView, meta: { title: '学习首页' } },
+    { path: '/explore', component: () => import('./DiscoveryView.vue'), meta: { title: '探索方向' } },
     { path: '/profile', component: () => import('./AccountView.vue'), meta: { title: '学习档案' } },
     { path: '/settings', component: () => import('./AccountView.vue'), meta: { title: '个人设置' } },
     { path: '/analysis', component: () => import('./AnalysisView.vue'), meta: { title: '学习分析' } },
     { path: '/calendar', component: CalendarView },
     { path: '/records', component: RecordsView },
+    { path: '/history', component: () => import('./HistoryView.vue'), meta: { title: '学习回顾' } },
+    { path: '/search', component: () => import('./SearchView.vue'), meta: { title: '检索学习内容' } },
     { path: '/exercises', component: ExercisesView },
     { path: '/goals', component: () => import('./GoalsView.vue'), meta: { title: '全部目标' } },
     { path: '/knowledge', component: () => import('./KnowledgeView.vue'), meta: { title: '知识图谱' } },
@@ -36,7 +40,9 @@ const router = createRouter({
     { path: '/services', component: () => import('./ServicesView.vue'), meta: { title: 'AI 授权与活动' } },
     { path: '/privacy', component: () => import('./PrivacyView.vue'), meta: { title: '数据与回收站' } },
     { path: '/admin', component: () => import('./AdminView.vue'), meta: { title: '管理中心' } },
-    { path: '/goals/new', component: GoalView, meta: { title: '新建学习目标' } },
+    { path: '/goals/new', component: () => import('./GoalStart.vue'), meta: { title: '新建学习目标' } },
+    { path: '/goals/:id/learn', component: () => import('./LessonView.vue'), meta: { title: '步骤学习' } },
+    { path: '/goals/:id/review', component: () => import('./LessonReview.vue'), meta: { title: '目标回看' } },
     { path: '/goals/:id', component: GoalView },
     { path: '/:pathMatch(.*)*', redirect: '/workspace' },
   ],
@@ -63,8 +69,13 @@ router.beforeEach(async (to, from) => {
     if (account.locked) return false
   }
   if (account.locked && !account.session) return !from.matched.length
-  if (to.path !== '/login' && !account.session) return '/login'
-  if (to.path === '/login' && account.session) return '/workspace'
+  if (to.path !== '/login' && !account.session) {
+    rememberBookmark(to.path, to.query, to.hash)
+    return '/login'
+  }
+  if (to.path === '/login' && account.session) return afterLogin()
+  if (to.path === '/explore' && !account.session?.learning_mode?.member) return '/goals/new'
+  if (['/history','/search'].includes(to.path) && !account.session?.learning_mode?.member) return '/workspace'
   if (to.path === '/admin' && account.session?.account.role !== 'admin') return '/workspace'
 })
 client.interceptors.response.use(undefined, (err) => {

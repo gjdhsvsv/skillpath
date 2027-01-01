@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import { checkPracticeTabs } from './practiceTabs'
 import { defineStore } from 'pinia'
 import { api, explain, status, type Session, type Workspace } from './api'
 
@@ -12,20 +13,18 @@ export const useAccount = defineStore('account', () => {
   const error = ref('')
   const busy = ref(false)
   const locked = ref(false)
-  let beforeLogout: (() => Promise<boolean>) | undefined
+  const beforeLogout = new Set<() => Promise<boolean>>()
   let version = 0
   let latestCheck = 0
 
   function onBeforeLogout(guard: () => Promise<boolean>) {
-    beforeLogout = guard
-    return () => {
-      if (beforeLogout === guard) beforeLogout = undefined
-    }
+    beforeLogout.add(guard)
+    return () => { beforeLogout.delete(guard) }
   }
 
   function clear() {
     version++
-    beforeLogout = undefined
+    beforeLogout.clear()
     locked.value = false
     session.value = null
     workspace.value = null
@@ -49,7 +48,10 @@ export const useAccount = defineStore('account', () => {
         error.value = '登录状态已变化，请重新登录。'
         return
       }
-      if (refresh || !workspace.value) {
+      // Rollback keeps the same login while changing which writes are available.
+      const modeChanged = JSON.stringify(current.learning_mode) !== JSON.stringify(previous.learning_mode)
+      if (modeChanged) previous.learning_mode = current.learning_mode
+      if (modeChanged || refresh || !workspace.value) {
         const data = await api.workspace()
         if (request !== version || check !== latestCheck) return
         if (data.account_id !== previous.account.id) {
@@ -104,11 +106,25 @@ export const useAccount = defineStore('account', () => {
   async function logout() {
     const token = session.value?.csrf_token
     if (!token || busy.value || locked.value) return false
-    if (beforeLogout) {
+    if (beforeLogout.size) {
       const owner = version
       busy.value = true
       try {
-        if (!(await beforeLogout()) || owner !== version || locked.value) return false
+        for (const guard of [...beforeLogout]) {
+          if (!(await guard()) || owner !== version || locked.value) return false
+        }
+      } finally {
+        if (owner === version) busy.value = false
+      }
+    }
+    const free = checkPracticeTabs()
+    if (free) {
+      const owner = version
+      busy.value = true
+      try {
+        const ready = await free
+        if (owner !== version || locked.value) return false
+        if (!ready && !window.confirm('其他窗口还有练习未保存。取消退出可先回到该窗口保留草稿。仍要退出并放弃未保存的输入吗？')) return false
       } finally {
         if (owner === version) busy.value = false
       }

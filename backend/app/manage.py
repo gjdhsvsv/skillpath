@@ -2,6 +2,7 @@
 
 import argparse
 from collections.abc import Sequence
+from uuid import UUID
 
 from alembic import command
 from alembic.config import Config
@@ -40,6 +41,10 @@ def grant_runtime(db: Connection, settings: Settings) -> None:
                         goal_templates TO skillpath_app;
         GRANT SELECT, INSERT, UPDATE (revoked_at) ON login_sessions TO skillpath_app;
         GRANT SELECT, INSERT, UPDATE, DELETE ON edit_drafts TO skillpath_app;
+        GRANT SELECT, INSERT, UPDATE (version,draft_id,saved_at,kind,body,linked,record_id)
+            ON practice_drafts TO skillpath_app;
+        GRANT SELECT, INSERT, UPDATE (stamp,chosen_at,explicit_code,work_id,draft_id)
+            ON practice_positions TO skillpath_app;
         GRANT SELECT, INSERT ON request_keys, stages TO skillpath_app;
         GRANT INSERT ON goals, tasks, task_goals, task_links TO skillpath_app;
         GRANT UPDATE (state, version, route_options, input_revision) ON goals TO skillpath_app;
@@ -68,28 +73,46 @@ def grant_runtime(db: Connection, settings: Settings) -> None:
 
     from app import (
         accounts,
+        activity_v2,
+        browsing,
         config,
+        discovery,
         goal_management,
         journals,
+        knowledge,
         knowledge_admin,
+        learning_history,
         library,
+        material_feedback,
         plans,
         privacy,
+        reuse,
+        route_v2,
+        s1,
         services,
     )
 
     for module in (
         accounts,
+        activity_v2,
+        browsing,
         config,
+        discovery,
         goal_management,
         knowledge_admin,
+        learning_history,
         plans,
         library,
+        material_feedback,
         journals,
         services,
         privacy,
+        reuse,
+        route_v2,
+        s1,
     ):
         module.grant(db)
+    knowledge.s1_grant(db)
 
 
 def bootstrap(settings: Settings, sample: str | None = None) -> dict[str, int]:
@@ -146,6 +169,10 @@ def main(argv: Sequence[str] | None = None) -> None:
     init.add_argument("--sample", choices=["prototype"])
     commands.add_parser("check-seed")
     commands.add_parser("exercises")
+    pilot = commands.add_parser("pilot", help="在独立演示或测试库核对或切换一名合成学习者")
+    pilot.add_argument("operation", choices=("status", "enroll", "pause", "resume"))
+    pilot.add_argument("username", help="准确匹配一个现有学习者用户名")
+    pilot.add_argument("--confirm", type=UUID, help="变更时需核对 status 给出的账号公开编号")
     args = parser.parse_args(argv)
     if args.action == "check-seed":
         pack = Catalog.load()
@@ -158,6 +185,11 @@ def main(argv: Sequence[str] | None = None) -> None:
         print("已生成四组练习输入。")
         return
     settings = Settings.load()
+    if args.action == "pilot":
+        from app.pilot import local_pilot
+
+        print(local_pilot(settings, args.operation, args.username, args.confirm))
+        return
     counts = bootstrap(settings, args.sample)
     if args.sample:
         build_exercises()
@@ -171,5 +203,5 @@ if __name__ == "__main__":
         raise SystemExit(str(error)) from None
     except SQLAlchemyError as error:
         raise SystemExit(
-            f"数据库初始化失败 ({type(error).__name__})，请检查容器、凭据与迁移。"
+            f"数据库操作失败 ({type(error).__name__})，请检查容器、凭据与迁移。"
         ) from None

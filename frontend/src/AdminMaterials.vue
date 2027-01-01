@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { Plus, RefreshCw, Search } from '@lucide/vue'
 import LibraryEditor from './LibraryEditor.vue'
+import { client, type Result } from './api'
 import {
   useLibrary, kinds, states, material, emptyMaterial, describe,
   type Draft, type Document, type Review, type Summary, type Topics, type Page,
@@ -90,6 +91,13 @@ function prepare(doc?: Summary, withdraw=false) {
     mode.value='edit'
   })
 }
+function caseTemplate() {
+  void perform(async () => {
+    const res = await client.get<Result<Document[]>>('/admin/case-practices', { baseURL:'/api/v2' })
+    bulk.value = JSON.stringify(res.data.data, null, 2)
+    mode.value = 'bulk'
+  })
+}
 function submit() {
   void perform(async()=>{
     let items:unknown=payload.value
@@ -159,6 +167,7 @@ onMounted(()=>perform(()=>show()))
       <div v-if="mode==='list'" class="lib-actions">
         <button class="quiet" :disabled="busy" @click="activity">读取已确认目录</button>
         <button class="secondary" :disabled="busy" @click="mode='bulk'">批量导入</button>
+        <button class="secondary" :disabled="busy" @click="caseTemplate">载入文件整理练习草案</button>
         <button class="primary" :disabled="busy" @click="prepare()"><Plus :size="16" />登记公共资料</button>
       </div>
       <button v-else class="secondary" :disabled="busy" @click="perform(()=>show(tab,page))">返回列表</button>

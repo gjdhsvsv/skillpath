@@ -13,6 +13,7 @@ from app.difficulty_sources import VISIBLE_SOURCE
 from app.http import Database, Problem, Result
 from app.journal_records import Code, Input, valid_item, valid_topics
 from app.review_jobs import enqueue
+from app.s1 import member
 from app.week import planning_context
 from app.writes import begin_write, check_version
 
@@ -288,6 +289,7 @@ def report(
             and body.description
             and body.review_auth_rev != 0
             and request.app.state.review_enabled
+            and not member(db, uid)
         ):
             enqueue(
                 db, request, uid, did, 1, automatic=True, expected_revision=body.review_auth_rev

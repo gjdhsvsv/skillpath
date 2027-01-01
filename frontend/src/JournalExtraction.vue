@@ -1,15 +1,18 @@
 <script setup lang="ts">
 import { computed, onMounted, onScopeDispose, ref } from 'vue'
+import { isAxiosError } from 'axios'
 import { explain, status } from './api'
 import { tabs } from './store'
 import type { ServiceJob } from './service'
-import { activity, categoryKeys, entryLabel, labels, timeLabel, useJournalApi,
+import { activity, activityBody, categoryKeys, entryLabel, labels, timeLabel, useJournalApi,
   type ActivityForm, type Candidate, type Category, type Decision, type Journal, type Options,
   type Preview, type RecordEntry } from './journal'
 import JournalActivity from './JournalActivity.vue'
+import JournalRecordLookup from './JournalRecordLookup.vue'
+import { useActivityMode } from './study'
 
-const props = defineProps<{ journal: Journal; records: RecordEntry[]; options: Options }>()
-const emit = defineEmits<{ refresh: [recordsChanged: boolean] }>()
+const props = defineProps<{ journal: Journal; records: RecordEntry[]; options: Options; lookup?: boolean }>()
+const emit = defineEmits<{ refresh: [recordsChanged: boolean]; found: [items: RecordEntry[]] }>()
 interface Row {
   item: Candidate
   form: ActivityForm
@@ -20,6 +23,7 @@ interface Row {
   done?: Decision
 }
 const api = useJournalApi()
+const { recordOnly, paused } = useActivityMode()
 const path = '/journals/' + props.journal.id
 const busy = ref(false)
 const issue = ref('')
@@ -101,7 +105,7 @@ async function extract(useAccepted = false) {
     }
     preview.value = result
     rows.value = result.items.map(item => ({
-      item, form: { ...activity(item.local_day ?? ''), title: item.title, duration_sec: item.duration_sec,
+      item, form: { ...activity(item.local_day ?? '', recordOnly.value), title: item.title, duration_sec: item.duration_sec,
         topic_ids: [...item.topic_ids], position: item.position },
       mode: '', record: '', difficulty: item.difficulty ?? '', category: item.category ?? 'other',
       done: result.decisions.find(a => a.item_id === item.item_id),
@@ -121,24 +125,29 @@ async function extract(useAccepted = false) {
   finally { busy.value = false }
 }
 async function decide(row: Row) {
+  if (paused.value) return
   if (checking.value || reviewOnly.value || !preview.value || !row.mode || busy.value || row.done) return
   busy.value = true
   issue.value = ''
   try {
     const item = {
       item_id: row.item.item_id, decision: row.mode,
-      ...(row.mode === 'create' ? { activity: row.form } : {}),
+      ...(row.mode === 'create' ? { activity: activityBody(row.form, recordOnly.value) } : {}),
       ...(row.mode === 'link' ? { record_id: row.record } : {}),
       ...(row.mode !== 'ignore' && row.difficulty.trim()
         ? { difficulty: row.difficulty.trim(), category: row.category } : {}),
     }
-    const result = await api.write<{ items: Decision[] }>('post', path + '/extraction-decisions', {
+    const body = {
       source_version: preview.value.source_version, extraction_id: preview.value.extraction_id, items: [item],
-    })
+    }
+    const result = recordOnly.value
+      ? await api.record<{ items: Decision[] }>(path + '/extraction-decisions', body)
+      : await api.write<{ items: Decision[] }>('post', path + '/extraction-decisions', body)
     row.done = result.items[0]
     emit('refresh', row.mode !== 'ignore')
   } catch (err) {
-    if (preview.value?.service_job_id && rejected(err)) invalidate()
+    if (isAxiosError(err) && err.response?.data?.error?.code === 'FEATURE_DISABLED') issue.value = explain(err)
+    else if (preview.value?.service_job_id && rejected(err)) invalidate()
     else issue.value = explain(err)
   }
   finally { busy.value = false }
@@ -147,6 +156,7 @@ async function decide(row: Row) {
 <template>
   <section class="study-fields" aria-label="提取学习活动">
     <h3>把日志整理成学习记录</h3>
+    <p v-if="paused" role="status" class="study-note">可以预览，暂时无法新增、关联或忽略活动。</p>
     <p class="study-note">本机按文字和时间提取，不向外发送。逐项确认后才会入账，遇到已计时的活动请选择关联。</p>
     <div v-if="!preview || reviewOnly" class="study-line">
       <button v-if="!preview" class="secondary" :disabled="busy" @click="extract()">同意本机提取并预览</button>
@@ -161,7 +171,9 @@ async function decide(row: Row) {
     </p>
     <p v-else-if="!rows.length" class="study-note">没有找到明确的学习活动。可修改原文或去学习记录手工补录。</p>
     <p v-else class="study-note">{{ preview.service_job_id ? '已采纳的 AI 候选' : '本机候选' }} · 已核对 {{ rows.filter(r => r.done).length }} / {{ rows.length }}，请核实日期与用时。</p>
-    <aside v-if="preview?.ability_hints.length && !checking" class="journal-extra">
+    <JournalRecordLookup v-if="lookup && !checking && !reviewOnly && rows.some(r => !r.done)"
+      :day="journal.local_day" @found="emit('found',$event)" />
+    <aside v-if="!recordOnly && preview?.ability_hints.length && !checking" class="journal-extra">
       <h3>可能的能力变化</h3>
       <p v-for="hint in preview.ability_hints" :key="hint" class="journal-body">{{ hint }}</p>
       <p class="study-note">这些描述仅供核对，不增加用时。可以到<RouterLink class="study-link" to="/knowledge">知识视图</RouterLink>确认掌握情况。</p>
@@ -189,8 +201,8 @@ async function decide(row: Row) {
             <option v-for="c in categoryKeys" :key="c" :value="c">{{ labels[c] }}</option>
           </select></label>
         </template>
-        <button v-if="row.mode" class="secondary" :disabled="row.mode === 'create' && (!row.form.local_day || !row.form.title.trim() || (row.form.duration_sec ?? 0) > 86400)">
-          {{ row.mode === 'create' ? '确认新增' : row.mode === 'link' ? '确认关联，不重复计时' : '确认忽略' }}
+        <button v-if="row.mode" class="secondary" :disabled="paused || (row.mode === 'create' && (!row.form.local_day || !row.form.title.trim() || (row.form.duration_sec ?? 0) > 86400))">
+          {{ row.mode === 'create' ? (recordOnly ? '只记录这次学习' : '确认新增') : row.mode === 'link' ? '确认关联，不重复计时' : '确认忽略' }}
         </button>
       </fieldset>
     </form>

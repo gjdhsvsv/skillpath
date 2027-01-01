@@ -3,7 +3,7 @@
 import csv
 import io
 import json
-from datetime import date
+from datetime import date, timedelta
 from typing import Literal, Self
 from urllib.parse import urlsplit, urlunsplit
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -32,17 +32,21 @@ Category = Literal[
     "notes",
     "reports",
     "outcomes",
+    "uses",
     "knowledge",
     "resources",
     "calendar",
     "difficulties",
+    "learning_items",
+    "browsing",
+    "material_feedback",
 ]
 
 
 class Export(BaseModel):
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
     current_password: SecretStr = Field(min_length=1, max_length=256, repr=False, exclude=True)
-    categories: list[Category] = Field(min_length=1, max_length=14)
+    categories: list[Category] = Field(min_length=1, max_length=18)
     start_day: date | None = None
     end_day: date | None = None
     include_conversations: StrictBool = False
@@ -73,7 +77,7 @@ _BASE = """
     ), goals_visible AS (
         SELECT id,public_id,created_at FROM goals WHERE user_id=:uid AND deleted_at IS NULL
     ), records_visible AS (
-        SELECT id,public_id,local_day FROM study_records WHERE user_id=:uid AND deleted_at IS NULL
+        SELECT id,public_id,local_day,session_id FROM study_records WHERE user_id=:uid AND deleted_at IS NULL
     ), items_visible AS (
         SELECT i.code,i.resource_code FROM resource_items i JOIN resources m ON m.code=i.resource_code
         WHERE m.owner_id=:uid OR (m.owner_id IS NULL AND m.status='published' AND i.active)
@@ -131,7 +135,52 @@ _MANUAL = (
     "free_only",
     "session_min",
 )
+# History groups a difficulty with its final activity, even if reported mid-session.
+# Keep record_id null when the original link was only to a session.
+_DIFFICULTY_DAY = """coalesce(r.local_day,s.local_day,
+    (d.created_at AT TIME ZONE (SELECT timezone FROM owner))::date)"""
 _QUERIES = {
+    "material_feedback": f"""
+        SELECT resource_code AS resource_id,resource_version,helpful,created_at
+          FROM s1_material_feedback WHERE user_id=:uid AND {_local("created_at")}
+          ORDER BY created_at,id
+    """,
+    "learning_items": f"""
+        SELECT a.id,a.kind,g.public_id AS goal_id,a.node_id,n.topic_code AS topic_id,
+               a.body AS text,a.at,a.updated_at,CAST(NULL AS text) AS case_id,a.exercise_code,a.edition,
+               r.public_id AS record_id,CASE WHEN a.history_material->>'personal'='false' THEN a.history_material END AS history_material
+          FROM (
+            SELECT id,kind,goal_id,node_id,body,created_at AS at,updated_at,exercise_code,edition,record_id,history_material FROM node_notes
+            WHERE user_id=:uid AND deleted_at IS NULL
+            UNION ALL
+            SELECT id,'position',goal_id,node_id,position,updated_at,updated_at,NULL,NULL,NULL,NULL FROM goal_resumes
+            WHERE user_id=:uid AND deleted_at IS NULL
+          ) a JOIN goals_visible g ON g.id=a.goal_id
+          JOIN route_nodes n ON n.user_id=:uid AND n.id=a.node_id AND NOT n.removed
+          LEFT JOIN records_visible r ON r.id=a.record_id
+         WHERE {_local("a.at")}
+        UNION ALL
+        SELECT NULL,'revisit',NULL,NULL,topic_code,NULL,created_at,NULL,NULL,NULL,NULL,NULL,NULL
+          FROM s1_topic_marks WHERE user_id=:uid AND {_local("created_at")}
+        UNION ALL
+        SELECT CAST(f->>'id' AS uuid),'case_favorite',NULL,NULL,NULL,NULL,
+               CAST(f->>'at' AS timestamptz),NULL,f->>'code',NULL,NULL,NULL,NULL
+          FROM discovery_state d CROSS JOIN LATERAL jsonb_array_elements(d.favorites) f
+         WHERE d.user_id=:uid AND {_local("CAST(f->>'at' AS timestamptz)")}
+        ORDER BY at,id
+    """,
+    "browsing": f"""
+        SELECT e.id,e.item_code AS item_id,e.material_version,e.opened_at,e.expires_at,
+               e.origin,g.public_id AS goal_id
+          FROM browsing_events e JOIN items_visible i ON i.code=e.item_code
+          JOIN resource_items ri ON ri.code=i.code JOIN resources r ON r.code=i.resource_code
+          LEFT JOIN goals_visible g ON g.id=e.goal_id
+         WHERE e.user_id=:uid AND e.expires_at>statement_timestamp() AND ri.active AND r.status='published'
+           AND r.version=e.material_version AND r.checked_on IS NOT NULL
+           AND (e.goal_id IS NULL OR g.id IS NOT NULL)
+           AND NOT EXISTS(SELECT FROM browsing_preferences WHERE user_id=:uid AND NOT enabled)
+           AND {_local("e.opened_at")} ORDER BY e.opened_at,e.id
+    """,
     "profile": """
         SELECT u.public_id AS id,u.username,u.timezone,
                (SELECT coalesce(jsonb_object_agg(field,value),'{}')
@@ -155,6 +204,18 @@ _QUERIES = {
     """,
     "routes": f"""
         SELECT g.public_id AS goal_id,s.ordinal,s.title,s.milestone,m.code AS resource_id,
+            (SELECT jsonb_agg(jsonb_build_object(
+                'node_id',n.id,'topic_id',n.topic_code,'ordinal',n.ordinal,'checked',p.completed,
+                'decision',n.checked,'needs_review',p.needs_review,'skipped',n.skipped,
+                'item_id',i.code,'material_version',n.material_version,
+                'history_basis',n.history_basis,'history_ordinal',n.history_ordinal,
+                'history_material',CASE WHEN n.history_material->>'personal'='false' THEN n.history_material END,
+                'before_ids',ARRAY(SELECT e.before_id FROM route_edges e WHERE e.user_id=:uid
+                                   AND e.after_id=n.id ORDER BY e.before_id)) ORDER BY n.ordinal)
+               FROM route_nodes n JOIN s1_rollout f ON f.user_id=n.user_id
+               JOIN route_task_progress() p ON p.node_id=n.id
+               LEFT JOIN items_visible i ON i.code=n.item_code
+              WHERE n.user_id=:uid AND n.goal_id=g.id AND n.stage_id=s.id AND NOT n.removed) AS nodes,
             coalesce((SELECT jsonb_agg(jsonb_build_object('id',t.public_id,'ordinal',a.ordinal,
                          'skipped',a.skipped,'topic_id',t.topic_code) ORDER BY a.ordinal,t.public_id)
                         FROM task_goals a JOIN tasks t ON (t.user_id,t.id)=(a.user_id,a.task_id)
@@ -178,7 +239,8 @@ _QUERIES = {
     """,
     "sessions": f"""
         SELECT s.id,t.public_id AS task_id,s.title,s.state,s.started_at,s.ended_at,s.elapsed_sec,
-               s.position,i.code AS item_id
+               s.position,i.code AS item_id,
+               CASE WHEN s.history_material->>'personal'='false' THEN s.history_material END AS history_material
           FROM study_sessions s JOIN tasks t ON (t.user_id,t.id)=(s.user_id,s.task_id)
           LEFT JOIN items_visible i ON i.code=s.item_code
          WHERE s.user_id=:uid AND {_local("s.started_at")}
@@ -190,6 +252,8 @@ _QUERIES = {
         SELECT r.public_id AS id,r.local_day,r.occurred_at,coalesce(r.title,t.title) AS title,
                r.source,r.duration_sec,r.duration_mode,r.position,r.result,r.remaining_min,r.feeling,
                r.note,r.session_id,t.public_id AS task_id,i.code AS item_id,
+               CASE WHEN r.history_material->>'personal'='false' THEN r.history_material END AS history_material,
+               (SELECT r.route_node_id FROM goals_visible v WHERE v.id=r.route_goal_id) AS node_id,
                ARRAY(SELECT g.public_id FROM record_goals a JOIN goals_visible g ON g.id=a.goal_id
                      WHERE a.user_id=:uid AND a.record_id=r.id ORDER BY g.public_id) AS goal_ids,
                ARRAY(SELECT a.topic_code FROM record_topics a WHERE a.user_id=:uid AND a.record_id=r.id
@@ -204,13 +268,29 @@ _QUERIES = {
     "reports": _writing("summary"),
     "outcomes": f"""
         SELECT o.id,o.title,o.kind,o.origin,o.local_day,o.topic_ids,o.archived,o.url,
+               o.version,o.checklist,o.script_location,o.created_at,
+               (SELECT jsonb_agg(CASE WHEN snapshot->>'origin'='reference' THEN snapshot-'description'
+                                  ELSE snapshot END ORDER BY version)
+                  FROM outcome_editions WHERE user_id=:uid AND outcome_id=o.id AND version<o.version
+                    AND {_period("CAST(snapshot->>'local_day' AS date)")}) AS editions,
                CASE WHEN o.origin='self' THEN o.description END AS description,g.public_id AS goal_id
           FROM outcomes o LEFT JOIN goals_visible g ON g.id=o.goal_id
          WHERE o.user_id=:uid AND o.deleted_at IS NULL AND {_period("o.local_day")}
          ORDER BY o.local_day,o.id
     """,
+    "uses": f"""
+        SELECT u.id,g.public_id AS goal_id,u.local_day,u.created_at,u.text,u.url,u.checklist,u.script_location,
+               a.id AS outcome_id, CASE WHEN a.id IS NOT NULL THEN u.outcome_version END AS outcome_version,
+               b.id AS new_outcome_id
+          FROM goal_uses u JOIN goals_visible g ON g.id=u.goal_id
+          LEFT JOIN outcomes a ON (a.user_id,a.id,a.goal_id)=(u.user_id,u.outcome_id,u.goal_id) AND a.deleted_at IS NULL
+          LEFT JOIN outcomes b ON (b.user_id,b.id,b.goal_id)=(u.user_id,u.new_outcome_id,u.goal_id) AND b.deleted_at IS NULL
+         WHERE u.user_id=:uid AND u.deleted_at IS NULL AND {_period("u.local_day")}
+         ORDER BY u.local_day,u.created_at,u.id
+    """,
     "knowledge": f"""
         SELECT coalesce(k.topic_code,h.topic_code) AS topic_id,k.level,k.needs_review,
+               EXISTS(SELECT FROM s1_rollout WHERE user_id=:uid) AS historical_only,
                k.review_requested,k.updated_at,coalesce(h.evidence,'[]') AS evidence
           FROM (SELECT topic_code,level,needs_review,review_requested,updated_at
                   FROM knowledge_status WHERE user_id=:uid AND {_local("updated_at")}) k
@@ -248,10 +328,11 @@ _QUERIES = {
     """,
     "difficulties": f"""
         SELECT d.id,r.public_id AS record_id,d.category,d.categories,d.description,d.state,
-               d.resolution,d.topic_code AS topic_id,d.created_at
+               d.resolution,d.topic_code AS topic_id,d.created_at,{_DIFFICULTY_DAY} AS local_day
           FROM difficulties d LEFT JOIN records_visible r ON r.id=d.record_id
+          LEFT JOIN records_visible s ON d.record_id IS NULL AND s.session_id=d.session_id
          WHERE d.user_id=:uid AND (d.record_id IS NULL OR r.id IS NOT NULL) AND {VISIBLE_SOURCE}
-           AND {_local("d.created_at")} ORDER BY d.created_at,d.id
+           AND {_period(_DIFFICULTY_DAY)} ORDER BY d.created_at,d.id
     """,
 }
 
@@ -298,15 +379,21 @@ _README = """# SkillPath 个人数据
 请妥善保管这个压缩包，其中可能含有你的私人学习内容。
 manifest.json 列出格式版本、筛选条件、各类数量和文件路径。数据文件使用 UTF-8 编码。
 标识用于关联不同文件。关联对象可能未在本次选择的范围内。空白时长表示未知。
+结果为 null 表示未选择完成结果。historical_only 为 true 时，知识判断只保留历史含义。
+学习位置、个人收藏、步骤笔记和想再看按保存日导出。浏览按实际打开日，仅导出未停记、未删除、未到期的可见条目。
+学习条目中的 case_favorite 为主动收藏的探索案例，case_id 对应案例标识。探索草稿不在导出范围内。
 
-日期采用本人时区，包含开始日，不包含结束日。档案为当前快照。
+页面所选日期按账号时区计算，包含首尾两天。清单中的 start_day 和 end_day_inclusive 分别表示所选起止日。
+为兼容原接口，end_day 保留为不包含的次日上界。没有选择的边界为空。档案为当前快照。
+计时记录按本地结算日，补录按指定日。困难按关联记录的学习日，没有记录时按提交日。
 目标和路线按目标创建日，任务按完成日或最早关联目标创建日，学习会话按开始日，
 计划按周一，资料按核实日，知识判断按更新日，知识依据按记录日，其他学习内容按学习日期筛选。
-如果知识点只有历史依据落在所选日期内，当前判断留空。
+如果知识点只有历史依据落在所选日期内，当前判断留空。再次使用按本人指定的使用日筛选，另存的新成果按登记日筛选。
 任务与学习会话为 CSV。可能触发表格公式的文本加了前置单引号。
 日志、笔记及已有总结以 Markdown 保存。其他结构化数据为 JSON。
 
 回收站、草稿、登录凭据、登录会话、后台作业和安全审计均未导出。
+草稿包括目标草稿、探索草稿、练习解法与订正草稿及其他编辑草稿。
 第三方内容只附引用信息，链接省略查询参数与片段。当前版本没有独立保存的对话。
 """
 
@@ -334,6 +421,19 @@ def archive(db: Connection, uid: int, body: Export) -> bytes:
             metadata = row.payload
         else:
             item = row.payload
+            if row.category == "learning_items" and item.get("case_id") is None:
+                item.pop("case_id", None)
+            if row.category == "learning_items" and item.get("exercise_code") is None:
+                item.pop("exercise_code", None)
+                item.pop("edition", None)
+            for key in (
+                ("history_material", "record_id") if row.category == "learning_items" else ()
+            ):
+                if item.get(key) is None:
+                    item.pop(key, None)
+            if row.category == "outcomes":
+                for edition in item.get("editions") or []:
+                    edition["url"] = _link(edition.get("url"))
             if "url" in item:
                 item["url"] = _link(item["url"])
             data[row.category].append(item)
@@ -371,6 +471,11 @@ def archive(db: Connection, uid: int, body: Export) -> bytes:
                     "include_conversations": body.include_conversations,
                     "start_day": body.start_day.isoformat() if body.start_day else None,
                     "end_day": body.end_day.isoformat() if body.end_day else None,
+                    "end_day_inclusive": (
+                        (body.end_day - timedelta(days=1)).isoformat()
+                        if body.end_day and body.end_day > date.min
+                        else None
+                    ),
                     "end_exclusive": True,
                     "counts": {key: len(rows) for key, rows in data.items()},
                     "files": [*package.namelist(), "manifest.json"],

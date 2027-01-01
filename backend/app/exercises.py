@@ -38,7 +38,7 @@ def workbook(
     return output.getvalue()
 
 
-def build_exercises(directory: Path = PUBLIC) -> None:
+def build_exercises(directory: Path = PUBLIC, *, include_copies: bool = False) -> None:
     directory.mkdir(parents=True, exist_ok=True)
     first = workbook("新甲", [75, 25])
     packs = {
@@ -60,3 +60,18 @@ def build_exercises(directory: Path = PUBLIC) -> None:
         with ZipFile(directory / f"{name}.zip", "w", ZIP_DEFLATED) as archive:
             for filename, content in sheets.items():
                 archive.writestr(filename, content)
+    # The deployment calls build_exercises() with PUBLIC. Keep callers that
+    # explicitly request a monthly-only fixture compatible with four archives.
+    if include_copies or directory == PUBLIC:
+        with ZipFile(directory / "file-copies.zip", "w", ZIP_DEFLATED) as archive:
+            for index, name in enumerate(["01_甲", "02_甲", "03_乙", "乙", "04_丙"], 1):
+                book = Workbook()
+                sheet = book.active
+                assert sheet is not None
+                sheet.title = "练习副本"
+                sheet.append(["副本编号", "原练习文件名"])
+                sheet.append([index, f"{name}.xlsx"])
+                output = BytesIO()
+                book.save(output)
+                book.close()
+                archive.writestr(f"{name}.xlsx", output.getvalue())

@@ -731,11 +731,13 @@ test('双目标线下补录按单日去重，未知时长单独计次，仅导�
   await button(page, '清空选择').click()
   await page.getByRole('checkbox', { name: '学习记录', exact: true }).check()
   await field(page, '开始日（含当天）').fill('2026-12-22')
-  await field(page, '结束日（不含当天）').fill('2026-12-22')
+  await field(page, '结束日（含当天）').fill('2026-12-21')
   const download = button(page, '验证并下载 ZIP')
   await expect(download).toBeDisabled()
-  await expect(page.getByText(/结束日要晚于开始日/)).toBeVisible()
-  await field(page, '结束日（不含当天）').fill('2026-12-23')
+  await expect(page.getByText(/结束日不能早于开始日/)).toBeVisible()
+  await field(page, '结束日（含当天）').fill('2026-12-22')
+  await expect(page.getByText(/仅 2026-12-22 当天/)).toBeVisible()
+  await expect(download).toBeEnabled()
   await field(page, '当前密码').fill(accounts['m6-manual'].password)
   const [file, response] = await Promise.all([
     page.waitForEvent('download', { timeout: 10000 }),

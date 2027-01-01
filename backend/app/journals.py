@@ -10,6 +10,7 @@ from sqlalchemy import Connection, text
 
 from app import journal_drafts, journal_outcomes, journal_records
 from app.auth import Current, lock_current
+from app.history_summary import read_goal
 from app.http import Database, Problem, Result
 from app.journal_decisions import Applied, Confirm, Preview, PreviewRequest, apply_items, preview
 from app.journal_drafts import DraftRef, consume
@@ -159,6 +160,7 @@ def listing(
     current: Current,
     db: Database,
     kind: Kind | None = None,
+    goal_id: UUID | None = None,
     start_day: date | None = None,
     end_day: date | None = None,
     cursor: Annotated[str | None, Query(max_length=50)] = None,
@@ -166,6 +168,7 @@ def listing(
 ) -> Result[Page]:
     if start_day and end_day and start_day >= end_day:
         raise Problem(422, "VALIDATION_FAILED", "结束日须晚于开始日。")
+    gid = read_goal(db, current.user_id, goal_id)
     last_day = last_id = None
     if cursor is not None:
         try:
@@ -185,6 +188,12 @@ def listing(
         AND (CAST(:kind AS text) IS NULL OR j.kind=:kind)
         AND (CAST(:start AS date) IS NULL OR j.local_day>=:start)
         AND (CAST(:end AS date) IS NULL OR j.local_day<:end)
+        AND (CAST(:gid AS bigint) IS NULL OR EXISTS (
+            SELECT 1 FROM journal_records jr
+              JOIN study_records r ON (r.user_id,r.id)=(jr.user_id,jr.record_id)
+              JOIN record_goals rg ON (rg.user_id,rg.record_id)=(r.user_id,r.id)
+             WHERE jr.user_id=:uid AND jr.journal_id=j.id
+               AND r.deleted_at IS NULL AND rg.goal_id=:gid))
         AND (CAST(:day AS date) IS NULL OR (j.local_day,j.id)<(CAST(:day AS date),CAST(:id AS uuid)))
         ORDER BY j.local_day DESC,j.id DESC LIMIT :amount
     """
@@ -192,6 +201,7 @@ def listing(
             {
                 "uid": current.user_id,
                 "kind": kind,
+                "gid": gid,
                 "start": start_day,
                 "end": end_day,
                 "day": last_day,

@@ -71,7 +71,8 @@ async function sync(save = false) {
   <div v-if="error || consent && (consent.review_available || consent.items[1].allowed)" class="review-consent">
     <details v-if="consent">
       <summary>AI 困难建议与授权</summary>
-      <p v-if="consent.review_available">开启并保存后，新的知识困难会自动发送给 {{ consent.model }}，可能消耗额度。只发送困难描述和通用主题「自主学习练习」或「Python 合并 Excel 月报」。请勿填写个人信息或密钥。</p>
+      <p v-if="consent.review_available && account.session?.learning_mode?.member">记录困难不会自动发送。主动求助并确认后，只发送所填问题和通用主题，可能消耗额度。</p>
+      <p v-else-if="consent.review_available">开启并保存后，新的知识困难会自动发送给 {{ consent.model }}，可能消耗额度。只发送困难描述和通用主题「自主学习练习」或「Python 合并 Excel 月报」。请勿填写个人信息或密钥。</p>
       <p v-else>本机已停用困难分析。仍可撤回之前的授权。</p>
       <p>可随时撤回。关闭总开关并保存会撤回全部 AI 用途的授权。已发出的请求无法撤回，变更授权后旧建议失效。</p>
       <label><input type="checkbox" v-model="enabled" :disabled="saving || !consent.review_available && !consent.ai_enabled"

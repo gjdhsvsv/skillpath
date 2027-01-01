@@ -20,6 +20,7 @@ from sqlalchemy import Connection, text
 
 from app.auth import Current, lock_current
 from app.http import Database, Problem, Result
+from app.s1 import member
 from app.writes import begin_write, check_version, fingerprint
 
 router = APIRouter(prefix="/me")
@@ -108,8 +109,11 @@ class Receipt(BaseModel):
     decision: str
 
 
-_SAMPLE = """source='session' AND result='completed' AND duration_mode<>'estimated'
-             AND duration_sec BETWEEN 1 AND 86400"""
+# Use the same sample for the local summary and the independently authorized
+# review. Membership survives a write rollback, including for ungraded sessions.
+_SAMPLE = """source='session' AND duration_mode IN ('measured','corrected')
+             AND duration_sec BETWEEN 1 AND 86400
+             AND (result='completed' OR EXISTS (SELECT FROM s1_rollout WHERE user_id=:uid))"""
 
 
 def statistics(db: Connection, uid: int) -> Statistics:
@@ -320,7 +324,12 @@ def review_evidence(db: Connection, uid: int) -> DurationEvidence:
         {"uid": uid},
     ).one()
     if row.samples < 3:
-        raise Problem(409, "INSUFFICIENT_SAMPLES", "至少需要 3 次已完成且用时有效的学习会话。")
+        message = (
+            "至少需要 3 次有效计时或手动修正过用时的学习会话。"
+            if member(db, uid)
+            else "至少需要 3 次已完成且用时有效的学习会话。"
+        )
+        raise Problem(409, "INSUFFICIENT_SAMPLES", message)
     lower, median, upper = row.quartiles
     summary = DurationSummary(
         sample_count=row.samples,
@@ -401,11 +410,18 @@ def suggestions(
     )
 
 
-def local_basis(stats: Statistics) -> Basis:
+def local_basis(stats: Statistics, *, pilot: bool = False) -> Basis:
     if stats.median_sec is None:
-        raise Problem(409, "STATE_CONFLICT", "暂无有实际用时的已完成学习会话。")
+        message = "暂无有效计时的学习会话。" if pilot else "暂无有实际用时的已完成学习会话。"
+        raise Problem(409, "STATE_CONFLICT", message)
+    description = (
+        "按学习会话的计时或修正用时取中位数（偶数取较短的一次），不看学习结果。"
+        "排除估算、未计时、零用时及超过一天的记录，四舍五入至分钟，至少 1 分钟。"
+        if pilot
+        else "按已完成会话的实际用时取中位数（偶数取较短的一次），排除估算、零用时及超过一天的记录，四舍五入至分钟，至少 1 分钟。"
+    )
     return Basis(
-        description="按已完成会话的实际用时取中位数（偶数取较短的一次），排除估算、零用时及超过一天的记录，四舍五入至分钟，至少 1 分钟。",
+        description=description,
         count=stats.sample_count,
         first_day=stats.first_day,
         last_day=stats.last_day,
@@ -432,7 +448,7 @@ def suggest_duration(
         sid = UUID(write.replay)
     else:
         stats = statistics(db, uid)
-        basis = local_basis(stats)
+        basis = local_basis(stats, pilot=member(db, uid))
         sid = propose(
             db,
             uid,
@@ -482,7 +498,7 @@ def _apply_decision(db: Connection, uid: int, sid: UUID, body: Decision) -> None
             if (
                 item.source == "statistics"
                 and item.state == "pending"
-                and item.basis != local_basis(statistics(db, uid))
+                and item.basis != local_basis(statistics(db, uid), pilot=member(db, uid))
             ):
                 raise Problem(409, "STATE_CONFLICT", "统计依据已变化，请重新生成建议。")
             value = checked_value(
@@ -521,6 +537,7 @@ def accept_duration(
         raise Problem(409, "SOURCE_CHANGED", "建议与统计依据不一致，请重新核对。")
     label = {"lower": "下四分位数", "median": "中位数", "upper": "上四分位数"}[advice.basis]
     summary = evidence.summary
+    sample = "学习会话的计时或修正用时" if member(db, uid) else "已完成会话的实际用时"
     sid = propose(
         db,
         uid,
@@ -528,7 +545,7 @@ def accept_duration(
         advice.session_min,
         source="model",
         basis=Basis(
-            description=f"模型从已完成会话的实际用时中选取{label}，四分位区间为 {summary.lower_min} 至 {summary.upper_min} 分钟。已排除估算和无效用时。",
+            description=f"模型从{sample}中选取{label}，四分位区间为 {summary.lower_min} 至 {summary.upper_min} 分钟。已排除估算和无效用时。",
             count=summary.sample_count,
             median_sec=summary.median_sec,
             first_day=evidence.first_day,

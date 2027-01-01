@@ -11,6 +11,7 @@ from sqlalchemy import Connection, text
 
 from app.auth import Current, lock_current
 from app.catalog import Code
+from app.discovery_intent import classify
 from app.drafts import Source, check_candidate, consume_draft, source_changed
 from app.goal_candidate import conflicting_language, match_preset
 from app.http import Database, Problem, Result
@@ -24,6 +25,7 @@ from app.route_planner import (
     preset_topic_ids,
     required_parents,
 )
+from app.s1 import enabled, guard_legacy_learning, member
 from app.writes import begin_write, fingerprint
 
 router = APIRouter()
@@ -59,6 +61,7 @@ class PreviewInput(GoalFields):
 
 class GoalCreate(GoalFields):
     title: Title
+    discovery_version: int | None = Field(default=None, ge=0, strict=True)
     analysis_id: UUID | None = None
     known_topic_ids: list[Code] = Field(
         default_factory=list,
@@ -93,6 +96,7 @@ class Goal(GoalInfo):
     id: UUID
     version: int
     state: str
+    has_route: bool = False
 
     @property
     def etag(self) -> str:
@@ -111,6 +115,7 @@ def goal_row(row) -> Goal:
         id=row.public_id,
         version=row.version,
         state=row.state,
+        has_route=row.has_route,
         title=row.title,
         kind=row.kind,
         priority=row.priority,
@@ -125,7 +130,8 @@ def goal_row(row) -> Goal:
 
 GOAL_SQL = """
     SELECT id, public_id, title, criteria, deadline, template_code, route_options, state, version,
-           kind, priority, domain_id, experience
+           kind, priority, domain_id, experience,
+           EXISTS(SELECT FROM stages s WHERE (s.user_id,s.goal_id)=(goals.user_id,goals.id)) AS has_route
       FROM goals WHERE user_id=:uid AND state<>'trashed'
 """
 
@@ -138,16 +144,25 @@ def owned_goal(db: Connection, uid: int, key: UUID, *, lock: bool = False) -> tu
     return row.id, goal_row(row)
 
 
-def resolve_goal(db: Connection, body: PreviewInput | GoalCreate) -> GoalInfo:
+def resolve_goal(
+    db: Connection, body: PreviewInput | GoalCreate, *, discovery: bool = False
+) -> GoalInfo:
     description = body.description if isinstance(body, PreviewInput) else None
     intent = description or body.title or ""
     if not (intent or body.template_id):
         raise Problem(422, "VALIDATION_FAILED", "请输入目标或选择预设。")
     template = None
+    options = body.options()
+    if body.focus_only and not discovery:
+        raise Problem(409, "FEATURE_DISABLED", "当前无法使用局部排错入口，请刷新后重试。")
     if body.target_topic_ids:
-        if not body.title or not body.criteria or body.template_id:
+        if not body.title or (not body.criteria and not discovery) or body.template_id:
             raise Problem(
-                422, "VALIDATION_FAILED", "自选知识点时，请填写标题和可核对的完成条件并取消预设。"
+                422,
+                "VALIDATION_FAILED",
+                "自选知识点时，请填写目标名称并取消预设。"
+                if discovery
+                else "自选知识点时，请填写标题和可核对的完成条件并取消预设。",
             )
     else:
         code = body.template_id
@@ -155,7 +170,17 @@ def resolve_goal(db: Connection, body: PreviewInput | GoalCreate) -> GoalInfo:
             raise Problem(422, "INVALID_REFERENCE", "该预设使用 Python，请核对目标语言或解除预设。")
         # A manual edit can explicitly detach a previously suggested preset.
         # Older title-only requests omit the field and still get local matching.
-        if not code and (description or "template_id" not in body.model_fields_set):
+        if discovery and not code and "template_id" not in body.model_fields_set:
+            kind, code = classify(intent)
+            if kind == "rename":
+                options = options.model_copy(
+                    update={"target_topic_ids": ["py.rename"], "focus_only": True}
+                )
+        elif (
+            not discovery
+            and not code
+            and (description or "template_id" not in body.model_fields_set)
+        ):
             code = match_preset(intent)
         if code:
             template = preset_templates(db, code).get(code)
@@ -170,7 +195,7 @@ def resolve_goal(db: Connection, body: PreviewInput | GoalCreate) -> GoalInfo:
         experience=body.experience,
         deadline=body.deadline,
         template_id=template.code if template else None,
-        options=body.options(),
+        options=options,
     )
 
 
@@ -186,7 +211,27 @@ def preview_of(db: Connection, goal: GoalInfo, uid: int) -> Preview:
     fields = goal.model_dump(mode="json", include=set(GoalInfo.model_fields))
     # Fit the opaque revision into a JavaScript safe integer. New goals start at v1.
     version = goal.version if isinstance(goal, Goal) else 1
-    revision = int(fingerprint([fields, version, plan.model_dump(mode="json")])[:13], 16)
+    # Exposing the existing format label must not invalidate an unchanged older preview.
+    # Resource versions and the selected chapters below still protect content changes.
+    snapshot = plan.model_dump(mode="json")
+    for stage in snapshot["stages"]:
+        for step in stage["steps"]:
+            if step["material"]:
+                step["material"].pop("kind", None)
+    inputs = [fields, version, snapshot]
+    if member(db, uid):
+        # A new approved edition can retain the same title, item id and URL.
+        items = [s.material.item_id for stage in plan.stages for s in stage.steps if s.material]
+        versions = db.execute(
+            text("""
+            SELECT i.code,r.version FROM resource_items i JOIN resources r ON r.code=i.resource_code
+            WHERE i.code=ANY(:items) AND (r.owner_id IS NULL OR r.owner_id=:uid)
+            ORDER BY i.code
+        """),
+            {"uid": uid, "items": items},
+        )
+        inputs.append([list(row) for row in versions])
+    revision = int(fingerprint(inputs)[:13], 16)
     return Preview(goal=goal, missing=[], plan=plan, input_revision=revision)
 
 
@@ -244,18 +289,47 @@ def domains(request: Request, current: Current, db: Database) -> Result[list[dic
 def preview_goal(
     body: PreviewInput, request: Request, current: Current, db: Database
 ) -> Result[Preview]:
-    goal = resolve_goal(db, body)
+    discovery = enabled(db, current.user_id, "discovery_v2")
+    goal = resolve_goal(db, body, discovery=discovery)
     result = (
         preview_of(db, goal, current.user_id)
         if goal.template_id or goal.options.target_topic_ids
         else Preview(
             goal=goal,
-            missing=["你希望独立完成什么任务？也可以选择预设或手填目标并自选知识点。"],
+            missing=[
+                "可先保存这个目标，稍后选择路线或知识点。"
+                if discovery
+                else "你希望独立完成什么任务？也可以选择预设或手填目标并自选知识点。"
+            ],
             plan=None,
             input_revision=None,
         )
     )
     return Result(data=result, trace_id=request.state.trace_id)
+
+
+def insert_pending(db: Connection, uid: int, info: GoalInfo) -> UUID:
+    """Save only the resolved goal. Route confirmation and scheduling are separate."""
+    return db.execute(
+        text("""
+        INSERT INTO goals (user_id,title,criteria,deadline,template_code,route_options,state,
+                           kind,priority,domain_id,experience)
+        VALUES (:uid,:title,:criteria,:deadline,:code,:options,'pending',
+                :kind,:priority,:domain,:experience) RETURNING public_id
+    """),
+        {
+            "uid": uid,
+            "title": info.title,
+            "criteria": info.criteria,
+            "deadline": info.deadline,
+            "code": info.template_id,
+            "kind": info.kind,
+            "priority": info.priority,
+            "domain": info.domain_id,
+            "experience": info.experience,
+            "options": Jsonb(info.options.model_dump(mode="json")),
+        },
+    ).scalar_one()
 
 
 @router.post("/goals", status_code=201)
@@ -268,12 +342,26 @@ def create_goal(
     if write.replay:
         _, goal = owned_goal(db, uid, UUID(write.replay))
     else:
-        info = resolve_goal(db, body)
-        if not (info.template_id or info.options.target_topic_ids):
-            raise Problem(422, "VALIDATION_FAILED", "请明确选择预设或自选知识点。")
+        guard_legacy_learning(db, uid)
+        discovery = enabled(db, uid, "discovery_v2")
+        info = resolve_goal(db, body, discovery=discovery)
         # Verify references before consuming the draft. Missing chapters alone
         # are a legitimate reason to keep a pending goal.
-        goal_plan(db, info, uid)
+        if info.template_id or info.options.target_topic_ids:
+            goal_plan(db, info, uid)
+        elif not discovery:
+            raise Problem(422, "VALIDATION_FAILED", "请明确选择预设或自选知识点。")
+        elif (
+            info.options.known_topic_ids
+            or info.options.selected_resources
+            or info.options.focus_only
+        ):
+            raise Problem(422, "INVALID_REFERENCE", "请先选择路线，再设置起点或材料。")
+        elif not db.scalar(
+            text("SELECT 1 FROM learning_domains WHERE code=:code AND active"),
+            {"code": info.domain_id},
+        ):
+            raise Problem(422, "INVALID_REFERENCE", "请选择可用的学习领域。")
         if body.source_ref and body.source_version:
             if (
                 body.analysis_id
@@ -285,26 +373,11 @@ def create_goal(
                 source.mode == "preset" and source.template_id != info.template_id
             ):
                 raise source_changed()
-        key = db.execute(
-            text("""
-            INSERT INTO goals (user_id,title,criteria,deadline,template_code,route_options,state,
-                               kind,priority,domain_id,experience)
-            VALUES (:uid,:title,:criteria,:deadline,:code,:options,'pending',
-                    :kind,:priority,:domain,:experience) RETURNING public_id
-        """),
-            {
-                "uid": uid,
-                "title": body.title,
-                "criteria": info.criteria,
-                "deadline": body.deadline,
-                "code": info.template_id,
-                "kind": body.kind,
-                "priority": body.priority,
-                "domain": body.domain_id,
-                "experience": body.experience,
-                "options": Jsonb(info.options.model_dump(mode="json")),
-            },
-        ).scalar_one()
+        if body.discovery_version is not None:
+            from app.discovery import consume
+
+            consume(db, uid, body.discovery_version)
+        key = insert_pending(db, uid, info)
         write.remember(str(key))
         _, goal = owned_goal(db, uid, key)
     response.headers["ETag"] = goal.etag

@@ -13,6 +13,7 @@ from app.difficulty_sources import VISIBLE_SOURCE
 from app.goals import Criteria, Experience, Goal, Priority, Title, owned_goal
 from app.http import Database, Problem, Result
 from app.plans import advance
+from app.s1 import guard_legacy_learning, member, require_write
 from app.week import planning_context
 from app.writes import begin_write, check_version
 
@@ -26,7 +27,7 @@ def grant(db: Connection) -> None:
             TO skillpath_app;
         GRANT INSERT,UPDATE ON knowledge_status TO skillpath_app;
         GRANT INSERT ON knowledge_evidence TO skillpath_app;
-        GRANT UPDATE(title,criteria,deadline,priority,experience,state_before_trash,
+        GRANT UPDATE(title,criteria,deadline,priority,experience,template_code,state_before_trash,
                      deleted_at,updated_at,achieved_at) ON goals TO skillpath_app;
         GRANT UPDATE(skipped,removed,ordinal) ON task_goals TO skillpath_app;
     """)
@@ -85,13 +86,17 @@ def result(
     db: Connection, uid: int, key: UUID, request: Request, response: Response
 ) -> Result[Change]:
     gid, goal = owned_goal(db, uid, key)
+    pilot = member(db, uid)
     count = (
         db.scalar(
             text("""
         SELECT count(*) FROM task_goals l JOIN tasks t ON (t.user_id,t.id)=(l.user_id,l.task_id)
-         WHERE l.user_id=:uid AND l.goal_id=:gid AND t.state='pending' AND NOT l.skipped
+        LEFT JOIN route_task_progress() p ON :pilot AND
+          (p.user_id,p.goal_id,p.task_id)=(l.user_id,l.goal_id,l.task_id)
+         WHERE l.user_id=:uid AND l.goal_id=:gid AND NOT coalesce(p.completed,t.state='completed')
+           AND NOT l.skipped
     """),
-            {"uid": uid, "gid": gid},
+            {"uid": uid, "gid": gid, "pilot": pilot},
         )
         or 0
     )
@@ -103,8 +108,13 @@ def result(
         "completed": "已按你的判断记为达成。其他目标、未解决的困难与学习依据均保留。",
         "archived": "已退出日常安排，达成情况和学习历史保留。",
     }[goal.state]
+    message = impact + " 原周计划未被改写。"
+    if not goal.has_route and not count and pilot and goal.state in ("completed", "archived"):
+        message = (
+            "已按你的选择记为达成。" if goal.state == "completed" else "已归档，达成状态不变。"
+        ) + "未创建路线或日程。"
     return Result(
-        data=Change(goal=goal, impact=impact + " 原周计划未被改写。", affected_tasks=count),
+        data=Change(goal=goal, impact=message, affected_tasks=count),
         trace_id=request.state.trace_id,
     )
 
@@ -117,6 +127,7 @@ def update(
     lock_current(db, request, current)
     write = begin_write(request, response, db, uid, body)
     if not write.replay:
+        guard_legacy_learning(db, uid)
         planning_context(db, uid, write=True)
         gid, goal = owned_goal(db, uid, goal_id, lock=True)
         check_version(request, goal.etag)
@@ -162,11 +173,15 @@ def transition(
     lock_current(db, request, current)
     write = begin_write(request, response, db, uid, body)
     if not write.replay:
+        guard_legacy_learning(db, uid)
         planning_context(db, uid, write=True)
         gid, goal = owned_goal(db, uid, goal_id, lock=True)
         if goal.version != body.version:
             raise Problem(409, "PLAN_STALE", "目标已更新，请重新核对。")
         state = _TRANSITIONS.get((goal.state, body.action))
+        if goal.state == "pending" and body.action in ("complete", "archive") and member(db, uid):
+            require_write(db, uid, "goal_state")
+            state = "completed" if body.action == "complete" else "archived"
         if not state:
             raise state_conflict("当前目标状态不支持此操作。")
         if body.outcome_ids:
@@ -222,19 +237,23 @@ def remove(
 def progress(goal_id: UUID, request: Request, current: Current, db: Database) -> Result[dict]:
     uid = current.user_id
     gid, goal = owned_goal(db, uid, goal_id)
-    params = {"uid": uid, "gid": gid}
+    params = {"uid": uid, "gid": gid, "pilot": member(db, uid)}
     tasks = (
         db.execute(
             text("""
-        SELECT t.public_id AS id,t.title,t.topic_code AS topic_id,t.state,l.skipped,
-               t.needs_review AS task_needs_review,
+        SELECT t.public_id AS id,p.node_id,t.title,t.topic_code AS topic_id,
+               CASE WHEN p.node_id IS NULL THEN t.state WHEN p.completed THEN 'completed'
+                    ELSE 'pending' END AS state,l.skipped,
+               coalesce(p.needs_review,t.needs_review) AS task_needs_review,
                l.ordinal, s.ordinal AS stage, k.level, k.needs_review,t.estimated_min,
                (SELECT count(*) FROM task_goals a JOIN goals g ON (a.user_id,a.goal_id)=(g.user_id,g.id)
                 WHERE a.user_id=:uid AND a.task_id=t.id AND NOT a.skipped
                   AND g.state IN ('active','paused')) AS uses
         FROM task_goals l JOIN tasks t ON (l.user_id,l.task_id)=(t.user_id,t.id)
         LEFT JOIN stages s ON (s.user_id,s.goal_id,s.id)=(l.user_id,l.goal_id,l.stage_id)
-        LEFT JOIN knowledge_status k ON (k.user_id,k.topic_code)=(t.user_id,t.topic_code)
+        LEFT JOIN knowledge_status k ON NOT :pilot AND (k.user_id,k.topic_code)=(t.user_id,t.topic_code)
+        LEFT JOIN route_task_progress() p ON :pilot AND
+            (p.user_id,p.goal_id,p.task_id)=(l.user_id,l.goal_id,l.task_id)
         WHERE l.user_id=:uid AND l.goal_id=:gid AND NOT l.removed ORDER BY l.ordinal,t.id
     """),
             params,

@@ -5,10 +5,14 @@ import { AlertCircle, CalendarDays, Check, ChevronLeft, ChevronRight, History, M
 import { explain, status } from './api'
 import { useAccount } from './store'
 import { useStudy } from './study'
-import { calendarApi, clock, days, entryKey, modeName, offsetDay, position, shortDate, weekday,
-  type Calendar, type CalendarDraft, type Decision, type EditRef, type Entry, type Plan, type TimeChange } from './calendar'
+import { calendarApi, clock, days, entryKey, modeName, offsetDay, position, shortDate, timeSelection, weekday,
+  type Calendar, type CalendarDraft, type Decision, type EditRef, type Entry, type Plan, type TimeChange,
+  type TimeProposal } from './calendar'
 import { useWorkingDraft } from './journalDraft'
 import CalendarEditor from './CalendarEditor.vue'
+import CalendarProgress from './CalendarProgress.vue'
+import { goalLabels, selectedGoal, type ProgressByEntry } from './calendarProgress'
+import CalendarImpact from './CalendarImpact.vue'
 import WeekMeter from './WeekMeter.vue'
 import WeekSchedule from './WeekSchedule.vue'
 import './calendar.css'
@@ -20,6 +24,8 @@ const api = calendarApi(token)
 const route = useRoute()
 const router = useRouter()
 const cal = ref<Calendar>()
+const previewFirst = computed(() => !!account.session?.learning_mode?.features?.includes('s6_extension'))
+const impact = ref<TimeProposal>()
 const working = useWorkingDraft<CalendarDraft>('calendar', () => cal.value?.week_start ?? '')
 const { draft, error: draftError, busy: draftBusy, conflict: draftConflict } = working
 const initial = ref<CalendarDraft>()
@@ -49,8 +55,13 @@ const goal = ref('')
 const comparing = computed(() => !!candidate.value && showOriginal.value)
 const displayed = computed(() => comparing.value ? cal.value?.current : candidate.value ?? cal.value?.current)
 const weekly = computed(() => (displayed.value?.mode ?? cal.value?.mode) === 'weekly')
-const goals = computed(() => [...new Set(displayed.value?.items.flatMap(t => t.goal_titles))])
-const visible = computed(() => displayed.value?.items.filter(t => !goal.value || t.goal_titles.includes(goal.value)) ?? [])
+// A preview or historical version contains labels, not per-goal marks.
+const progress = computed<ProgressByEntry>(() => displayed.value?.status === 'current' ? cal.value?.task_progress ?? {} : {})
+const labels = computed(() => goalLabels(progress.value))
+const showProgress = computed(() => !!account.session?.learning_mode?.member)
+const visible = computed(() => displayed.value?.items.filter(t =>
+  !goal.value || selectedGoal(progress.value[entryKey(t)], goal.value)) ?? [])
+watch(labels, map => { if (goal.value && !map.has(goal.value)) goal.value = '' })
 const backlog = computed(() => visible.value.filter(t => t.change === 'unplaced'))
 watch(() => displayed.value?.id, () => { goal.value = '' })
 const readOnly = computed(() => !cal.value || offsetDay(cal.value.week_start, 6) < cal.value.today)
@@ -81,6 +92,7 @@ const removeGuard = account.onBeforeLogout(async () => canLeave())
 onUnmounted(removeGuard)
 
 function clearState() {
+  impact.value = undefined
   dirty.value = editing.value = false
   showOriginal.value = false
   goal.value = ''
@@ -246,7 +258,42 @@ async function preview(restore?: Plan) {
   }
 }
 
+async function inspectTime(change?: TimeChange, edit?: EditRef) {
+  if (!cal.value || busy.value || stale.value) return
+  busy.value = true
+  issue.value = notice.value = ''
+  try {
+    const next = await api.previewTime(timeSelection(cal.value, change, edit,
+      change && usingDraft.value ? working.source.value : undefined), edit?.etag)
+    if (!sameSession()) return
+    impact.value = next
+    window.scrollTo(0, 0)
+  } catch (err) { fail(err) }
+  finally { busy.value = false }
+}
+
+async function confirmTime(showPlan: boolean) {
+  if (!impact.value || busy.value || stale.value) return
+  const submitted = impact.value
+  busy.value = true
+  issue.value = ''
+  try {
+    const updated = await api.confirmTime(submitted)
+    if (!sameSession()) return
+    if (submitted.selection.change?.source) working.reset()
+    cal.value = updated
+    clearState()
+    notice.value = '时间已保存，现有计划与锁定安排保持不变。'
+  } catch (err) {
+    fail(err)
+    if (!status(err) || status(err)! >= 500) issue.value = '保存结果暂时无法确认。请重试原操作或刷新核对。'
+    return
+  } finally { busy.value = false }
+  if (showPlan && sameSession()) await preview()
+}
+
 async function save(change: TimeChange, edit?: EditRef) {
+  if (previewFirst.value) return inspectTime(change, edit)
   if (!cal.value || busy.value || stale.value) return
   busy.value = true
   try {
@@ -266,6 +313,7 @@ async function save(change: TimeChange, edit?: EditRef) {
 }
 
 async function remove(edit: EditRef) {
+  if (previewFirst.value) return inspectTime(undefined, edit)
   if (!cal.value || busy.value || stale.value) return
   busy.value = true
   try {
@@ -342,11 +390,15 @@ function refresh() {
   <section class="calendar-view" aria-labelledby="calendar-title" :aria-busy="busy">
     <div class="calendar-heading">
       <h1 id="calendar-title">学习日历</h1>
-      <div v-if="cal" class="calendar-switch" role="group" aria-label="日历模式">
+      <div v-if="cal && !impact" class="calendar-switch" role="group" aria-label="日历模式">
         <button :aria-pressed="!editing" :disabled="busy" @click="editing && canLeave() && clearState()">学习计划</button>
         <button :aria-pressed="editing" :disabled="readOnly || busy || stale" @click="edit()">时间设置</button>
       </div>
     </div>
+    <p v-if="cal && previewFirst && !editing && !candidate" class="calendar-hint">
+      日历按需使用。可以先去<RouterLink class="study-link" to="/workspace">学习首页</RouterLink>，有空再安排。
+      {{ cal.current ? '锁定的任务会保留原位置。' : '默认用 80% 的空闲时间安排任务，留出缓冲。' }}
+    </p>
     <div v-if="cal && !editing" class="calendar-switch calendar-mode" role="group" aria-label="计划视图">
       <button :aria-pressed="!listView && !weekly" :disabled="weekly || busy" @click="listView = false">
         <CalendarDays :size="18" />周视图
@@ -364,7 +416,7 @@ function refresh() {
       <div v-if="draftError" role="alert" class="week-warning">
         {{ draftError }} <button class="quiet" :disabled="busy || draftBusy" @click="refresh">刷新核对草稿</button>
       </div>
-      <div v-if="draft && !candidate" class="calendar-actions draft-note" :inert="draftBusy || busy">
+      <div v-if="draft && !candidate && !impact" class="calendar-actions draft-note" :inert="draftBusy || busy">
         <details v-if="!currentDraft">
           <summary>正式内容已变化，展开对照旧作息草稿</summary>
           <p>{{ describeDraft(draft.content) }}</p>
@@ -374,13 +426,16 @@ function refresh() {
         <button v-if="currentDraft && !usingDraft" :disabled="stale" class="quiet" @click="restoreDraft">恢复作息草稿</button>
         <button class="quiet" :disabled="dirty || stale" @click="discardDraft">删除作息草稿</button>
       </div>
-      <CalendarEditor v-if="editing" :key="initial ? 'draft' : 'new'" :cal="cal" :cancel-day="cancelDay"
+      <CalendarImpact v-if="impact" :proposal="impact" :busy="busy" :stale="stale"
+        :can-plan="!!(cal.current || cal.active_tasks)" @back="impact = undefined"
+        @cancel="clearState(); notice = '已取消，作息和周计划均未改变。'" @save="confirmTime" />
+      <CalendarEditor v-if="editing" v-show="!impact" :preview-first="previewFirst" :key="initial ? 'draft' : 'new'" :cal="cal" :cancel-day="cancelDay"
         :busy="busy || draftBusy" :stale="stale" :initial="initial" :saved-version="draft?.version"
         :current-week="currentMonday === cal.week_start" @jump="jump"
         :can-save-draft="canSaveDraft" @draft="saveDraft" @remove="remove"
         @dirty="dirty = $event" @save="save" @discard="clearState"
         @stale="invalid = true; issue = '这条规则已变化，请刷新核对。'" />
-      <p v-if="editing && dirty" role="status" class="calendar-note">
+      <p v-if="editing && dirty && !impact" role="status" class="calendar-note">
         作息修改尚未确认保存。关闭页面后只能找回已上传的草稿。
       </p>
       <template v-if="!editing">
@@ -407,7 +462,18 @@ function refresh() {
             <WeekMeter compact :preview="!!candidate && !comparing" :available="cal.available_min"
               :limit="cal.cap_min" :scheduled="displayed?.scheduled_min" />
           </div>
+          <div v-if="!candidate && labels.size > 1" class="week-context">
+            <span v-if="goal">只筛选任务，本周预算和重排仍包含全部目标。</span>
+            <span v-else-if="showProgress">每个目标单独勾选。共享任务只排一次。</span>
+            <label class="calendar-filter">
+              <select v-model="goal" aria-label="按目标筛选任务">
+                <option value="">全部目标</option>
+                <option v-for="[id,title] in labels" :key="id" :value="id">{{ title }}</option>
+              </select>
+            </label>
+          </div>
           <WeekSchedule :key="displayed?.id ?? cal.week_start" :cal="cal" :plan="displayed" :entries="visible"
+            :progress="progress" :labels="labels" :goal="goal" :show-progress="showProgress"
             :list="listView || weekly" :locks="locks" :readonly="readOnly || stale || comparing"
             @cancel="edit" @edit="edit()" @toggle="toggle" />
           <div class="week-context">
@@ -419,13 +485,7 @@ function refresh() {
               <template v-if="currentMonday === cal.week_start">{{ ' ' + clock(cal.now_min % 1440) }}</template>
             </span>
             <span v-if="!weekly && !listView">点选日期查看当天安排，卡片标注预计用时。</span>
-            <label v-if="!candidate && goals.length > 1" class="calendar-filter">
-              <select v-model="goal" aria-label="按目标筛选任务">
-                <option value="">全部目标</option>
-                <option v-for="title in goals" :key="title" :value="title">{{ title }}</option>
-              </select>
-            </label>
-            <span v-if="goal">只筛选任务，本周预算和重排仍包含全部目标。</span>
+            <span v-if="showProgress && readOnly && displayed">过去的安排只显示原计划，未留存每个目标当时的勾选状态。</span>
           </div>
         </div>
         <div v-if="(!comparing && (candidate || !readOnly)) || backlog.length" class="week-columns" :inert="busy">
@@ -486,7 +546,9 @@ function refresh() {
               <h3>{{ task.title }} · {{ task.minutes ? task.minutes + ' 分钟' : '待补估时' }}</h3>
               <p>{{ task.reason }}</p>
               <p v-if="task.deadline_impact">{{ task.deadline_impact }}</p>
-              <p>{{ task.goal_titles.join(' · ') }}
+              <CalendarProgress v-if="showProgress && progress[entryKey(task)]" :task="progress[entryKey(task)]"
+                :goal="goal" :labels="labels" :review="!!task.recommendation_id" />
+              <p v-else>{{ task.goal_titles.join(' · ') }}
                 <span v-if="candidate && !comparing && (task.old_day || task.old_list_order)">（原{{ position(task, true) }}）</span>
               </p>
             </article>
@@ -519,8 +581,13 @@ function refresh() {
             <details v-for="p in history" :key="p.id">
               <summary>第 {{ p.version_no }} 版 · {{ p.scheduled_min }} 分钟</summary>
               <p>{{ p.source }} · {{ modeName[p.mode] }}</p>
+              <p v-if="showProgress">以下是当时的计划。没有留存各目标当时的勾选状态。</p>
               <p v-for="e in p.items" :key="entryKey(e)">
                 {{ e.title }} · {{ position(e) }}{{ e.locked ? ' · 已锁定' : '' }}
+                <template v-if="showProgress">
+                  <span v-if="e.minutes"> · 计划 {{ e.minutes }} 分钟</span>
+                  <span v-if="e.goal_titles.length"> · {{ e.goal_titles.join(' · ') }}</span>
+                </template>
                 <br /><span v-if="e.change === 'moved' || (e.change === 'unplaced' && (e.old_day || e.old_list_order))">原{{ position(e, true) }} · </span>
                 {{ e.reason }} {{ e.deadline_impact }}
               </p>

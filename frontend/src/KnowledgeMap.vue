@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Check, CheckCheck } from '@lucide/vue'
-import { levels, type Topic } from './progress'
+import { Bookmark, Check, CheckCheck } from '@lucide/vue'
+import { levels, topicCaption, type Topic } from './progress'
 
-const props = defineProps<{ previous: Topic[]; current: Topic; next: Topic[] }>()
+const props = defineProps<{ previous: Topic[]; current: Topic; next: Topic[]; facts: boolean }>()
 defineEmits<{ select: [id: string] }>()
 const rows = computed(() => [
   { side: 'before', topics: props.previous },
@@ -22,14 +22,15 @@ const rows = computed(() => [
       <strong v-else>正在查看</strong>
       <div v-if="row.topics.length" class="branches" :style="{ '--count': row.topics.length }">
         <div v-for="topic in row.topics" :key="topic.id" class="branch">
-          <button class="node" :data-level="topic.level" :aria-label="topic.name"
-            :aria-describedby="'state-' + topic.id" @click="$emit('select', topic.id)">
+          <button class="node" :data-level="facts ? undefined : topic.level" :aria-label="topic.name"
+            :aria-describedby="topicCaption(topic, facts) ? 'state-' + topic.id : undefined" @click="$emit('select', topic.id)">
             <i aria-hidden="true">
-              <Check v-if="topic.level === 'understood'" :size="17" />
+              <Bookmark v-if="facts" :size="15" :fill="topic.marked ? 'currentColor' : 'none'" />
+              <Check v-else-if="topic.level === 'understood'" :size="17" />
               <CheckCheck v-else-if="topic.level === 'applied'" :size="18" />
             </i>
             <span>{{ topic.name }}
-              <small :id="'state-' + topic.id">{{ levels[topic.level] }}{{ topic.needs_review ? ' · 待复核' : '' }}{{ topic.review_requested ? ' · 待复习' : '' }}</small>
+              <small v-if="topicCaption(topic, facts)" :id="'state-' + topic.id">{{ topicCaption(topic, facts) }}</small>
             </span>
           </button>
         </div>
@@ -37,7 +38,7 @@ const rows = computed(() => [
       <p v-else>当前范围内暂无{{ row.side === 'before' ? '必要前置' : '后续知识' }}</p>
     </div>
   </div>
-  <div class="legend" aria-label="知识状态图例">
+  <div v-if="!facts" class="legend" aria-label="知识状态图例">
     <span v-for="(label, key) in levels" :key="key" :data-level="key">
       <i aria-hidden="true">
         <Check v-if="key === 'understood'" :size="17" />
@@ -64,6 +65,9 @@ const rows = computed(() => [
 .node > span { min-width: 0; overflow-wrap: anywhere; }
 .node small { display: block; color: var(--tone); font-weight: 400; font-size: var(--text-label); }
 .current .node { border-width: 2px; }
+.node:not([data-level]) { --tone: var(--green); --tint: var(--surface); }
+.current .node:not([data-level]) { --tint: var(--soft); }
+.node:not([data-level]) i { border: none; color: var(--tone); background: transparent; }
 [data-level] { --tone: var(--green); --tint: var(--soft); }
 [data-level=unknown] { --tone: var(--muted); --tint: var(--paper); }
 [data-level=struggling] { --tone: var(--amber); --tint: var(--amber-soft); }

@@ -1,16 +1,20 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { RefreshCw, RotateCcw } from '@lucide/vue'
+import { useAccount } from './store'
 import {
-  countNames, deletionImpact, kinds, organize, readBin, readPersonal, recover, reviewTask,
+  countNames, deletionImpact, kinds, organize, readBin, readPersonal, recover, recoveryAdvice, reviewTask,
   usePrivacyRequest, type Entry, type Impact, type Kind, type PendingTask,
 } from './privacy'
 
 const props = defineProps<{ bin: boolean }>()
+const account = useAccount()
+const facts = computed(() => !!account.session?.learning_mode?.member)
 const { busy, error, message, run, valid } = usePrivacyRequest()
 const kind = ref<Kind | ''>(props.bin ? '' : 'goal')
 const day = ref('')
-const choices = computed(() => (Object.keys(kinds) as Kind[]).filter(k => props.bin || k !== 'summary'))
+const choices = computed(() => (Object.keys(kinds) as Kind[]).filter(k =>
+  k === 'use' ? props.bin && facts.value : props.bin || k !== 'summary'))
 const entries = ref<Entry[]>([])
 const review = ref('')
 const pending = ref<PendingTask[]>([])
@@ -49,7 +53,9 @@ function load(target = 1, notice = '') {
       entries.value = data
       more.value = meta.has_more
       pending.value = meta.pending_tasks
-      if (meta.review_tasks || meta.review_topics) {
+      if (facts.value && meta.review_tasks) {
+        review.value = '有 ' + meta.review_tasks + ' 项任务的完成依据发生变化。'
+      } else if (!facts.value && (meta.review_tasks || meta.review_topics)) {
         review.value = '有 ' + meta.review_tasks + ' 项任务、' + meta.review_topics + ' 个知识点需要复核。请对照学习记录检查原判断。'
       }
     } else if (kind.value) {
@@ -64,6 +70,7 @@ function load(target = 1, notice = '') {
   })
 }
 async function reviewCompletion(task: PendingTask, reopen: boolean) {
+  if (task.review_goals) return
   const action = reopen ? '将这项任务改为待学习' : '保留这项任务的完成状态'
   if (busy.value || !window.confirm('确认' + action + '？所有关联目标会共用这个结果。')) return
   reset()
@@ -114,8 +121,8 @@ onMounted(() => load())
 <template>
   <section class="pr-panel" :aria-busy="busy">
     <h2>{{ bin ? '回收站' : '整理学习内容' }}</h2>
-    <p v-if="bin">移入后保留 30 天，到期不可恢复。以下截止时间按本机时区显示。</p>
-    <p v-else>想保留历史，可以归档目标或成果。移入回收站后将从日常列表隐藏，30 天内可恢复。</p>
+    <p v-if="bin">回收站内容不会导出。移入后保留 30 天，到期不可恢复。以下截止时间按本机时区显示。</p>
+    <p v-else>想保留历史，可以归档目标或成果。移入回收站后将从日常列表和导出包中排除，30 天内可恢复。</p>
     <div class="pr-row pr-tools">
       <label>类别
         <select v-model="kind" :disabled="busy" @change="day = ''; load()">
@@ -130,7 +137,7 @@ onMounted(() => load())
     </div>
     <p v-if="!bin && kind === 'record'">显示最近 100 条。可按学习日期查看更早的记录。</p>
     <p v-if="review" class="pr-warning">{{ review }}
-      <RouterLink to="/knowledge">核对知识判断</RouterLink> · <RouterLink to="/goals">查看目标任务</RouterLink>
+      <template v-if="!facts"><RouterLink to="/knowledge">核对知识判断</RouterLink> · </template><RouterLink to="/goals">查看目标任务</RouterLink>
     </p>
     <details v-if="pending.length" class="pr-review">
       <summary>复核任务完成状态</summary>
@@ -138,14 +145,26 @@ onMounted(() => load())
       <ul class="pr-list">
         <li v-for="task in pending" :key="task.id" class="pr-row pr-between">
           <div class="pr-info"><h3>{{ task.title }}</h3><p>关联 {{ task.goal_count }} 个目标</p></div>
-          <button class="secondary" :disabled="busy" @click="reviewCompletion(task, false)">仍已完成</button>
-          <button class="secondary" :disabled="busy" @click="reviewCompletion(task, true)">重新学习</button>
+          <div v-if="task.review_goals" class="pr-info">
+            <p>请在以下目标中分别核对这一步，其他目标的勾选不会改变。</p>
+            <div class="pr-row">
+              <RouterLink v-for="goal in task.review_goals" :key="goal.id"
+                :to="{ path: '/goals/' + goal.id, query: { review_node: goal.node_id } }">
+                核对「{{ goal.title }}」
+              </RouterLink>
+            </div>
+          </div>
+          <template v-else>
+            <button class="secondary" :disabled="busy" @click="reviewCompletion(task, false)">仍已完成</button>
+            <button class="secondary" :disabled="busy" @click="reviewCompletion(task, true)">重新学习</button>
+          </template>
         </li>
       </ul>
     </details>
     <p v-if="error" role="alert" class="pr-feedback pr-error">{{ error }}</p>
     <p v-if="message" role="status" class="pr-feedback">{{ message }}
       <RouterLink v-if="!bin && message.includes('回收站')" to="/privacy?tab=bin">查看回收站</RouterLink>
+      <RouterLink v-if="bin && message.startsWith('已恢复')" to="/privacy?tab=export">去导出并核对</RouterLink>
     </p>
     <p v-if="busy" role="status">正在核对本人数据…</p>
     <ul v-if="entries.length" class="pr-list">
@@ -170,9 +189,11 @@ onMounted(() => load())
           <p>{{ chosen.impact }}</p>
           <p v-if="bin && item.kind === 'goal'">原本在学习的目标会先恢复为暂停状态。请手动恢复学习，再到日历预览新安排。</p>
           <dl class="pr-row">
-            <div v-for="(count, key) in chosen.counts" :key="key">
-              <dt>{{ countNames[key] || key }}</dt><dd>{{ count }}</dd>
-            </div>
+            <template v-for="(count, key) in chosen.counts" :key="key">
+              <div v-if="!facts || key !== 'review_topics'">
+                <dt>{{ countNames[key] || key }}</dt><dd>{{ count }}</dd>
+              </div>
+            </template>
           </dl>
           <div v-if="!bin" class="pr-row">
             <button v-if="item.kind === 'goal' && ['active', 'paused', 'completed'].includes(item.state || '')
@@ -185,13 +206,14 @@ onMounted(() => load())
             <button class="secondary pr-danger" :disabled="busy" @click="mode = 'purge'">彻底删除</button>
           </div>
           <form v-else @submit.prevent="decide('purge')">
-            <p class="pr-error">彻底删除后无法恢复。如需保留副本，请先导出。</p>
+            <p class="pr-error">彻底删除后无法恢复。{{ recoveryAdvice }}</p>
             <label class="pr-check"><input v-model="confirmed" type="checkbox" required :disabled="busy" />已核对以上影响，确认永久删除</label>
             <label>当前密码<input ref="password" type="password" autocomplete="current-password"
               :disabled="busy" maxlength="256" required /></label>
             <div class="pr-row pr-submit">
-              <button class="primary pr-delete" :disabled="busy || !confirmed">验证并永久删除</button>
+              <button type="button" class="secondary" :disabled="busy" @click="decide('restore')">返回并恢复</button>
               <button type="button" class="quiet" :disabled="busy" @click="reset">取消</button>
+              <button class="primary pr-delete" :disabled="busy || !confirmed">验证并永久删除</button>
             </div>
           </form>
         </div>

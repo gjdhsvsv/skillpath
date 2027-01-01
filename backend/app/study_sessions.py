@@ -12,8 +12,18 @@ from sqlalchemy import Connection, text
 from app.auth import Current, lock_current
 from app.http import Database, Problem, Result
 from app.plans import advance
-from app.records import Minutes, Mode, Outcome, Position, Record, Seconds, read_record
+from app.records import (
+    Minutes,
+    Mode,
+    Outcome,
+    Position,
+    Record,
+    Seconds,
+    check_legacy_write,
+    read_record,
+)
 from app.route_planner import Material
+from app.s1 import enabled, guard_legacy_learning, member, require_write
 from app.study_options import Activity, choose, options
 from app.week import Context, planning_context
 from app.writes import begin_write
@@ -30,6 +40,7 @@ class Command(BaseModel):
 
 
 class Start(Command):
+    lesson_timer: bool = Field(default=False, strict=True)
     task_id: UUID | None = None
     recommendation_id: UUID | None = None
     item_id: str | None = None
@@ -42,17 +53,30 @@ class Update(Command):
 
 
 class Transition(Update):
+    lesson_timer: bool = Field(default=False, strict=True)
     action: Literal["pause", "hold", "resume", "abandon", "position"]
     segment_sec: Seconds | None = None
 
 
-class Finish(Update):
-    result: Outcome
+class FinishFields(Update):
     duration_mode: Mode | None = None
     duration_sec: Seconds | None = None
     remaining_min: Minutes | None = None
     feeling: str | None = Field(default=None, max_length=60)
     note: str | None = Field(default=None, max_length=1000)
+
+
+class Finish(FinishFields):
+    result: Outcome
+
+
+class RecordFinish(FinishFields):
+    intent: Literal["record_only"]
+    result: None = None
+    lesson_timer: bool = Field(default=False, strict=True)
+    # An interrupted timer can be settled in one transaction. No credit for wall-clock absence.
+    segment_sec: Seconds | None = None
+    additional_sec: Seconds | None = None
 
 
 class Pause(BaseModel):
@@ -79,6 +103,7 @@ class Session(BaseModel):
     elapsed_sec: int
     pauses: list[Pause]
     record_id: UUID | None
+    blocking_goal_ids: list[UUID] = Field(default_factory=list)
 
 
 class Sessions(BaseModel):
@@ -86,7 +111,18 @@ class Sessions(BaseModel):
 
 
 _QUERY = """
-    SELECT s.*,t.public_id AS task_ref,r.public_id AS record_ref
+    SELECT s.*,t.public_id AS task_ref,r.public_id AS record_ref,
+      ARRAY(
+        SELECT g.public_id FROM task_goals l JOIN goals g
+          ON (g.user_id,g.id)=(l.user_id,l.goal_id)
+        WHERE (l.user_id,l.task_id)=(s.user_id,s.task_id)
+          AND NOT l.skipped AND g.state IN ('active','paused') AND s.state IN ('running','paused')
+          AND NOT EXISTS (
+            SELECT 1 FROM task_goals v JOIN goals other
+              ON (other.user_id,other.id)=(v.user_id,v.goal_id)
+            WHERE (v.user_id,v.task_id)=(l.user_id,l.task_id) AND NOT v.skipped
+              AND v.goal_id<>l.goal_id AND other.state='active')
+      ) AS blocking_goal_ids
       FROM study_sessions s JOIN tasks t ON (t.user_id,t.id)=(s.user_id,s.task_id)
       LEFT JOIN study_records r ON (s.user_id,s.id)=(r.user_id,r.session_id)
      WHERE s.user_id=:uid
@@ -148,6 +184,10 @@ def _row(db: Connection, uid: int, sid: UUID):
 
 
 def open_sessions(db: Connection, uid: int, *, workspace: bool = False) -> list[Session]:
+    # A paused goal can be closed directly in the lesson. Its paused timer still
+    # needs an explicit save or discard, even if no lesson is currently active.
+    if workspace and enabled(db, uid, "lesson_v2"):
+        workspace = False
     rows = db.execute(
         text(
             _QUERY
@@ -242,6 +282,10 @@ def start(
     if write.replay:
         response.status_code = 200
         return detail(UUID(write.replay), request, current, db)
+    guard_legacy_learning(db, uid)
+    if body.lesson_timer:
+        require_write(db, uid, "lesson_v2")
+        require_write(db, uid, "record_only")
     existing = db.execute(
         text("""
         SELECT s.id,s.item_code FROM study_sessions s JOIN tasks t ON (t.user_id,t.id)=(s.user_id,s.task_id)
@@ -357,6 +401,11 @@ def transition(
     ctx = planning_context(db, uid, write=True)
     if write.replay:
         return detail(sid, request, current, db)
+    if body.action in {"position", "resume"}:
+        guard_legacy_learning(db, uid)
+    if body.lesson_timer:
+        require_write(db, uid, "lesson_v2")
+        require_write(db, uid, "record_only")
     row = _row(db, uid, sid)
     _mutable(row, body.version)
     now = now_utc()
@@ -401,8 +450,28 @@ def transition(
 
 
 def _duration(
-    db: Connection, row, body: Finish, ctx: Context, now: datetime, login: int
+    db: Connection, row, body: FinishFields, ctx: Context, now: datetime, login: int
 ) -> tuple[Mode, int]:
+    if isinstance(body, RecordFinish) and (
+        body.segment_sec is not None or body.additional_sec is not None
+    ):
+        _check(
+            body.lesson_timer
+            and body.duration_mode == "corrected"
+            and body.duration_sec is None
+            and body.additional_sec is not None,
+            "分段核对时请单独填写实际补入的用时，不要再提交总时长。",
+        )
+        passed = segment(row, now)
+        _check(
+            body.segment_sec is not None or (row.state == "paused" and not passed),
+            "请先核对中断前这一段的实际用时。",
+        )
+        checked = body.segment_sec or 0
+        _check(checked <= passed, "中断前的实际用时不能超过该段经过的时间。")
+        total = row.elapsed_sec + checked + (body.additional_sec or 0)
+        _check(total <= 86400, "请核对本次总用时，最多为 24 小时。")
+        return "corrected", total
     mode = body.duration_mode or ("corrected" if body.duration_sec is not None else "measured")
     if mode == "corrected":
         if body.duration_sec is None:
@@ -422,6 +491,17 @@ def _duration(
 def finish(
     sid: UUID, body: Finish, request: Request, response: Response, current: Current, db: Database
 ) -> Result[Record]:
+    return settle(sid, body, request, response, current, db)
+
+
+def settle(
+    sid: UUID,
+    body: Finish | RecordFinish,
+    request: Request,
+    response: Response,
+    current: Current,
+    db: Database,
+) -> Result[Record]:
     uid = current.user_id
     lock_current(db, request, current)
     write = begin_write(request, response, db, uid, body)
@@ -429,8 +509,16 @@ def finish(
     if write.replay:
         rid = UUID(write.replay)
     else:
+        if isinstance(body, RecordFinish):
+            require_write(db, uid, "record_only")
+            if body.lesson_timer:
+                require_write(db, uid, "lesson_v2")
         row = _row(db, uid, sid)
         _mutable(row, body.version)
+        if body.result == "completed" and not row.recommendation_id and member(db, uid):
+            raise Problem(409, "CLIENT_UPGRADE_REQUIRED", "请刷新后分别记录学习与勾选步骤。")
+        if isinstance(body, Finish):
+            check_legacy_write(db, uid, request, explicit=True)
         _check(
             row.scope_kind != "step" or body.result != "completed",
             "短步骤只记录部分进度，原任务仍可继续。",
@@ -493,9 +581,11 @@ def finish(
             """),
                 params,
             )
-        advance(db, uid)
+        if body.result is not None:
+            advance(db, uid)
         write.remember(str(rid))
     record = read_record(db, uid, rid)
     response.headers["ETag"] = record.etag
-    response.headers["Location"] = f"/api/v1/records/{rid}"
+    base = "/api/v2/activities" if isinstance(body, RecordFinish) else "/api/v1/records"
+    response.headers["Location"] = f"{base}/{rid}"
     return Result(data=record, trace_id=request.state.trace_id)

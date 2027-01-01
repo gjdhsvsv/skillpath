@@ -264,8 +264,9 @@ watch(()=>props.context,()=>{
             <div><strong>{{ task.title }}</strong>
               <p v-if="task.shared" class="lib-note">也用于{{ task.shared_goals.join('、') }}</p></div>
             <div>
-              <p>{{ task.repair_shared?'原章节已失效，共享目标一起换用':task.shared?'共享任务，保留原章':task.busy?'已有会话，保留原章':task.change?'换用':'沿用' }}
+              <p>{{ task.separate&&task.change?'只给本目标换用':task.repair_shared?'原章节已失效，共享目标一起换用':task.shared?'共享任务，保留原章':task.busy?'已有会话，保留原章':task.change?'换用':'沿用' }}
                 {{ task.chapter ? task.chapter.title+' · '+price(task.chapter) : '缺少材料' }}</p>
+              <p v-if="task.separate&&task.change" class="lib-note">已有时段与原章留给其他目标，新章需另选时间。过去的共同记录仍保留。</p>
               <p v-if="task.warning" class="lib-warning">{{ task.warning }}。确认后请到日历核对安排。</p>
             </div>
           </div>
@@ -283,9 +284,9 @@ watch(()=>props.context,()=>{
             <p aria-live="polite">
               <span v-if="selectedStart?.prerequisites.length">请先完成「{{ selectedStart.prerequisites.join('、') }}」。</span>
               <strong v-if="focusTopics">这一{{ unit }}重点学{{ focusTopics }}。</strong>
-              <span v-if="familiarTopics">你已掌握{{ familiarTopics }}，可以快速回顾。</span>
+              <span v-if="!account.session?.learning_mode?.member && familiarTopics">你已掌握{{ familiarTopics }}，可以快速回顾。</span>
             </p>
-            <details v-if="preview.familiar.length">
+            <details v-if="!account.session?.learning_mode?.member && preview.familiar.length">
               <summary>查看新课里已掌握的内容</summary>
               <p v-for="item in preview.familiar" :key="item.item_id+':'+item.topic_id">
                 第 {{ item.position }} {{ unit }} · {{ context.topics[item.topic_id] }}

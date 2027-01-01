@@ -138,7 +138,7 @@ def _record(db: Connection, args: dict, *, maintenance: bool) -> None:
                    AND e.topic_code=k.topic_code AND :key=ANY(e.evidence_refs)
                    AND NOT EXISTS (SELECT FROM study_records r WHERE r.user_id=e.user_id
                        AND r.public_id=ANY(e.evidence_refs) AND r.deleted_at IS NULL))
-         WHERE k.user_id=:uid AND EXISTS (
+         WHERE k.user_id=:uid AND NOT EXISTS(SELECT FROM s1_rollout WHERE user_id=:uid) AND EXISTS (
            SELECT FROM knowledge_evidence e WHERE e.user_id=k.user_id
              AND e.topic_code=k.topic_code AND :key=ANY(e.evidence_refs))
     """),
@@ -235,6 +235,8 @@ def purge(db: Connection, uid: int, item: Item, *, maintenance: bool = False) ->
     args = {"uid": uid, "key": item.id}
     if item.kind == "goal":
         _goal(db, args)
+    elif item.kind == "use":
+        db.execute(text("DELETE FROM goal_uses WHERE user_id=:uid AND id=:key"), args)
     elif item.kind == "record":
         _record(db, args, maintenance=maintenance)
     else:

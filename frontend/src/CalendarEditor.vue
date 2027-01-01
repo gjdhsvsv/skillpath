@@ -10,7 +10,7 @@ import WeekMeter from './WeekMeter.vue'
 
 const props = defineProps<{
   cal: Calendar; cancelDay?: number; busy: boolean; stale: boolean; initial?: CalendarDraft
-  savedVersion?: number; canSaveDraft: boolean; currentWeek: boolean
+  savedVersion?: number; canSaveDraft: boolean; currentWeek: boolean; previewFirst?: boolean
 }>()
 const emit = defineEmits<{
   save: [change: TimeChange, edit?: EditRef]
@@ -133,7 +133,7 @@ function editable(r: Rule) {
 
 async function manage(rule: Rule, remove: boolean) {
   if (fetching.value || props.busy || props.stale) return
-  if (remove && !window.confirm('移除这条规则？已过去的周不变，当前计划仍需重新预览。')) return
+  if (remove && !props.previewFirst && !window.confirm('移除这条规则？已过去的周不变，当前计划仍需重新预览。')) return
   fetching.value = true
   try {
     const latest = await api.rule(rule.id)
@@ -192,7 +192,7 @@ async function manage(rule: Rule, remove: boolean) {
     </div>
     <p v-if="message" role="alert" class="week-warning">{{ message }}</p>
     <TimeGrid v-if="form.panel === 'grid'" :key="form.grid.scope" :cal="cal" :cancel-day="cancellation"
-      :scope="form.grid.scope" :initial="grid" @copy="reset('copy')"
+      :scope="form.grid.scope" :initial="grid" :preview-first="previewFirst" @copy="reset('copy')"
       :busy="busy" :stale="stale" @dirty="gridDirty = $event"
       @change="(scope, slots) => form.grid = { scope, slots }"
       @save="(scope, slots) => emit('save', { scope, slots })" @discard="emit('discard')" />
@@ -249,9 +249,10 @@ async function manage(rule: Rule, remove: boolean) {
           </div>
         </template>
         <h2 v-else>复制到 {{ shortDate(week) }} 这一周</h2>
-        <p class="selection-tip">保存后作息立即生效，周计划需单独确认。若锁定位置受影响，请先核对冲突。</p>
+        <p v-if="previewFirst" class="selection-tip">先核对时间变化和受影响的安排。保存作息后仍可保留原计划。</p>
+        <p v-else class="selection-tip">保存后作息立即生效，周计划需单独确认。若锁定位置受影响，请先核对冲突。</p>
         <div class="selection">
-          <button class="primary" type="submit" :disabled="stale">{{ cal.active_tasks || cal.current ? '保存时间并预览' : '保存时间' }}</button>
+          <button class="primary" type="submit" :disabled="stale">{{ previewFirst ? '预览作息影响' : cal.active_tasks || cal.current ? '保存时间并预览' : '保存时间' }}</button>
           <button class="quiet" type="button" @click="emit('discard')">放弃编辑</button>
         </div>
       </aside>
@@ -261,7 +262,7 @@ async function manage(rule: Rule, remove: boolean) {
       <div v-for="r in cal.rule_items" :key="r.id" class="calendar-actions">
         <p>{{ describe(r) }}</p>
         <button v-if="editable(r)" :disabled="stale" class="quiet" @click="manage(r, false)">修改规则</button>
-        <button class="quiet" :disabled="stale || changed" @click="manage(r, true)">删除规则</button>
+        <button class="quiet" :disabled="stale || changed" @click="manage(r, true)">{{ previewFirst ? '预览移除影响' : '删除规则' }}</button>
       </div>
     </details>
   </section>

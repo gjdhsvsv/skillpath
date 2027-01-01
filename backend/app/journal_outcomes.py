@@ -21,6 +21,8 @@ from app.auth import Current, lock_current
 from app.http import Database, Problem, Result
 from app.journal_drafts import DraftRef, consume
 from app.journal_records import Body, Input, Title, Topics, active_goals, valid_day, valid_topics
+from app.reuse import remember_edition
+from app.s1 import enabled, member, require_write
 from app.week import planning_context
 from app.writes import begin_write, check_version
 
@@ -35,6 +37,8 @@ class Fields(Input):
     kind: Kind = "project"
     title: Title
     description: Body | None = None
+    checklist: Body | None = None
+    script_location: str | None = Field(None, min_length=1, max_length=2000)
     url: URL | None = None
     origin: Origin = "self"
     local_day: date | None = None
@@ -44,8 +48,8 @@ class Fields(Input):
 
     @model_validator(mode="after")
     def evidence(self) -> Self:
-        if not self.description and not self.url:
-            raise ValueError("请填写说明或链接。")
+        if not any([self.description, self.url, self.checklist, self.script_location]):
+            raise ValueError("请填写说明、链接、清单或脚本位置。")
         if self.origin == "reference" and not self.url:
             raise ValueError("可核对来源需要链接。")
         if self.url:
@@ -69,6 +73,8 @@ class Changes(Input):
     kind: Kind | None = None
     title: Title | None = None
     description: Body | None = None
+    checklist: Body | None = None
+    script_location: str | None = Field(None, min_length=1, max_length=2000)
     url: URL | None = None
     origin: Origin | None = None
     local_day: date | None = None
@@ -82,6 +88,8 @@ class Artifact(Fields):
     id: UUID
     version: int
     goal_title: str | None
+    goal_state: str | None
+    goal_template: str | None = None
 
     @computed_field
     @property
@@ -96,8 +104,9 @@ class Page(BaseModel):
 
 _QUERY = """
     SELECT o.id,o.version,o.kind,o.title,o.description,o.url,o.origin,o.local_day,o.topic_ids,
-           o.archived,g.public_id AS goal_id,g.title AS goal_title
-    FROM outcomes o LEFT JOIN goals g ON (g.user_id,g.id)=(o.user_id,o.goal_id)
+           o.checklist,o.script_location,o.archived,g.public_id AS goal_id,g.title AS goal_title,
+           g.state AS goal_state,g.template_code AS goal_template
+    FROM outcomes o LEFT JOIN goals g ON (g.user_id,g.id)=(o.user_id,o.goal_id) AND g.deleted_at IS NULL
     WHERE o.user_id=:uid AND o.deleted_at IS NULL
 """
 
@@ -160,6 +169,24 @@ def detail(
     return Result(data=value, trace_id=request.state.trace_id)
 
 
+@router.get("/{oid}/versions")
+def versions(oid: UUID, request: Request, current: Current, db: Database) -> Result[dict]:
+    uid = current.user_id
+    if not member(db, uid):
+        raise Problem(404, "NOT_FOUND", "没有找到这份成果。")
+    _read(db, uid, oid)
+    rows = db.scalars(
+        text("""
+        SELECT e.snapshot FROM outcome_editions e
+          JOIN outcomes o ON (o.user_id,o.id)=(e.user_id,e.outcome_id)
+         WHERE o.user_id=:uid AND o.id=:oid AND o.deleted_at IS NULL AND e.version<o.version
+         ORDER BY e.version DESC
+    """),
+        {"uid": uid, "oid": oid},
+    ).all()
+    return Result(data={"items": rows}, trace_id=request.state.trace_id)
+
+
 @router.post("", status_code=201)
 def create(
     body: Create, request: Request, response: Response, current: Current, db: Database
@@ -171,6 +198,8 @@ def create(
         oid = UUID(write.replay)
     else:
         ctx = planning_context(db, uid, write=True)
+        if body.checklist or body.script_location:
+            require_write(db, uid, "s5_history")
         day = body.local_day or ctx.now.date()
         valid_day(day, ctx.now.date())
         valid_topics(db, body.topic_ids)
@@ -178,8 +207,8 @@ def create(
         consume(db, uid, "outcome", body.draft)
         oid = db.execute(
             text("""
-            INSERT INTO outcomes(user_id,goal_id,kind,title,description,url,origin,topic_ids,local_day,archived)
-            VALUES(:uid,:goal,:kind,:title,:description,:url,:origin,:topic_ids,:day,:archived)
+            INSERT INTO outcomes(user_id,goal_id,kind,title,description,url,origin,topic_ids,local_day,archived,checklist,script_location)
+            VALUES(:uid,:goal,:kind,:title,:description,:url,:origin,:topic_ids,:day,:archived,:checklist,:script_location)
             RETURNING id
         """),
             {**body.model_dump(exclude={"draft"}), "uid": uid, "goal": goal, "day": day},
@@ -201,6 +230,8 @@ def edit(
         old = _read(db, uid, oid)
         check_version(request, old.etag)
         changes = body.model_dump(exclude_unset=True, exclude={"draft"})
+        if "checklist" in changes or "script_location" in changes:
+            require_write(db, uid, "s5_history")
         if not changes or ("local_day" in changes and body.local_day is None):
             raise Problem(422, "VALIDATION_FAILED", "请填写要修正的成果内容。")
         try:
@@ -216,14 +247,17 @@ def edit(
         if values.goal_id and values.goal_id != old.goal_id:
             active_goals(db, uid, [values.goal_id])
         consume(db, uid, "outcome", body.draft, old.version, oid)
+        if enabled(db, uid, "s5_history"):
+            remember_edition(db, uid, oid)
         db.execute(
             text("""
             UPDATE outcomes SET kind=:kind,title=:title,description=:description,url=:url,
-                goal_id=(SELECT id FROM goals WHERE user_id=:uid AND public_id=:goal_id),
+                goal_id=CASE WHEN :relink THEN (SELECT id FROM goals WHERE user_id=:uid AND public_id=:goal_id) ELSE goal_id END,
+                checklist=:checklist,script_location=:script_location,
                 origin=:origin,topic_ids=:topic_ids,local_day=:local_day,archived=:archived,version=version+1
             WHERE user_id=:uid AND id=:id AND deleted_at IS NULL
         """),
-            {**values.model_dump(), "uid": uid, "id": oid},
+            {**values.model_dump(), "uid": uid, "id": oid, "relink": values.goal_id != old.goal_id},
         )
         write.remember(str(oid))
     return detail(oid, request, response, current, db)

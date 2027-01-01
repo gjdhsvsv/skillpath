@@ -33,6 +33,20 @@ const filters = ref({ q:'', kind:'', topic_id:'', language:'', difficulty:'', ma
 const page = ref(1)
 const list = ref<Page<Summary>>({items:[],more:false})
 const detail = ref<Document>()
+const detailPane = ref<HTMLElement>()
+const requestedTopic = computed(() => direct.value && typeof route.query.topic_id === 'string' ? route.query.topic_id : '')
+const linkedChapter = computed(() => {
+  const topic = requestedTopic.value
+  if (!topic || !context.value.topics[topic] || detail.value?.id !== route.query.resource_id) return
+  return detail.value?.items.find(item =>
+    !item.unmapped.includes(topic) && item.topics.some(m => m.topic_id === topic))
+})
+watch(linkedChapter, chapter => {
+  if (!chapter) return
+  const section = detailPane.value?.querySelector<HTMLElement>('.lib-chapter[aria-current="location"]')
+  section?.focus({ preventScroll: true })
+  section?.scrollIntoView?.({ block: 'center' })
+}, { flush: 'post' })
 const history = ref<History>()
 const impact = ref<Impact>()
 const password = ref('')
@@ -390,7 +404,7 @@ function goalNames(ids: string[]) {
     </form>
 
     <template v-else-if="detail">
-      <article class="lib-panel lib-stack">
+      <article ref="detailPane" class="lib-panel lib-stack">
         <div class="lib-line">
           <div><p class="caption">{{ kinds[detail.kind] }} · {{ detail.scope==='private'?'仅自己可见':'公共资料' }} · 第 {{ detail.version }} 版</p>
             <h2>{{ detail.title }}</h2></div>
@@ -411,7 +425,11 @@ function goalNames(ids: string[]) {
           <button class="quiet" :disabled="busy" @click="perform(async()=>{ history=await read<History>('/resources/'+detail!.id+'/history') })">查看使用与版本历史</button>
         </div>
         <LibraryHistory v-if="history" :history="history" />
-        <section v-for="item in detail.items" :key="item.id" class="lib-chapter">
+        <p v-if="requestedTopic && !linkedChapter" class="lib-warning">这份资料暂时没有与该知识点对应的章节。可以核对下方目录或返回列表重新选择。</p>
+        <section v-for="item in detail.items" :key="item.id" class="lib-chapter"
+          :aria-current="item === linkedChapter ? 'location' : undefined"
+          :tabindex="item === linkedChapter ? -1 : undefined">
+          <p v-if="item === linkedChapter" class="lib-current-topic">当前知识点 · {{ context.topics[requestedTopic] }}</p>
           <div class="lib-line">
             <h3>{{ item.position }} · {{ item.title }}</h3>
             <a v-if="item.url && detail.status==='published'" :href="item.url" target="_blank" rel="noopener noreferrer">打开章节 <ExternalLink :size="14" /></a>
@@ -420,7 +438,7 @@ function goalNames(ids: string[]) {
           <p v-if="item.task_titles.length">关联任务 · {{ item.task_titles.join('、') }}</p>
           <p v-for="m in item.topics" :key="m.topic_id">
             <span v-if="item.unmapped.includes(m.topic_id) || !context.topics[m.topic_id]" class="lib-flag">待核对 · {{ m.topic_id }}</span>
-            <RouterLink v-else :to="{path:'/knowledge',query:{topic_id:m.topic_id}}">{{ context.topics[m.topic_id] }}</RouterLink>
+            <RouterLink v-else :to="{path:'/knowledge',query:{topic_id:m.topic_id,goal_id:currentTitle ? selectedGoal : undefined}}">{{ context.topics[m.topic_id] }}</RouterLink>
             · {{ m.coverage==='practice'?'动手实践':'概念讲解' }} · {{ m.guidance }}
           </p>
           <form v-if="detail.status!=='withdrawn'" class="lib-position" @submit.prevent="remember(item)">
@@ -450,3 +468,8 @@ function goalNames(ids: string[]) {
     </template>
   </section>
 </template>
+
+<style scoped>
+.lib-chapter[aria-current="location"] { border-color: var(--green); }
+.lib-current-topic { color: var(--green); font-weight: 600; }
+</style>

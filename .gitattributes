@@ -1,0 +1,14 @@
+# Keep the R5 application and course manifests byte-for-byte reproducible.
+.env.example -text
+compose*.yaml -text
+backend/** -text
+frontend/** -text
+data/** -text
+deploy/** -text
+ops/** -text
+Assignment3-R5/** -text
+*.docx binary
+*.pptx binary
+*.pdf binary
+*.mp4 binary
+*.zip binary

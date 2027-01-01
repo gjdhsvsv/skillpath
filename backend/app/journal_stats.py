@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from sqlalchemy import Connection, text
 
 from app.http import Problem
+from app.s1 import member
 
 
 class GoalProgress(BaseModel):
@@ -39,26 +40,49 @@ class Progress(BaseModel):
     knowledge: Knowledge
 
 
-_GOALS = """
+_SELECTED = """
     WITH selected AS (
         SELECT id,public_id,title,state FROM goals
         WHERE user_id=:uid AND state<>'trashed'
           AND (CAST(:goal AS uuid) IS NULL OR public_id=:goal)
-    ), linked AS (
+    ),
+"""
+
+_GOALS = (
+    _SELECTED
+    + """
+    linked AS (
         SELECT g.id AS goal_id,t.id AS task_id,t.topic_code,l.skipped,t.needs_review,
                (t.state='completed' AND NOT t.needs_review) AS completed
         FROM selected g JOIN task_goals l ON l.goal_id=g.id AND l.user_id=:uid AND NOT l.removed
         JOIN tasks t ON (t.user_id,t.id)=(l.user_id,l.task_id)
     )
 """
+)
+
+
+_S1_GOALS = (
+    _SELECTED
+    + """
+    linked AS (
+        SELECT g.id AS goal_id,g.state,t.id AS task_id,l.skipped,
+               coalesce(p.needs_review,t.needs_review) AS needs_review,
+               coalesce(p.completed,t.state='completed' AND NOT t.needs_review) AS completed
+        FROM selected g JOIN task_goals l ON l.goal_id=g.id AND l.user_id=:uid AND NOT l.removed
+        JOIN tasks t ON (t.user_id,t.id)=(l.user_id,l.task_id)
+        LEFT JOIN route_task_progress() p ON (p.user_id,p.goal_id,p.task_id)=(l.user_id,l.goal_id,l.task_id)
+    )
+"""
+)
 
 
 def progress(db: Connection, uid: int, goal: UUID | None, start: date, end: date) -> Progress:
     params = {"uid": uid, "goal": goal, "start": start, "end": end}
+    enrolled = member(db, uid)
     goals = (
         db.execute(
             text(
-                _GOALS
+                (_S1_GOALS if enrolled else _GOALS)
                 + """
         SELECT g.public_id AS id,g.title,g.state,
                count(l.task_id) FILTER (WHERE NOT l.skipped) AS task_count,
@@ -76,6 +100,34 @@ def progress(db: Connection, uid: int, goal: UUID | None, start: date, end: date
     )
     if goal and not goals:
         raise Problem(404, "NOT_FOUND", "没有找到这个目标。")
+    if enrolled:
+        # A shared task leaves the active workload only after each applicable goal
+        # has checked it. The activity/time query counts the record independently.
+        summary = db.execute(
+            text(
+                _S1_GOALS
+                + """
+                , per_task AS (
+                    SELECT task_id,bool_and(completed) AS done,bool_or(needs_review) AS review
+                    FROM linked WHERE NOT skipped AND (CAST(:goal AS uuid) IS NOT NULL OR state='active')
+                    GROUP BY task_id
+                )
+                SELECT count(*) AS task_count,count(*) FILTER (WHERE done) AS completed_count,
+                    count(*) FILTER (WHERE review) AS needs_review_count,
+                    (SELECT count(*) FROM outcomes o WHERE o.user_id=:uid AND o.deleted_at IS NULL
+                        AND (CAST(:goal AS uuid) IS NULL OR o.goal_id IN (SELECT id FROM selected)))
+                        AS outcome_count
+                FROM per_task
+                """
+            ),
+            params,
+        ).one()
+        return Progress(
+            **summary._mapping,
+            goals=[GoalProgress.model_validate(g) for g in goals],
+            # Retain the v1 envelope without assigning a level to any topic.
+            knowledge=Knowledge.model_validate(dict.fromkeys(Knowledge.model_fields, 0)),
+        )
     # One shared task, topic or record has just one contribution to the personal total.
     # Skipped tasks do not count as completions. Their topics can still have prior evidence.
     row = (

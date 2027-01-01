@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import { ArrowLeft, ChevronDown, Ellipsis } from '@lucide/vue'
 import { explain } from './api'
 import type { Goal } from './learning'
+import { canVisitRoute as hasRoute } from './goalActions'
 import { read, stateNames } from './progress'
+import { destination as scopedLink } from './navigation'
+import { useAccount } from './store'
 
 const tabs = {
   overview: '概览', route: '学习路线', knowledge: '相关知识',
@@ -12,6 +15,8 @@ const tabs = {
 } as const
 type Tab = keyof typeof tabs
 const props = defineProps<{ goalId: string; active: Tab; goal?: Goal; goals?: Goal[] }>()
+const route = useRoute()
+const account = useAccount()
 const fetched = ref<Goal[]>()
 const goals = computed(() => props.goals ?? fetched.value)
 const current = computed(() => props.goal ?? goals.value?.find(g => g.id === props.goalId))
@@ -20,12 +25,10 @@ const switcher = ref<HTMLDetailsElement>()
 const loading = ref(false)
 const error = ref('')
 
-function hasRoute(goal: Goal) {
-  return !!(goal.template_id || goal.options.target_topic_ids.length)
-}
 function destination(tab: Tab, id: string) {
   if (tab === 'overview') return { path: '/goals', query: { id } }
   if (tab === 'route') return { path: '/goals/' + id }
+  if (account.session?.learning_mode?.member) return scopedLink(route, '/' + tab, id)
   return { path: '/' + tab, query: { goal_id: id } }
 }
 async function loadChoices() {
@@ -86,7 +89,7 @@ watch(() => props.goalId, () => {
     <nav v-if="current" aria-label="目标导航" class="space-tabs">
       <template v-for="(label, tab) in tabs" :key="tab">
         <RouterLink v-if="tab !== 'route' || hasRoute(current)" :to="destination(tab, goalId)"
-          :class="{ selected: tab === active }">{{ label }}</RouterLink>
+          :class="{ selected: tab === active }" :aria-current="tab === active ? 'page' : undefined">{{ label }}</RouterLink>
       </template>
     </nav>
   </div>

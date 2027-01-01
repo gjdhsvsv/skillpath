@@ -10,7 +10,7 @@ from sqlalchemy import Connection, text
 from app.difficulty_sources import invalidate_reviews
 from app.http import Problem
 
-Kind = Literal["goal", "journal", "note", "summary", "record", "outcome"]
+Kind = Literal["goal", "journal", "note", "summary", "record", "outcome", "use"]
 # Only these constants can become table names and predicates. Values are always bound.
 _TABLES = {
     "goal": ("goals", "public_id"),
@@ -19,6 +19,7 @@ _TABLES = {
     "note": ("journals", "id"),
     "summary": ("journals", "id"),
     "outcome": ("outcomes", "id"),
+    "use": ("goal_uses", "id"),
 }
 _LABELS = {
     "goal": "目标",
@@ -27,14 +28,16 @@ _LABELS = {
     "note": "笔记",
     "summary": "总结",
     "outcome": "成果",
+    "use": "使用经历",
 }
 _SCOPE = {
-    "goal": "归档会保留历史。移入回收站后停止安排，恢复后需重新预览。彻底删除会解除目标关联，独立记录、共享任务、知识判断和成果保留。",
+    "goal": "归档会保留历史。移入回收站后停止安排，恢复后需重新预览。彻底删除会清除目标下的使用经历并解除目标关联，独立记录、共享任务、知识判断和成果保留。",
     "record": "移入回收站后不再计入统计。彻底删除会清除对应会话、困难和引用，独立复习记录保留。失去依据的判断需要复核。",
     "journal": "彻底删除会清除原文、编辑草稿、提取候选和日志关联，已确认的学习记录保留。",
     "note": "彻底删除会清除笔记正文和编辑草稿，已确认的学习记录保留。",
     "summary": "彻底删除会清除这份总结，原始学习记录保留。",
-    "outcome": "归档会保留成果。彻底删除会清除成果、链接及编辑草稿，不会更改目标状态或其他学习记录。",
+    "outcome": "彻底删除会清除成果、历史版本、链接及编辑草稿，解除使用经历的引用。另存的使用说明和其他成果保留。",
+    "use": "彻底删除会清除这条使用经历，保留原目标、原成果及单独保存的新成果。",
 }
 
 
@@ -66,8 +69,9 @@ def _select(kind: Kind) -> str:
     if kind == "record":
         fallback = """(SELECT t.title FROM tasks t
                         WHERE t.user_id=o.user_id AND t.id=o.task_id), '学习记录'"""
+    title = "concat(o.local_day,' 再次使用')" if kind == "use" else f"coalesce(o.title,{fallback})"
     return f"""
-        SELECT '{kind}' AS kind,o.{key} AS id,coalesce(o.title,{fallback}) AS title,
+        SELECT '{kind}' AS kind,o.{key} AS id,{title} AS title,
                o.version,o.deleted_at,o.deleted_at+interval '720 hours' AS expires_at,
                coalesce(o.deleted_at+interval '720 hours'<=clock_timestamp(),false) AS expired
           FROM {table} o WHERE o.user_id=:uid{subtype}
@@ -84,7 +88,7 @@ def find(db: Connection, uid: int, kind: Kind, key: UUID, *, lock: bool = False)
 def recycled(
     db: Connection, uid: int, kind: Kind | None, limit: int, offset: int, *, due: bool = False
 ) -> list[Item]:
-    kinds: tuple[Kind, ...] = ("goal", "record", "journal", "note", "summary", "outcome")
+    kinds: tuple[Kind, ...] = ("goal", "record", "journal", "note", "summary", "outcome", "use")
     comparison = "<=" if due else ">"
     parts = [
         _select(k) + f" AND o.deleted_at {comparison} statement_timestamp()-interval '720 hours'"
@@ -110,12 +114,16 @@ _GOAL_COUNTS = """
               AND NOT a.removed AND g.deleted_at IS NULL)) AS shared_tasks,
         (SELECT count(*) FROM record_goals WHERE user_id=:uid AND goal_id=o.id) AS records,
         (SELECT count(*) FROM outcomes WHERE user_id=:uid AND goal_id=o.id) AS outcomes,
+        (SELECT count(*) FROM goal_uses WHERE user_id=:uid AND goal_id=o.id) AS uses,
         (SELECT count(*) FROM goal_resources WHERE user_id=:uid AND goal_id=o.id) AS resources,
+        (SELECT count(*) FROM practice_drafts WHERE user_id=:uid AND goal_id=o.id
+            AND draft_id IS NOT NULL) AS practice_drafts,
         (SELECT count(DISTINCT plan_id) FROM plan_entries
              WHERE user_id=:uid AND task_id IN (SELECT task_id FROM links)) AS plans
 """
 _RECORD_COUNTS = """
     SELECT (SELECT count(*) FROM record_goals WHERE user_id=:uid AND record_id=o.id) AS goals,
+        (SELECT count(*) FROM practice_drafts WHERE user_id=:uid AND record_id=o.id) AS practice_drafts,
         (SELECT count(*) FROM journal_records WHERE user_id=:uid AND record_id=o.id) AS journals,
         (SELECT count(*) FROM difficulties WHERE user_id=:uid AND
           (record_id=o.id OR session_id=o.session_id)) AS difficulties,
@@ -126,13 +134,19 @@ _RECORD_COUNTS = """
         (SELECT count(*) FROM knowledge_evidence e WHERE e.user_id=:uid
           AND o.public_id=ANY(e.evidence_refs)) AS evidence,
         (SELECT count(DISTINCT e.topic_code) FROM knowledge_evidence e WHERE e.user_id=:uid
-          AND o.public_id=ANY(e.evidence_refs) AND NOT EXISTS (
+          AND o.public_id=ANY(e.evidence_refs) AND NOT EXISTS(SELECT FROM s1_rollout WHERE user_id=:uid)
+          AND NOT EXISTS (
             SELECT FROM study_records v WHERE v.user_id=:uid AND v.id<>o.id
               AND v.deleted_at IS NULL AND v.public_id=ANY(e.evidence_refs))) AS review_topics,
         (SELECT count(*) FROM tasks t WHERE t.user_id=:uid AND t.id=o.task_id AND t.state='completed'
-          AND o.source='session' AND o.result='completed' AND o.recommendation_id IS NULL AND NOT EXISTS (
+          AND o.source='session' AND o.scope_kind='task' AND o.result='completed'
+          AND (NOT EXISTS(SELECT FROM s1_rollout WHERE user_id=:uid)
+              OR NOT EXISTS(SELECT FROM route_nodes n WHERE n.user_id=:uid AND n.task_id=t.id)
+              OR EXISTS(SELECT FROM route_nodes n WHERE n.user_id=:uid AND n.task_id=t.id
+                  AND n.legacy_credit AND n.checked IS NULL AND NOT n.removed))
+          AND o.recommendation_id IS NULL AND NOT EXISTS (
              SELECT FROM study_records v WHERE v.user_id=:uid AND v.task_id=t.id
-                AND v.id<>o.id AND v.source='session' AND v.result='completed' AND v.recommendation_id IS NULL
+                AND v.id<>o.id AND v.source='session' AND v.scope_kind='task' AND v.result='completed' AND v.recommendation_id IS NULL
                 AND v.deleted_at IS NULL)) AS review_tasks
 """
 _JOURNAL_COUNTS = """
@@ -142,6 +156,8 @@ _JOURNAL_COUNTS = """
 """
 _OUTCOME_COUNTS = """
     SELECT (SELECT count(*) FROM goals WHERE user_id=:uid AND id=o.goal_id) AS goals,
+        (SELECT count(*) FROM goal_uses WHERE user_id=:uid AND o.id IN(outcome_id,new_outcome_id)) AS uses,
+        (SELECT count(*) FROM outcome_editions WHERE user_id=:uid AND outcome_id=o.id) AS editions,
         (SELECT count(*) FROM working_drafts WHERE user_id=:uid AND kind='outcome'
              AND draft_key=o.id::text) AS drafts
 """
@@ -154,6 +170,9 @@ def counts(db: Connection, uid: int, item: Item) -> dict[str, int]:
         "study_records": _RECORD_COUNTS,
         "journals": _JOURNAL_COUNTS,
         "outcomes": _OUTCOME_COUNTS,
+        "goal_uses": """SELECT 1 AS goals,
+                         (SELECT count(*) FROM outcomes WHERE user_id=:uid AND deleted_at IS NULL
+                            AND id IN(o.outcome_id,o.new_outcome_id)) AS outcomes""",
     }[table]
     result = (
         db.execute(
@@ -171,11 +190,17 @@ def counts(db: Connection, uid: int, item: Item) -> dict[str, int]:
 
 def impact(db: Connection, uid: int, item: Item) -> dict:
     linked = counts(db, uid, item)
+    scope = _SCOPE[item.kind]
+    if linked.get("practice_drafts"):
+        if item.kind == "goal":
+            scope += "彻底删除也会清除本目标下的练习草稿。草稿不在个人导出中，如需保留请先回到练习复制内容。"
+        else:
+            scope += "练习草稿会保留。彻底删除后需在草稿里解除关联或重新选择记录。"
     return {
         **item.model_dump(),
         "etag": item.etag,
         "counts": linked,
-        "impact": _SCOPE[item.kind],
+        "impact": scope,
         "retention_days": 30,
         "recoverable": item.deleted_at is not None and not item.expired,
     }
@@ -187,10 +212,14 @@ def restored(db: Connection, uid: int, item: Item) -> dict:
     skipped: list[str] = []
     if item.kind == "goal":
         ok.append(f"原路线及仍有效的任务关联，共 {linked['tasks']} 项任务")
+        if linked["practice_drafts"]:
+            ok.append(f"练习草稿共 {linked['practice_drafts']} 份，可回到相应步骤继续查看。")
         skipped.append("旧周计划不会自动生效，请核对目标状态并重新预览。")
     elif item.kind == "record":
         ok.append("学习统计及有效的记录关联")
         skipped.append("不会重新结算会话或自动改写知识判断，请复核原有依据。")
+    elif item.kind == "use":
+        ok.append("保留原使用日期和登记时间，不会增加学习时长。")
     elif item.kind == "outcome":
         if not linked["goals"]:
             skipped.append("未关联目标或原目标已清理，成果单独保留。")
@@ -210,6 +239,9 @@ def restored(db: Connection, uid: int, item: Item) -> dict:
                 "outcome": """SELECT count(*) FROM outcomes a JOIN goals g
                        ON (a.user_id,a.goal_id)=(g.user_id,g.id)
                    WHERE a.user_id=:uid AND a.id=:key AND g.deleted_at IS NOT NULL""",
+                "use": """SELECT count(*) FROM goal_uses u JOIN outcomes o ON o.user_id=u.user_id
+                         AND o.id IN(u.outcome_id,u.new_outcome_id)
+                         WHERE u.user_id=:uid AND u.id=:key AND o.deleted_at IS NOT NULL""",
             }.get(
                 item.kind,
                 """SELECT count(*) FROM journal_records a JOIN study_records r
@@ -241,6 +273,15 @@ def restore(db: Connection, uid: int, item: Item) -> Item:
                     state_before_trash=NULL,updated_at=clock_timestamp()"""
     elif table == "journals":
         extra = ",extraction=NULL,extraction_id=NULL"
+    elif item.kind == "use":
+        if not db.scalar(
+            text("""
+            SELECT 1 FROM goals g JOIN goal_uses u ON g.id=u.goal_id AND g.user_id=u.user_id
+             WHERE u.user_id=:uid AND u.id=:id AND g.deleted_at IS NULL
+        """),
+            {"uid": uid, "id": item.id},
+        ):
+            raise Problem(409, "STATE_CONFLICT", "请先恢复原目标。")
     elif item.kind == "record":
         # Also cover records already in the recycle bin before review invalidation.
         invalidate_reviews(db, uid, item.id)

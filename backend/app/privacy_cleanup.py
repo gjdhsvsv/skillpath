@@ -24,7 +24,22 @@ class Event(BaseModel):
     kind: (
         Kind
         | Literal[
-            "resource", "inference", "suggestion", "suggestion_rejection", "journal_candidate"
+            "resource",
+            "inference",
+            "suggestion",
+            "suggestion_rejection",
+            "journal_candidate",
+            "browsing_preference",
+            "browsing_event",
+            "goal_resume",
+            "node_item",
+            "revisit_mark",
+            "material_vote",
+            "discovery_draft",
+            "discovery_favorite",
+            "practice_draft",
+            "draft_alias",
+            "goal_draft",
         ]
         | None
     )
@@ -69,7 +84,11 @@ def due_subjects(db: Connection, limit: int) -> list[UUID]:
                 SELECT user_id FROM goals WHERE deleted_at<=statement_timestamp()-interval '720 hours'
                 UNION SELECT user_id FROM study_records WHERE deleted_at<=statement_timestamp()-interval '720 hours'
                 UNION SELECT user_id FROM journals WHERE deleted_at<=statement_timestamp()-interval '720 hours'
-                UNION SELECT user_id FROM outcomes WHERE deleted_at<=statement_timestamp()-interval '720 hours')
+                UNION SELECT user_id FROM outcomes WHERE deleted_at<=statement_timestamp()-interval '720 hours'
+                UNION SELECT user_id FROM goal_uses WHERE deleted_at<=statement_timestamp()-interval '720 hours'
+                UNION SELECT user_id FROM goal_resumes WHERE deleted_at<=statement_timestamp()-interval '720 hours'
+                UNION SELECT user_id FROM node_notes WHERE deleted_at<=statement_timestamp()-interval '720 hours'
+                UNION SELECT user_id FROM browsing_events WHERE expires_at<=statement_timestamp())
          ORDER BY closing_at NULLS LAST,id LIMIT :limit
     """),
             {"limit": limit},
@@ -144,6 +163,24 @@ def cleanup_subject(db: Connection, subject: UUID, *, item_limit: int = 100) -> 
         if row and row.expired:
             purge(db, uid, row, maintenance=True)
             removed += 1
+    for table, condition in (
+        ("node_notes", "deleted_at<=clock_timestamp()-interval '720 hours'"),
+        ("goal_resumes", "deleted_at<=clock_timestamp()-interval '720 hours'"),
+        ("browsing_events", "expires_at<=clock_timestamp()"),
+    ):
+        if removed >= item_limit:
+            break
+        removed += len(
+            db.execute(
+                text(f"""
+            DELETE FROM {table} WHERE user_id=:uid AND id IN (
+                SELECT id FROM {table} WHERE user_id=:uid AND {condition}
+                ORDER BY id LIMIT :amount
+            ) RETURNING id
+        """),
+                {"uid": uid, "amount": item_limit - removed},
+            ).all()
+        )
     if removed:
         advance(db, uid)
     return 0, removed
@@ -228,6 +265,105 @@ def _purged(db: Connection, uid: int, event: Event) -> None:
         raise ValueError("清理记录不完整。")
     if kind == "resource":
         _forget_resource(db, uid, event.object_id)
+        return
+    if kind in ("draft_alias", "goal_draft"):
+        command = (
+            "DELETE FROM edit_drafts"
+            if kind == "goal_draft"
+            else "UPDATE edit_drafts SET draft_alias=NULL, draft_alias_version=draft_alias_version+1"
+        )
+        db.execute(
+            text(command + " WHERE user_id=:uid AND id=:id"),
+            {"uid": uid, "id": UUID(event.object_id)},
+        )
+        return
+    if kind == "practice_draft":
+        db.execute(
+            text("""
+            UPDATE practice_drafts SET version=version+1,draft_id=NULL,saved_at=NULL,
+                kind=NULL,body=NULL,linked=false,record_id=NULL
+              WHERE user_id=:uid AND draft_id=:id
+        """),
+            {"uid": uid, "id": UUID(event.object_id)},
+        )
+        return
+    if kind == "discovery_draft":
+        db.execute(
+            text("""
+            UPDATE discovery_state SET version=version+1,draft=NULL,draft_id=NULL,
+                updated_at=clock_timestamp() WHERE user_id=:uid AND draft_id=:id
+        """),
+            {"uid": uid, "id": UUID(event.object_id)},
+        )
+        return
+    if kind == "discovery_favorite":
+        db.execute(
+            text("""
+            UPDATE discovery_state SET version=version+1,updated_at=clock_timestamp(),
+                favorites=coalesce((SELECT jsonb_agg(value ORDER BY ordinality)
+                    FROM jsonb_array_elements(favorites) WITH ORDINALITY
+                    WHERE value->>'id'<>:id),'[]'::jsonb)
+            WHERE user_id=:uid AND EXISTS(
+                SELECT FROM jsonb_array_elements(favorites) WHERE value->>'id'=:id)
+        """),
+            {"uid": uid, "id": str(UUID(event.object_id))},
+        )
+        return
+    if kind == "browsing_preference":
+        value = event.object_id
+        if value not in ("on14", "on30", "off14", "off30"):
+            raise ValueError("未知浏览设置。")
+        args = {
+            "uid": uid,
+            "at": event.effective_at,
+            "days": int(value[-2:]),
+            "on": value.startswith("on"),
+        }
+        db.execute(
+            text("""
+            INSERT INTO browsing_preferences(user_id,enabled,retention_days,explicit)
+            VALUES(:uid,:on,:days,true)
+            ON CONFLICT(user_id) DO UPDATE SET enabled=:on,retention_days=:days,explicit=true,
+              preference_version=browsing_preferences.preference_version+1,
+              history_epoch=browsing_preferences.history_epoch+1
+        """),
+            args,
+        )
+        db.execute(
+            text("""
+            DELETE FROM browsing_events WHERE user_id=:uid AND
+              (expires_at<=:at OR opened_at+(:days*interval '24 hours')<=:at)
+        """),
+            args,
+        )
+        db.execute(
+            text("""
+            UPDATE browsing_events SET expires_at=opened_at+(:days*interval '24 hours')
+            WHERE user_id=:uid
+        """),
+            args,
+        )
+        return
+    if kind in ("browsing_event", "node_item", "goal_resume", "revisit_mark", "material_vote"):
+        table = {
+            "browsing_event": "browsing_events",
+            "node_item": "node_notes",
+            "goal_resume": "goal_resumes",
+            "revisit_mark": "s1_topic_marks",
+            "material_vote": "s1_material_feedback",
+        }[kind]
+        db.execute(
+            text(f"DELETE FROM {table} WHERE user_id=:uid AND id=:key"),
+            {"uid": uid, "key": UUID(event.object_id)},
+        )
+        if kind == "browsing_event":
+            db.execute(
+                text("""
+                INSERT INTO browsing_preferences(user_id,history_epoch) VALUES(:uid,2)
+                ON CONFLICT(user_id) DO UPDATE SET history_epoch=browsing_preferences.history_epoch+1
+            """),
+                {"uid": uid},
+            )
         return
     if kind == "inference":
         _disable_inference(db, uid, event.object_id)

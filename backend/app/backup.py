@@ -34,7 +34,7 @@ from app.privacy_cleanup import (
     require_owner,
 )
 
-DOCKER = r"C:\Users\25090\AppData\Local\Programs\DockerDesktop\resources\bin\docker.exe"
+DOCKER = str(Path.home() / r"AppData\Local\Programs\DockerDesktop\resources\bin\docker.exe")
 COMPOSE = [
     DOCKER,
     "compose",
@@ -114,6 +114,8 @@ TABLES = frozenset(
         "journal_records",
         "journal_decisions",
         "outcomes",
+        "outcome_editions",
+        "goal_uses",
         "difficulty_actions",
         "service_settings",
         "service_purposes",
@@ -122,6 +124,19 @@ TABLES = frozenset(
         "service_events",
         "privacy_origin",
         "privacy_events",
+        "s1_rollout",
+        "s1_topic_marks",
+        "s1_material_feedback",
+        "route_heads",
+        "route_nodes",
+        "route_edges",
+        "goal_resumes",
+        "node_notes",
+        "practice_drafts",
+        "practice_positions",
+        "browsing_preferences",
+        "browsing_events",
+        "discovery_state",
     ]
 )
 

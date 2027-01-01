@@ -4,7 +4,7 @@ import { useRoute } from 'vue-router'
 import { Check } from '@lucide/vue'
 import { explain } from './api'
 import { useAccount } from './store'
-import { duration, outcomes, useStudy, type Difficulty, type Entry, type Feedback } from './study'
+import { duration, outcomeLabel, useStudy, type Difficulty, type Entry, type Feedback } from './study'
 
 const account = useAccount()
 const route = useRoute()
@@ -64,13 +64,13 @@ defineExpose({ saved })
 <template>
   <div v-if="result || pending.length" class="receipt">
     <div v-if="result && conflict" class="study-alert" role="alert">
-      另一窗口已保存「{{ result.title }}」为{{ outcomes[result.result] }}，用时 {{ duration(result.duration_sec) }}。本窗口的填写未覆盖原记录。
+      另一窗口已保存「{{ result.title }}」为{{ outcomeLabel(result.result) }}，用时 {{ duration(result.duration_sec) }}。本窗口的填写未覆盖原记录。
       <RouterLink to="/records" class="study-link">核对学习记录</RouterLink>
     </div>
     <div v-else-if="result" class="study-banner" role="status">
       <Check :size="17" />
       <span>已保存「{{ result.title }}」 · {{ duration(result.duration_sec) }}。
-        {{ result.recommendation_id ? '复习与原练习分开记录。' : result.scope_kind === 'step' ? '原任务仍可继续。' : '' }}</span>
+        {{ result.result === null ? '本次只记录学习，勾选保持不变。' : result.recommendation_id ? '复习与原练习分开记录。' : result.scope_kind === 'step' ? '原任务仍可继续。' : '' }}</span>
       <RouterLink to="/records" class="study-link">查看记录</RouterLink>
     </div>
     <p v-if="pendingLink && result" class="study-alert" role="alert">学习记录已保存，困难关联还需核对。

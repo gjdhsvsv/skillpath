@@ -22,6 +22,7 @@ from app.route_planner import (
     requires_practice,
     reviewed_chapters,
 )
+from app.s1 import enabled, member, require_write
 from app.study_options import _D04
 from app.week import planning_context
 from app.weekly_tasks import reservation_problem
@@ -33,6 +34,10 @@ router = APIRouter()
 class Selection(Input):
     goal_id: UUID
     stage: int = Field(ge=0, strict=True)
+    lesson_node_id: UUID | None = None
+    route_version: int | None = Field(default=None, strict=True, ge=1)
+    preferred_item_id: Code | None = None
+    preferred_version: int | None = Field(default=None, strict=True, ge=1)
     preferred_language: str | None = Field(default=None, max_length=32)
     free_only: bool = Field(default=False, strict=True)
     session_min: int | None = Field(default=None, strict=True, ge=1, le=1440)
@@ -72,15 +77,37 @@ def _requirements(
     opts: RouteOptions,
     confirmed: set[str],
     monday: date,
+    strict: bool,
 ) -> list[dict]:
     rows = db.execute(
         text("""
         SELECT t.public_id,t.topic_code,t.title,t.state,t.item_code,t.completion_rule,
+            n.material_version, n.id AS node_id, coalesce(progress.completed,false) AS marked,
+            CASE WHEN :strict AND (old.owner_id IS NULL OR old.owner_id=:uid)
+                 THEN CASE WHEN old.owner_id IS NOT NULL THEN '自备材料'
+                           ELSE concat(old.title,' · ',i.title) END END AS old_title,
+            ARRAY(SELECT concat(CASE WHEN e.day IS NULL THEN concat(p.week_start,' 当周') ELSE e.day::text END,
+                     CASE WHEN e.list_order IS NOT NULL THEN concat('清单第 ',e.list_order,' 项') ELSE '' END,
+                     ' · ',e.minutes,' 分钟',
+                     CASE WHEN e.locked THEN '（已锁定）' ELSE '' END)
+                  FROM plan_entries e JOIN weekly_plans p
+                    ON (p.user_id,p.id)=(e.user_id,e.plan_id)
+                  WHERE :strict AND e.user_id=:uid AND e.task_id=t.id AND e.recommendation_id IS NULL
+                    AND p.status='current' AND p.week_start>=:monday AND e.change<>'unplaced'
+                  ORDER BY e.day,e.start_min) AS calendar,
             s.primary_resource_code AS main,
-            ARRAY(SELECT p.title FROM task_links a JOIN tasks p
+            CASE WHEN n.id IS NOT NULL THEN
+                ARRAY(SELECT parent.title FROM route_edges edge
+                    JOIN route_nodes parent ON (parent.user_id,parent.goal_id,parent.id)=
+                                                (edge.user_id,edge.goal_id,edge.before_id)
+                    JOIN route_task_progress() pr ON pr.node_id=parent.id
+                    WHERE edge.user_id=:uid AND edge.goal_id=:goal AND edge.after_id=n.id
+                      AND NOT parent.skipped AND NOT parent.removed AND NOT pr.completed
+                    ORDER BY parent.ordinal,parent.id)
+            ELSE ARRAY(SELECT p.title FROM task_links a JOIN tasks p
                     ON (a.user_id,a.before_id)=(p.user_id,p.id)
                   WHERE a.user_id=:uid AND a.after_id=t.id
-                    AND (p.state<>'completed' OR p.needs_review) ORDER BY p.id) AS prerequisites,
+                    AND (p.state<>'completed' OR p.needs_review) ORDER BY p.id) END AS prerequisites,
             (SELECT min(e.minutes) FROM plan_entries e JOIN weekly_plans p
                     ON (p.user_id,p.id)=(e.user_id,e.plan_id)
                   WHERE e.user_id=:uid AND e.task_id=t.id AND e.recommendation_id IS NULL
@@ -102,15 +129,28 @@ def _requirements(
                     'options',g.route_options,'title',CASE WHEN g.state='trashed' THEN '回收站中的目标' ELSE g.title END)
                   FROM task_goals other JOIN goals g ON (g.user_id,g.id)=(other.user_id,other.goal_id)
                   WHERE other.user_id=:uid AND other.task_id=t.id AND other.goal_id<>:goal
-                    AND NOT other.skipped ORDER BY g.id) AS shared_goals,
+                    AND (NOT other.skipped OR (:isolate AND NOT other.removed)) ORDER BY g.id) AS shared_goals,
             EXISTS(SELECT FROM study_sessions a WHERE a.user_id=:uid AND a.task_id=t.id
                     AND a.state IN ('running','paused')) AS busy
         FROM task_goals l JOIN tasks t ON (t.user_id,t.id)=(l.user_id,l.task_id)
           LEFT JOIN stages s ON (s.user_id,s.goal_id,s.id)=(l.user_id,l.goal_id,l.stage_id)
+          LEFT JOIN resource_items i ON i.code=t.item_code
+          LEFT JOIN resources old ON old.code=i.resource_code
+          LEFT JOIN route_nodes n ON :pilot AND NOT n.removed AND NOT n.skipped
+             AND (n.user_id,n.goal_id,n.task_id)=(l.user_id,l.goal_id,l.task_id)
+          LEFT JOIN route_task_progress() progress ON progress.node_id=n.id
         WHERE l.user_id=:uid AND l.goal_id=:goal AND NOT l.skipped AND coalesce(s.ordinal,0)=:stage
         ORDER BY l.ordinal,t.id
     """),
-        {"uid": uid, "goal": goal.id, "stage": stage, "monday": monday},
+        {
+            "uid": uid,
+            "goal": goal.id,
+            "stage": stage,
+            "monday": monday,
+            "strict": strict,
+            "pilot": member(db, uid),
+            "isolate": strict and enabled(db, uid, "s6_extension"),
+        },
     ).all()
     if not rows:
         raise missing()
@@ -127,6 +167,17 @@ def _requirements(
                 "title": row.title,
                 "topic_id": topic,
                 "old_item": item,
+                **(
+                    {
+                        "old_title": row.old_title,
+                        "old_version": row.material_version,
+                        "marked": row.marked,
+                        "node_id": str(row.node_id) if row.node_id else None,
+                        "calendar": row.calendar,
+                    }
+                    if strict
+                    else {}
+                ),
                 "main": row.main,
                 "state": row.state,
                 "coverage": coverage,
@@ -168,9 +219,37 @@ def _compare(
     db: Connection, uid: int, goal, choice: Selection, code: str | None, monday: date
 ) -> dict:
     opts = RouteOptions.model_validate(goal.route_options)
+    pilot = member(db, uid)
+    strict = pilot and enabled(db, uid, "s4_learning")
+    isolate = strict and enabled(db, uid, "s6_extension")
+    if (
+        choice.lesson_node_id
+        or choice.route_version
+        or choice.preferred_item_id
+        or choice.preferred_version
+    ):
+        require_write(db, uid, "s4_learning")
+        if not choice.preferred_item_id or not choice.preferred_version:
+            raise conflict()
+        if not code or not db.scalar(
+            text("""
+            SELECT 1 FROM route_nodes n JOIN route_heads h USING(user_id,goal_id)
+             JOIN stages s ON (s.user_id,s.goal_id,s.id)=(n.user_id,n.goal_id,n.stage_id)
+            WHERE n.user_id=:uid AND n.goal_id=:goal AND n.id=:node AND s.ordinal=:stage
+              AND NOT n.removed AND NOT n.skipped AND h.version=:version
+        """),
+            {
+                "uid": uid,
+                "goal": goal.id,
+                "node": choice.lesson_node_id,
+                "stage": choice.stage,
+                "version": choice.route_version,
+            },
+        ):
+            raise conflict()
     confirmed = confirmed_topics(db, uid, opts)
-    tasks = _requirements(db, uid, goal, choice.stage, opts, confirmed, monday)
-    todo = [t for t in tasks if t["state"] != "completed"]
+    tasks = _requirements(db, uid, goal, choice.stage, opts, confirmed, monday, strict)
+    todo = [t for t in tasks if t["state"] != "completed" and not t.get("marked")]
     topics = sorted({t["topic_id"] for t in todo if t["topic_id"]})
     session = choice.session_min or opts.session_min
     preferred = choice.preferred_language or opts.preferred_language
@@ -218,7 +297,13 @@ def _compare(
     by_resource: dict[str, dict[tuple, list]] = defaultdict(lambda: defaultdict(list))
     for item in sorted(
         chapters.values(),
-        key=lambda c: (bool(session and c.minutes > session), c.position, c.item_id, c.topic_id),
+        key=lambda c: (
+            c.item_id != choice.preferred_item_id,
+            bool(session and c.minutes > session),
+            c.position,
+            c.item_id,
+            c.topic_id,
+        ),
     ):
         if item.resource_id not in sources:
             continue
@@ -227,7 +312,7 @@ def _compare(
             if key in required:
                 by_resource[item.resource_id][key].append(item)
 
-    feedback = aggregate_quality(db, sorted(by_resource))
+    feedback = aggregate_quality(db, sorted(by_resource), pilot=pilot)
 
     def rank(rid: str):
         matches = by_resource[rid]
@@ -251,6 +336,8 @@ def _compare(
     ranked = sorted(by_resource, key=rank)
     supplements = {}
     for rid in ranked:
+        if strict and sources[rid].personal and rid != code:
+            continue
         for key, items in by_resource[rid].items():
             supplements.setdefault(key, items[0])
     cards = []
@@ -258,12 +345,18 @@ def _compare(
         matched = by_resource[rid]
         labels = [t["title"] for t in todo if (t["topic_id"], t["coverage"]) not in matched]
         why = f"覆盖 {len(matched)}/{len(required)} 项要求"
-        if practice:
+        if practice and pilot:
+            why += "，含本阶段的练习" if practice <= matched.keys() else "，部分练习可另选材料"
+        elif practice:
             why += "，含全部必做实践" if practice <= matched.keys() else "，需要补充实践"
-        if unknown and required != unknown:
+        if not pilot and unknown and required != unknown:
             why += f"，覆盖 {len(unknown & matched.keys())} 项尚未掌握的内容"
         if preferred and preferred == sources[rid].language:
             why += "，符合语言偏好"
+        elif preferred and strict:
+            why += "，语言与偏好不同"
+        if strict and sources[rid].personal:
+            why += "，自备资料仅供本人选用"
         if sources[rid].kind in opts.media_types:
             why += "，符合材料形式偏好"
         if session:
@@ -297,6 +390,15 @@ def _compare(
     if code not in by_resource:
         raise Problem(422, "INVALID_REFERENCE", "该材料不满足目标限制或未覆盖本阶段待学要求。")
     primary = by_resource[code]
+    if choice.preferred_item_id and not any(
+        t.get("node_id") == str(choice.lesson_node_id)
+        and any(
+            i.item_id == choice.preferred_item_id and i.material_version == choice.preferred_version
+            for i in primary.get((t["topic_id"], t["coverage"]), [])
+        )
+        for t in todo
+    ):
+        raise conflict()
     updates = []
     blocked = []
     starts = {}
@@ -305,17 +407,23 @@ def _compare(
     for task in todo:
         key = (task["topic_id"], task["coverage"])
         peers = [g["options"] for g in task.pop("peers")]
-        old = available.get((task["old_item"], task["topic_id"]))
+        # With a stable local node, changing this chapter can detach just this
+        # practice. The other learner-owned routes retain the shared original.
+        split = bool(isolate and task["shared"] and task.get("node_id") and not task["busy"])
+        if split:
+            peers = []
+        old = chapters.get((task["old_item"], task["topic_id"]))
         if old and (
             (task["rule"] and old.guidance != task["rule"])
             or not old.fits(opts)
             or not old.serves(peers)
+            or (task.get("old_version") and old.material_version != task["old_version"])
         ):
             old = None
         # Preserve a working shared chapter. If it has disappeared, allow one
         # explicitly approved replacement that satisfies every linked goal.
-        repair = task["shared"] and not old and not task["busy"]
-        keep = task["busy"] or (task["shared"] and not repair)
+        repair = task["shared"] and not old and not task["busy"] and not isolate
+        keep = task["busy"] or (task["shared"] and not repair and not split)
         options = [] if keep else [i for i in primary.get(key, []) if i.serves(peers)]
         if keep and not old:
             blocked.append(task["title"] + "的原章节已失效，请先处理未结束的会话。")
@@ -340,7 +448,13 @@ def _compare(
             chosen = old
             if not keep and (not old or key not in by_resource.get(old.resource_id, {})):
                 chosen = next(
-                    (i for rid in ranked for i in by_resource[rid].get(key, []) if i.serves(peers)),
+                    (
+                        i
+                        for rid in ranked
+                        if not strict or not sources[rid].personal or rid == code
+                        for i in by_resource[rid].get(key, [])
+                        if i.serves(peers)
+                    ),
                     None,
                 )
         if key not in primary or (repair and not options):
@@ -361,9 +475,9 @@ def _compare(
                 )
             )
         warnings = {}
-        if task["reserved"] or task["review_weeks"]:
+        if not split and (task["reserved"] or task["review_weeks"]):
             for candidate in options or ([chosen] if chosen else []):
-                if candidate.item_id == task["old_item"]:
+                if candidate.item_id == task["old_item"] and (not strict or old):
                     continue
                 problem = (
                     reservation_problem(
@@ -382,16 +496,23 @@ def _compare(
             {
                 **task,
                 "repair_shared": repair,
+                "separate": split,
                 "option_ids": [item.item_id for item in options],
                 "schedule_warnings": warnings,
                 "chapter": _chapter(chosen) if chosen else None,
-                "change": bool(chosen and chosen.item_id != task["old_item"]),
+                "change": bool(
+                    chosen and (chosen.item_id != task["old_item"] or (strict and not old))
+                ),
             }
         )
     # A short later chapter must not hide an earlier gap. Known prerequisites may
     # have been omitted from the original route or completed in a previous course.
     choices = sorted(starts.values(), key=lambda i: (i["position"], i["item_id"]))
     suggested = min(choices, key=lambda i: (bool(i["prerequisites"]), i["known"]), default=None)
+    if choice.preferred_item_id:
+        suggested = next((i for i in choices if i["item_id"] == choice.preferred_item_id), None)
+        if not suggested:
+            blocked.append("当前步骤正在计时或与别的目标共用，无法在这里改换。")
     familiar = reviewed_chapters(db, uid, resource_id=code, topic_ids=sorted(confirmed))
     if not choices:
         blocked.append("没有可替换的独立任务。共享任务及未结束的会话保留原章。")
@@ -504,6 +625,79 @@ def _sync_peers(db: Connection, uid: int, gid: int, repaired: list[UUID]) -> Non
         )
 
 
+def _separate(db: Connection, uid: int, gid: int, task: dict) -> UUID:
+    """Detach this exact task link. All original records, estimates and reservations stay put."""
+    args = {"uid": uid, "gid": gid, "node": UUID(task["node_id"]), "task": UUID(task["task_id"])}
+    old = db.execute(
+        text("""
+        SELECT t.id,l.ordinal,l.stage_id FROM tasks t JOIN task_goals l
+          ON (l.user_id,l.task_id)=(t.user_id,t.id)
+        JOIN route_nodes n ON (n.user_id,n.goal_id,n.task_id)=(l.user_id,l.goal_id,l.task_id)
+        WHERE t.user_id=:uid AND t.public_id=:task AND t.state='pending'
+          AND l.goal_id=:gid AND n.id=:node AND NOT l.skipped AND NOT n.skipped AND NOT n.removed
+          AND NOT EXISTS(SELECT FROM study_sessions a WHERE a.user_id=t.user_id AND a.task_id=t.id
+                         AND a.state IN ('running','paused'))
+        FOR UPDATE OF t,l,n
+    """),
+        args,
+    ).one_or_none()
+    if not old:
+        raise conflict()
+    args.update(old=old.id, ordinal=old.ordinal, stage=old.stage_id)
+    fresh = db.execute(
+        text("""
+        INSERT INTO tasks(user_id,title,estimated_min,state,topic_code,item_code,device,completion_rule,reason)
+        SELECT user_id,title,estimated_min,'pending',topic_code,item_code,device,completion_rule,reason
+        FROM tasks WHERE user_id=:uid AND id=:old RETURNING id,public_id
+    """),
+        args,
+    ).one()
+    args["new"] = fresh.id
+    db.execute(
+        text("""
+        INSERT INTO task_goals(user_id,task_id,goal_id,stage_id,ordinal)
+        VALUES(:uid,:new,:gid,:stage,:ordinal)
+    """),
+        args,
+    )
+    db.execute(
+        text("""
+        UPDATE route_nodes SET task_id=:new WHERE user_id=:uid AND goal_id=:gid AND id=:node
+    """),
+        args,
+    )
+    db.execute(
+        text("""
+        DELETE FROM task_goals WHERE user_id=:uid AND goal_id=:gid AND task_id=:old
+    """),
+        args,
+    )
+    # Derive the new prerequisites from this route, including any earlier
+    # splits within the same transaction. A sibling's edges remain untouched.
+    db.execute(
+        text("""
+        INSERT INTO task_links(user_id,before_id,after_id)
+        SELECT :uid,a.task_id,b.task_id FROM route_edges e JOIN route_nodes a ON a.id=e.before_id
+          JOIN route_nodes b ON b.id=e.after_id
+          WHERE e.user_id=:uid AND e.goal_id=:gid AND :node IN (a.id,b.id)
+            AND NOT a.removed AND NOT b.removed AND a.task_id IS NOT NULL AND b.task_id IS NOT NULL
+        ON CONFLICT DO NOTHING
+    """),
+        args,
+    )
+    db.execute(
+        text("""
+        DELETE FROM task_links l WHERE l.user_id=:uid AND l.before_id=:old
+          AND EXISTS(SELECT FROM task_links d WHERE d.user_id=l.user_id
+                     AND d.before_id=:new AND d.after_id=l.after_id)
+          AND NOT EXISTS(SELECT FROM task_goals a JOIN task_goals b USING(user_id,goal_id)
+                          WHERE a.user_id=l.user_id AND a.task_id=:old AND b.task_id=l.after_id)
+    """),
+        args,
+    )
+    return fresh.public_id
+
+
 def _apply(db: Connection, uid: int, goal, body: Confirm, code: str, monday: date) -> UUID:
     # Lock the exact editions used for the comparison. Re-read after a concurrent publication.
     db.execute(text("SELECT version FROM catalog_revision FOR SHARE"))
@@ -529,15 +723,24 @@ def _apply(db: Connection, uid: int, goal, body: Confirm, code: str, monday: dat
         raise conflict()
     if actual["blocked"]:
         raise Problem(409, "STATE_CONFLICT", actual["blocked"][0])
-    if any(t["repair_shared"] for t in actual["requirements"]) and not body.confirm_shared:
+    if any(t["repair_shared"] for t in actual["requirements"]) and (
+        not body.confirm_shared or body.lesson_node_id
+    ):
         raise Problem(409, "STATE_CONFLICT", "原共享章节已失效，请确认所有关联目标使用新章节。")
     if not any(i["item_id"] == body.start_item_id for i in actual["choices"]):
         raise Problem(422, "INVALID_REFERENCE", "请从本次换课预览中选择起点。")
+    if body.preferred_item_id and body.preferred_item_id != body.start_item_id:
+        raise conflict()
     main = next(card for card in actual["items"] if card["code"] == code)
     repaired = []
+    history = []
     for task in actual["requirements"]:
         item = task["chapter"]
-        if not item or task["busy"] or (task["shared"] and not task["repair_shared"]):
+        if (
+            not item
+            or task["busy"]
+            or (task["shared"] and not task["repair_shared"] and not task["separate"])
+        ):
             continue
         selected = next(
             (
@@ -550,8 +753,21 @@ def _apply(db: Connection, uid: int, goal, body: Confirm, code: str, monday: dat
             ),
             item,
         )
-        if selected["item_id"] == task["old_item"]:
+        if selected["item_id"] == task["old_item"] and not task["change"]:
             continue
+        local_task = (
+            _separate(db, uid, goal.id, task) if task["separate"] else UUID(task["task_id"])
+        )
+        if body.lesson_node_id:
+            previous = task["old_title"] or "原章已不可用"
+            version = task["old_version"]
+            source = next(
+                card for card in actual["items"] if card["code"] == selected["resource_id"]
+            )
+            fresh = "自备材料" if source["personal"] else f"{source['title']} · {selected['title']}"
+            history.append(
+                f"{previous}{f'（v{version}）' if version else ''} → {fresh}（v{source['version']}）"
+            )
         # This is the chapter's initial duration. A prior study record makes the
         # remaining estimate unknown across chapters in study_options and weekly_tasks.
         updated = db.execute(
@@ -570,7 +786,7 @@ def _apply(db: Connection, uid: int, goal, body: Confirm, code: str, monday: dat
                 "topic": task["topic_id"],
                 "rule": selected["guidance"],
                 "device": selected["device"],
-                "task": UUID(task["task_id"]),
+                "task": local_task,
                 "repair": task["repair_shared"],
                 "uid": uid,
                 "goal": goal.id,
@@ -581,9 +797,41 @@ def _apply(db: Connection, uid: int, goal, body: Confirm, code: str, monday: dat
         )
         if updated.rowcount != 1:
             raise conflict()
+        if member(db, uid):
+            # Change only nodes actually linked to this task. Leave historical
+            # positions and notes bound to their stable node IDs.
+            db.execute(
+                text("""
+                UPDATE route_nodes n SET item_code=t.item_code,material_version=r.version
+                FROM tasks t JOIN resource_items i ON i.code=t.item_code
+                             JOIN resources r ON r.code=i.resource_code
+                WHERE n.user_id=:uid AND (n.user_id,n.task_id)=(t.user_id,t.id)
+                  AND t.public_id=:task AND (n.goal_id=:goal OR :repair)
+                  AND NOT n.skipped AND NOT n.removed
+            """),
+                {
+                    "uid": uid,
+                    "goal": goal.id,
+                    "task": local_task,
+                    "repair": task["repair_shared"],
+                },
+            )
         if task["repair_shared"]:
             repaired.append(UUID(task["task_id"]))
+    if body.lesson_node_id and not history:
+        raise conflict()
     _sync_peers(db, uid, goal.id, repaired)
+    if member(db, uid):
+        db.execute(
+            text("""
+            UPDATE route_heads h SET version=version+1 WHERE h.user_id=:uid AND
+              (h.goal_id=:gid OR EXISTS (
+                SELECT FROM route_nodes n JOIN tasks t ON (t.user_id,t.id)=(n.user_id,n.task_id)
+                WHERE n.user_id=h.user_id AND n.goal_id=h.goal_id AND NOT n.skipped
+                AND t.public_id=ANY(:repaired)))
+        """),
+            {"uid": uid, "gid": goal.id, "repaired": repaired},
+        )
     params = {
         "uid": uid,
         "goal": goal.id,
@@ -591,7 +839,7 @@ def _apply(db: Connection, uid: int, goal, body: Confirm, code: str, monday: dat
         "code": code,
         "key": str(body.stage),
         "start": body.start_item_id,
-        "reason": body.reason or None,
+        "reason": body.reason or ("。".join(history) if history else None),
         "old": actual["current"]["code"] if actual["current"] else None,
         "partial": bool(main["gaps"]),
     }

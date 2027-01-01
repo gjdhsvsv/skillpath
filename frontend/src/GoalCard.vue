@@ -6,13 +6,20 @@ import { explain } from './api'
 import { kinds, read } from './progress'
 import { useStudy, type RecordEntry } from './study'
 import type { Goal, Route } from './learning'
+import { canVisitRoute } from './goalActions'
+import { lessonPath, reviewPath } from './lesson'
+import { useAccount } from './store'
+import { isPilotReadOnly } from './pilot'
 
 const props = defineProps<{ goal: Goal }>()
 const router = useRouter()
 const flow = useStudy()
+const account = useAccount()
+const readOnly = computed(() => isPilotReadOnly(account.session?.learning_mode))
 const overview = computed(() => ({ path: '/goals', query: { id: props.goal.id } }))
 const routePath = computed(() => '/goals/' + props.goal.id)
-const hasRoute = computed(() => !!(props.goal.template_id || props.goal.options.target_topic_ids.length))
+const hasRoute = computed(() => canVisitRoute(props.goal) || (props.goal.state === 'pending'
+  && (readOnly.value || account.session?.learning_mode?.features?.includes('discovery_v2'))))
 const stages = ref<Route['stages']>()
 const recent = ref<RecordEntry>()
 const error = ref('')
@@ -60,7 +67,7 @@ onMounted(load)
     </div>
     <h3><button :id="'goal-' + goal.id" class="card-title" @click="router.push(overview)">{{ goal.title }}</button></h3>
     <p class="card-criteria">{{ goal.criteria }}</p>
-    <p v-if="goal.deadline">目标日期　{{ goal.deadline }}</p>
+    <p v-if="goal.deadline && (goal.has_route !== false || goal.state === 'pending')">目标日期　{{ goal.deadline }}</p>
     <p v-if="goal.state === 'pending'" class="card-progress">已保存目标，路线待确认</p>
     <div v-else-if="error" class="card-progress" role="alert">{{ error }} <button class="goal-text" @click="load">重试</button></div>
     <div v-else-if="summary" class="card-progress">
@@ -73,9 +80,16 @@ onMounted(load)
     </div>
     <p v-else class="card-progress" role="status">正在读取进度…</p>
     <div class="card-actions">
-      <button v-if="goal.state === 'active' && summary && next?.material" class="primary" :disabled="flow.busy"
+      <RouterLink v-if="hasRoute && goal.state !== 'pending' && readOnly" class="primary" :to="lessonPath(goal.id)">
+        查看学习内容
+      </RouterLink>
+      <RouterLink v-else-if="hasRoute && goal.state !== 'pending' && account.session?.learning_mode?.features.includes('lesson_v2')"
+        class="primary" :to="goal.state === 'active' ? lessonPath(goal.id) : reviewPath(goal.id)">
+        {{ goal.state === 'active' ? '继续学习' : '回看学习' }}
+      </RouterLink>
+      <button v-else-if="!readOnly && goal.state === 'active' && summary && next?.material" class="primary" :disabled="flow.busy"
         @click="flow.open(next)"><Play :size="16" />{{ recent || flow.study?.sessions.some(s => s.task_id === next?.task_id) ? '继续学习' : '开始学习' }}</button>
-      <RouterLink v-if="hasRoute" :to="routePath" class="goal-text">{{ goal.state === 'pending' ? '继续选材' : '查看路线' }}</RouterLink>
+      <RouterLink v-if="hasRoute" :to="routePath" class="goal-text">{{ goal.state === 'pending' ? readOnly ? '查看待规划目标' : '继续选材' : '查看路线' }}</RouterLink>
       <RouterLink :to="overview" class="goal-text">管理目标 <ChevronRight :size="16" /></RouterLink>
     </div>
   </article>

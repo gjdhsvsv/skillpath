@@ -15,6 +15,8 @@ export interface Domain {
 export type GoalKind = 'course' | 'skill' | 'project'
 export type GoalState = 'pending' | 'active' | 'paused' | 'completed' | 'archived'
 export interface Options {
+  chart_sample?: 'monthly'
+  focus_only?: boolean
   media_types?: string[]
   excluded_media_types: string[]
   target_topic_ids: string[]
@@ -40,7 +42,8 @@ export interface Form extends Options {
   description: string
   deadline: string | null
 }
-export interface DraftBrief { key: string; saved_at: string }
+export interface DraftLabel { code: string; alias: string | null; etag: string }
+export interface DraftBrief { key: string; saved_at: string; label?: DraftLabel }
 export interface Draft extends DraftBrief {
   content: Form
   source_ref: { kind: 'goal_draft'; id: string }
@@ -82,10 +85,12 @@ export interface Goal extends GoalInfo {
   id: string
   version: number
   state: GoalState
+  has_route?: boolean
 }
 interface ResourcePick { resource_id: string; title: string; reason: string }
 export interface Step {
   task_id?: string
+  node_id?: string | null
   state?: 'pending' | 'completed' | 'skipped' | 'review'
   topic_id: string
   title: string
@@ -93,7 +98,7 @@ export interface Step {
   device: string
   completion_rule: string
   reason: string
-  material: { item_id: string; title: string; resource_title: string; url: string | null; location?: string | null; language: string } | null
+  material: { item_id: string; title: string; resource_title: string; url: string | null; location?: string | null; language: string; kind?: string | null } | null
 }
 interface Stage {
   ordinal: number
@@ -133,14 +138,15 @@ export function completedPractice(goals: (Workspace['goals'][number] & { templat
   }
 }
 
-export async function listDrafts(cursor?: string) {
+export async function listDrafts(cursor?: string, labels = false) {
   return (await client.get<Result<DraftBrief[]> & { meta: { next_cursor: string | null } }>(
-    '/drafts', { params: { kind: 'goal', cursor } },
+    '/drafts', { params: { kind: 'goal', cursor, ...(labels ? { with_labels:true } : {}) } },
   )).data
 }
 
 export function optionsOf(form: Options): Options {
   return {
+    ...(form.focus_only ? { focus_only: true } : {}),
     target_topic_ids: form.target_topic_ids,
     required_level: form.required_level,
     reuse_confirmed: form.reuse_confirmed,
@@ -162,7 +168,7 @@ function templateOf(form: Form) {
   return undefined
 }
 
-export function requestWriter(token: string) {
+export function requestWriter(token: string, baseURL?: '/api/v2') {
   const csrf = { 'X-CSRF-Token': token }
   // Reuse a key only for the same command when the response was lost.
   const requests = new Map<string, { input: string; key: string }>()
@@ -174,6 +180,7 @@ export function requestWriter(token: string) {
     requests.set(url, { input, key })
     try {
       const response = await client.request<Result<T>>({
+        ...(baseURL ? { baseURL } : {}),
         method, url, data, headers: {
           ...csrf, ...version, 'Idempotency-Key': key,
           ...(url === '/analyses' ? { Prefer: 'respond-async' } : {}),

@@ -4,6 +4,9 @@ import { useRoute } from 'vue-router'
 import { Archive, Download, Trash2 } from '@lucide/vue'
 import PrivacyExport from './PrivacyExport.vue'
 import PrivacyItems from './PrivacyItems.vue'
+import LearningItems from './LearningItems.vue'
+import BrowsingControls from './BrowsingControls.vue'
+import MyMaterialFeedback from './MyMaterialFeedback.vue'
 import { useAccount } from './store'
 import './privacy.css'
 
@@ -34,6 +37,11 @@ const section = computed(() => sections.find(item => item.key === route.query.ta
         </a>
       </RouterLink>
     </nav>
+    <template v-if="account.session?.learning_mode?.member">
+      <BrowsingControls v-if="section === 'manage'" />
+      <MyMaterialFeedback v-if="section === 'manage'" />
+      <LearningItems v-if="section !== 'export'" :key="'items-' + section" :bin="section === 'bin'" />
+    </template>
     <PrivacyExport v-if="section === 'export'" />
     <PrivacyItems v-else :key="section" :bin="section === 'bin'" />
     <aside class="pr-bottom">

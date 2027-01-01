@@ -10,9 +10,12 @@ from sqlalchemy import Connection, text
 
 from app.accounts import audit
 from app.auth import Current, lock_current
+from app.calendar_impact import Choice, Impact, Selection, evaluate, guard_legacy, stale
+from app.calendar_progress import task_progress
 from app.calendar_rules import Revision, Rules, get_rule, put_rule, remove_rule
 from app.http import Database, Problem, Result
 from app.journal_drafts import consume
+from app.s1 import enabled, require_write
 from app.week import (
     Calendar,
     Context,
@@ -77,10 +80,6 @@ class Versions(BaseModel):
     plans: list[Plan]
 
 
-def stale() -> Problem:
-    return Problem(409, "PLAN_STALE", "作息、任务或周计划已变化，请刷新后重新预览。")
-
-
 def advance(db: Connection, uid: int) -> None:
     db.execute(
         text("UPDATE planning_state SET revision=revision+1 WHERE user_id=:uid"), {"uid": uid}
@@ -90,6 +89,8 @@ def advance(db: Connection, uid: int) -> None:
 def calendar_view(db: Connection, ctx: Context, week: date) -> Calendar:
     cal = read_calendar(db, ctx, week)
     if week >= ctx.monday:
+        if cal.current:
+            cal.task_progress = task_progress(db, ctx.uid, cal.current.id, week)
         work = week_tasks(db, ctx, cal)
         previous = {e.key: e for e in cal.current.items if e.placed} if cal.current else {}
         for activity in work.values():
@@ -134,6 +135,49 @@ def rule_detail(
     return Result(data=rule, trace_id=request.state.trace_id)
 
 
+@router.post("/calendar/rule-previews")
+def preview_rule(
+    body: Selection, request: Request, current: Current, db: Database
+) -> Result[Impact]:
+    lock_current(db, request, current)
+    uid = current.user_id
+    require_write(db, uid, "s6_extension")
+    ctx = planning_context(db, uid)
+    impact, _ = evaluate(db, ctx, request, body)
+    return Result(data=impact, trace_id=request.state.trace_id)
+
+
+@router.post("/calendar/rule-decisions")
+def decide_rule(
+    body: Choice, request: Request, response: Response, current: Current, db: Database
+) -> Result[Calendar]:
+    lock_current(db, request, current)
+    uid = current.user_id
+    receipt = begin_write(request, response, db, uid, body)
+    ctx = planning_context(db, uid, write=True)
+    selection = body.selection
+    if receipt.replay:
+        if receipt.replay != str(ctx.revision):
+            raise stale()
+    else:
+        require_write(db, uid, "s6_extension")
+        impact, old = evaluate(db, ctx, request, selection)
+        if impact.preview_id != body.preview_id:
+            raise stale()
+        if body.decision == "confirm":
+            if selection.change:
+                consume(db, uid, "calendar", selection.change.source, ctx.revision)
+                put_rule(db, ctx, selection.change, old)
+            elif old:
+                remove_rule(db, ctx, old)
+            advance(db, uid)
+            ctx = planning_context(db, uid)
+        receipt.remember(str(ctx.revision))
+    return Result(
+        data=calendar_view(db, ctx, selection.week_start), trace_id=request.state.trace_id
+    )
+
+
 def _save_rule(
     body: Rules,
     request: Request,
@@ -157,6 +201,8 @@ def _save_rule(
             raise stale()
         if body.source and body.source.key != body.week_start.isoformat():
             raise Problem(409, "SOURCE_CHANGED", "草稿所属周已变化，请重新核对。")
+        if enabled(db, uid, "s6_extension"):
+            guard_legacy(db, ctx, body, old)
         consume(db, uid, "calendar", body.source, ctx.revision)
         saved = put_rule(db, ctx, body, old)
         advance(db, uid)
@@ -195,6 +241,8 @@ def delete_rule(
     ctx = planning_context(db, uid, write=True)
     old = get_rule(db, ctx, rule_id)
     check_version(request, old.etag)
+    if enabled(db, uid, "s6_extension"):
+        guard_legacy(db, ctx, None, old)
     remove_rule(db, ctx, old)
     advance(db, uid)
     write.remember(str(rule_id))

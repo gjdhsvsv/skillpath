@@ -16,6 +16,12 @@ const id = props.sessionId ?? props.recordId!
 const previous = flow.unsent[id]?.body
 // Keep the same editor (including unsaved permission changes) until cancel or success.
 const editor = ref<'closed' | 'open' | 'collapsed'>(previous ? 'open' : 'closed')
+const instant = computed(() => account.session?.learning_mode?.features.includes('s4_learning'))
+const helping = ref(!!previous)
+function toggle() {
+  if (instant.value) helping.value = !helping.value
+  else editor.value = editor.value === 'open' ? 'collapsed' : 'open'
+}
 const category = ref<Category>(previous?.category ?? 'knowledge')
 const extra = ref<Category[]>(previous?.categories?.filter(c => c !== category.value) ?? [])
 const allowReview = computed(() => category.value === 'knowledge' && !extra.value.length)
@@ -61,11 +67,31 @@ async function submit() {
 
 <template>
   <div class="study-report">
-    <button type="button" class="quiet" :aria-expanded="editor === 'open'" :disabled="saving"
-      @click="editor = editor === 'open' ? 'collapsed' : 'open'">
+    <button type="button" class="quiet" :aria-expanded="instant ? helping : editor === 'open'" :disabled="saving" @click="toggle">
       <MessageCircleQuestion :size="17" />遇到困难
     </button>
-    <form v-if="editor !== 'closed'" v-show="editor === 'open'" class="study-fields" @submit.prevent="submit">
+    <div v-if="instant && helping" class="study-fields">
+      <p>可以只查一下，随时回到原来的步骤。</p>
+      <details>
+        <summary>例子能看懂，自己做却对不上？</summary>
+        <p>先挑一行，按示例核对输入、列名、单位和输出。找到第一处不同就可以停下来。</p>
+      </details>
+      <details>
+        <summary>月报只算出 200 元？</summary>
+        <p>甲店的「金额」是 120 和 80，乙店的 50 在「金额（元）」里。含义和单位一致时，可以用字典把「金额（元）」映射成「金额」，再合并三行，合计 250 元。</p>
+        <RouterLink class="study-link" to="/exercises">查看月报样表</RouterLink>
+      </details>
+      <details>
+        <summary>现在不方便操作电脑？</summary>
+        <p>先看站内示例或上次的备忘。也可回首页选“不便上机”，只看一小段。</p>
+      </details>
+      <RouterLink v-if="recordId" class="study-link" :to="{path:'/journals',query:{record_id:recordId}}">用关联笔记记下我的办法</RouterLink>
+      <button class="quiet" type="button" :disabled="saving" :aria-expanded="editor === 'open'"
+        @click="editor = editor === 'open' ? 'collapsed' : 'open'">
+        {{ editor === 'open' ? '收起反馈' : '另存一条困难反馈（可选）' }}
+      </button>
+    </div>
+    <form v-if="editor !== 'closed'" v-show="editor === 'open' && (!instant || helping)" class="study-fields" @submit.prevent="submit">
       <p>是什么让你停了下来？</p>
       <div class="study-line journal-choices" role="radiogroup" aria-label="主要困难">
         <label v-for="c in categoryKeys" :key="c">

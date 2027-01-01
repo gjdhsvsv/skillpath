@@ -38,6 +38,7 @@ class Account(BaseModel):
 class SessionInfo(BaseModel):
     account: Account
     csrf_token: str = Field(repr=False)
+    learning_mode: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -179,7 +180,7 @@ def check_anonymous(request: Request, db: Connection, kind: str) -> None:
         raise Problem(409, "STATE_CONFLICT", "当前浏览器已登录，请刷新或先退出。")
 
 
-@router.post("/session")
+@router.post("/session", response_model_exclude_none=True)
 def login(body: Login, request: Request, response: Response, db: Database) -> Result[SessionInfo]:
     check_anonymous(request, db, "login")
     cookie = request.app.state.cookie
@@ -224,14 +225,21 @@ def login(body: Login, request: Request, response: Response, db: Database) -> Re
         secure=request.app.state.settings.environment == "prod",
     )
     account = Account(id=row.public_id, username=row.username, role=row.role)
+    from app.s1 import mode
+
     return Result(
-        data=SessionInfo(account=account, csrf_token=csrf_token(raw)),
+        data=SessionInfo(
+            account=account, csrf_token=csrf_token(raw), learning_mode=mode(db, row.id)
+        ),
         trace_id=request.state.trace_id,
     )
 
 
-@router.get("/session")
-def session(request: Request, current: Current) -> Result[SessionInfo]:
+@router.get("/session", response_model_exclude_none=True)
+def session(request: Request, current: Current, db: Database) -> Result[SessionInfo]:
+    from app.s1 import mode
+
+    current.session.learning_mode = mode(db, current.user_id)
     return Result(data=current.session, trace_id=request.state.trace_id)
 
 

@@ -14,8 +14,9 @@ from app.catalog import Code
 from app.goal_candidate import PRESET_CODES
 from app.http import Database, Problem, Result, active_goal_provider
 from app.route_planner import RouteOptions, plan_route, route_scope
+from app.s1 import guard_legacy_learning, require_write
 from app.service_policy import deployed, gate
-from app.writes import begin_write, check_version
+from app.writes import begin_write, check_version, fingerprint
 
 router = APIRouter(prefix="/drafts")
 DraftKey = Annotated[str, Path(pattern=r"^[A-Za-z0-9_-]{1,80}$")]
@@ -53,11 +54,32 @@ class Source(BaseModel):
     id: UUID
 
 
+class DraftLabel(BaseModel):
+    code: str
+    alias: str | None
+    etag: str
+
+
+def _label(
+    did: UUID, version: int, generation: int, alias: str | None, alias_version: int
+) -> DraftLabel:
+    # A label changes independently of the goal body. It must not bump the
+    # source version, invalidate an AI candidate or move an older page.
+    tag = fingerprint([str(did), version, generation, alias_version])
+    return DraftLabel(code=did.hex[:8].upper(), alias=alias, etag=f'"{tag}"')
+
+
+class Rename(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    alias: str = Field(max_length=40, pattern=r"^[^\x00-\x1F\x7F]*$")
+
+
 class DraftSummary(BaseModel):
     kind: Literal["goal"] = "goal"
     key: str
     base_version: None = None
     saved_at: datetime
+    label: DraftLabel | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class Draft(DraftSummary):
@@ -149,6 +171,7 @@ def list_drafts(
     kind: Literal["goal"] = "goal",
     cursor: Annotated[str | None, Query(max_length=90)] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    with_labels: bool = False,
 ) -> DraftPage:
     saved = key = None
     if cursor is not None:
@@ -161,7 +184,9 @@ def list_drafts(
             raise Problem(422, "VALIDATION_FAILED", "请刷新草稿列表。") from None
     rows = db.execute(
         text("""
-        SELECT id, draft_key, saved_at FROM edit_drafts
+        SELECT id, draft_key, saved_at, version, draft_alias, draft_alias_version,
+               (SELECT generation FROM s1_rollout WHERE user_id=:uid) AS generation
+          FROM edit_drafts
          WHERE user_id=:uid AND kind=:kind
            AND (CAST(:saved AS timestamptz) IS NULL OR
                 (saved_at,id) < (CAST(:saved AS timestamptz), CAST(:key AS uuid)))
@@ -172,10 +197,65 @@ def list_drafts(
     more = len(rows) > limit
     next_cursor = f"{rows[limit - 1].saved_at.isoformat()}|{rows[limit - 1].id}" if more else None
     return DraftPage(
-        data=[DraftSummary(key=row.draft_key, saved_at=row.saved_at) for row in rows[:limit]],
+        data=[
+            DraftSummary(
+                key=row.draft_key,
+                saved_at=row.saved_at,
+                label=_label(
+                    row.id, row.version, row.generation, row.draft_alias, row.draft_alias_version
+                )
+                if with_labels and row.generation is not None
+                else None,
+            )
+            for row in rows[:limit]
+        ],
         meta={"has_more": more, "next_cursor": next_cursor},
         trace_id=request.state.trace_id,
     )
+
+
+@router.patch("/goal/{key}/alias")
+def rename(
+    key: DraftKey,
+    body: Rename,
+    request: Request,
+    response: Response,
+    current: Current,
+    db: Database,
+) -> Result[DraftLabel]:
+    uid = current.user_id
+    lock_current(db, request, current)
+    write = begin_write(request, response, db, uid, body)
+    row = db.execute(
+        text("""
+        SELECT d.id,d.version,d.draft_alias,d.draft_alias_version,s.generation
+          FROM edit_drafts d JOIN s1_rollout s USING (user_id)
+         WHERE d.user_id=:uid AND d.kind='goal' AND d.draft_key=:key FOR UPDATE OF d
+    """),
+        {"uid": uid, "key": key},
+    ).one_or_none()
+    if not row:
+        raise Problem(404, "NOT_FOUND", "草稿不存在或已提交。")
+    label = _label(row.id, row.version, row.generation, row.draft_alias, row.draft_alias_version)
+    if write.replay:
+        if write.replay != label.etag:
+            raise source_changed()
+    else:
+        require_write(db, uid, "discovery_v2")
+        check_version(request, label.etag)
+        alias = body.alias.strip() or None
+        if alias != row.draft_alias:
+            db.execute(
+                text("""
+                UPDATE edit_drafts SET draft_alias=:alias,draft_alias_version=draft_alias_version+1
+                 WHERE id=:id AND user_id=:uid
+            """),
+                {"id": row.id, "uid": uid, "alias": alias},
+            )
+            label = _label(row.id, row.version, row.generation, alias, row.draft_alias_version + 1)
+        write.remember(label.etag)
+    response.headers["ETag"] = label.etag
+    return Result(data=label, trace_id=request.state.trace_id)
 
 
 @router.get("/goal/{key}")
@@ -208,6 +288,7 @@ def save_draft(
         if not draft or write.replay != draft.etag:
             raise source_changed()
     else:
+        guard_legacy_learning(db, uid)
         check_version(request, draft.etag if draft else None, allow_create=True)
         content = body.content
         if content.mode == "preset":

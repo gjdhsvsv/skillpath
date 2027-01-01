@@ -158,6 +158,7 @@ async function close() {
       <button v-else class="quiet" @click="error = message = ''">知道了</button>
     </div>
     <nav v-if="archive" aria-label="学习档案入口" class="ac-nav">
+      <RouterLink v-if="account.session?.learning_mode?.features?.includes('s5_history')" to="/history">学习回顾</RouterLink>
       <RouterLink to="/profile">基础与偏好</RouterLink>
       <RouterLink to="/records">学习记录</RouterLink>
       <RouterLink to="/journals">日志与补录</RouterLink>
@@ -242,6 +243,9 @@ async function close() {
         <h3>本人行为统计</h3>
         <p>共 {{ profile.statistics.record_count }} 条学习记录，已知用时 {{ Math.floor(profile.statistics.total_sec / 60) }} 分钟，
           {{ profile.statistics.unknown_count }} 条未记时。其中 {{ profile.statistics.sample_count }} 次可用于估计单次时长。</p>
+        <p v-if="account.session?.learning_mode?.member">
+          建议只参考学习会话的计时或修正用时。只记录、不填学习结果也可以。估算、补录、未计时、零用时和超过一天的记录不计入样本。
+        </p>
         <div class="ac-actions">
           <button v-if="!profile.disabled_inferences.includes('session_min')" class="secondary"
             :disabled="changed || !profile.statistics.sample_count" @click="run(suggest)">按本机记录估计时长</button>
@@ -304,7 +308,8 @@ async function close() {
 
       <section v-if="group !== undefined" class="ac-box">
         <h2>匿名群体统计</h2>
-        <p>单独同意后，符合匿名汇总条件的数据才可用于辅助资源排序。未设置样本门槛时不启用汇总。撤回后不再加入新统计，不影响个人推荐或 AI 授权。</p>
+        <p v-if="account.session?.learning_mode?.member">只有单独同意后，你对公开材料的评价才可参与匿名汇总。达到设定的人数门槛后，汇总结果才会用于辅助材料排序。个人学习感受、任务勾选不会参与。撤回同意后，已有评价会保留，但不再参与新统计。你也可以单独撤回评价。</p>
+        <p v-else>单独同意后，符合匿名汇总条件的数据才可用于辅助资源排序。未设置样本门槛时不启用汇总。撤回后不再加入新统计，不影响个人推荐或 AI 授权。</p>
         <div class="ac-actions">
           <span class="badge">{{ group ? '已同意' : '未同意' }}</span>
           <button class="secondary" @click="run(setConsent)">{{ group ? '撤回同意' : '同意参与匿名统计' }}</button>
@@ -325,7 +330,8 @@ async function close() {
       </details>
       <details v-if="!archive" class="ac-box">
         <summary class="ac-danger">申请注销账号</summary>
-        <p>请先导出需要保留的数据。确认后立即退出所有设备，停止分析和排程，撤销相关授权。7 天内可在登录页用原账号和密码撤销申请，届时需重新授权。到期后将清理个人数据，无法恢复。</p>
+        <p>回收站内容和草稿不会导出。如需副本，请先恢复相关条目，另行保留草稿，再导出并核对压缩包。</p>
+        <p>确认后立即退出所有设备，停止分析和排程，撤销相关授权。7 天内可在登录页用原账号和密码撤销申请，届时需重新授权。到期后将清理个人数据，无法恢复。</p>
         <p v-if="account.session?.account.role === 'admin'" class="ac-danger">你签发的可用邀请码也将立即撤销，撤回注销不会恢复邀请码。</p>
         <form @submit.prevent="run(close)">
           <label>输入当前密码核验身份<input v-model="closurePassword" type="password" autocomplete="current-password" maxlength="256" required /></label>

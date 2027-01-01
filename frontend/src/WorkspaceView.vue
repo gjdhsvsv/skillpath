@@ -2,14 +2,24 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { ArrowRight, BookOpen, Check, Layers, Clock3, Compass, Plus, PencilLine, ExternalLink } from '@lucide/vue'
 import { useAccount } from './store'
+import { isPilotReadOnly } from './pilot'
 import { listDrafts, type DraftBrief } from './learning'
 import { explain } from './api'
 import StudyBoard from './StudyBoard.vue'
+import LessonEntry from './LessonEntry.vue'
+import DiscoveryHome from './DiscoveryHome.vue'
+import { lessonPath } from './lesson'
 import LessonVideo from './LessonVideo.vue'
 import { duration, useStudy } from './study'
 import { calendarApi, days, weekday, type Calendar } from './calendar'
 
 const account = useAccount()
+const discovery = computed(() => {
+  const mode = account.session?.learning_mode
+  return isPilotReadOnly(mode) || mode?.features?.includes('discovery_v2')
+})
+const lessons = computed(() => account.session?.learning_mode?.features.includes('lesson_v2'))
+const noLesson = ref(false)
 const flow = useStudy()
 const week = ref<Calendar>()
 const calendarIssue = ref('')
@@ -25,6 +35,7 @@ const dayLabel = computed(() => {
   return month + ' 月 ' + date + ' 日 · ' + days[weekday(day)]
 })
 watch(() => account.workspace, async (_, __, cleanup) => {
+  if (discovery.value) return
   let current = true
   cleanup(() => { current = false })
   calendarIssue.value = ''
@@ -53,12 +64,13 @@ async function loadDrafts() {
     loading.value = false
   }
 }
-onMounted(loadDrafts)
+onMounted(() => { if (!discovery.value) void loadDrafts() })
 </script>
 
 <template>
-  <section v-if="account.workspace" aria-label="学习首页" class="home">
-    <header v-if="!flow.active" class="home-heading">
+  <DiscoveryHome v-if="discovery" :key="account.session?.account.id" />
+  <section v-else-if="account.workspace" aria-label="学习首页" class="home">
+    <header v-if="lessons || !flow.active" class="home-heading">
       <div>
         <h1 id="workspace">{{ greeting }}，{{ account.session?.account.username }}</h1>
         <p v-if="week"><time :datetime="week.today">{{ dayLabel }}</time>
@@ -67,7 +79,8 @@ onMounted(loadDrafts)
       </div>
       <RouterLink class="secondary" to="/records?manual=1"><Plus :size="19" />补录学习</RouterLink>
     </header>
-    <StudyBoard v-if="flow.active || account.workspace.goals.some(g => g.state === 'active')" :week="week" :calendar-issue="calendarIssue" />
+    <LessonEntry v-if="lessons" home @absent="noLesson = true" />
+    <StudyBoard v-if="(!lessons || noLesson) && (flow.active || account.workspace.goals.some(g => g.state === 'active'))" :week="week" :calendar-issue="calendarIssue" />
     <section v-if="drafts.length || issue" aria-label="目标草稿" class="drafts">
       <article v-for="draft in drafts" :key="draft.key">
         <PencilLine :size="18" />目标草稿
@@ -118,6 +131,7 @@ onMounted(loadDrafts)
         </div>
         <p v-else class="pending">已保存目标，路线待确认</p>
         <div class="goal-actions">
+          <RouterLink v-if="lessons && goal.state === 'active' && !goal.is_sample" class="study-link" :to="lessonPath(goal.id)">进入学习</RouterLink>
           <RouterLink v-if="!goal.is_sample" class="goal-link" :to="'/goals/' + goal.id">
             {{ goal.state === 'pending' ? '继续选材' : '查看路线' }} <ArrowRight :size="16" />
           </RouterLink>
@@ -139,7 +153,7 @@ onMounted(loadDrafts)
         </span>
         <strong><Clock3 :size="17" />{{ account.workspace.recent.duration_sec === null ? '用时未填' : duration(account.workspace.recent.duration_sec) }}</strong>
       </article>
-      <p v-if="account.workspace.recent.goal_count > 1">同一次学习会更新关联目标的进度，用时只计一次。</p>
+      <p v-if="account.workspace.recent.goal_count > 1">{{ account.session?.learning_mode?.member ? '各目标分别勾选完成，这次学习的用时只计一次。' : '同一次学习会更新关联目标的进度，用时只计一次。' }}</p>
     </section>
   </section>
 </template>

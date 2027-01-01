@@ -28,11 +28,14 @@ export interface ActivityForm {
   task_id: string | null
   item_id: string | null
   position: string | null
-  result: Outcome
+  result: Outcome | null
 }
-export function activity(day: string): ActivityForm {
+export function activity(day: string, recordOnly = false): ActivityForm {
   return { title: '', local_day: day, duration_sec: null, topic_ids: [], goal_ids: [],
-    task_id: null, item_id: null, position: null, result: 'completed' }
+    task_id: null, item_id: null, position: null, result: recordOnly ? null : 'completed' }
+}
+export function activityBody(form: ActivityForm, recordOnly: boolean) {
+  return recordOnly ? { ...form, intent: 'record_only', result: null } : { ...form }
 }
 export const timeLabel = duration
 export const entryLabel = (r: RecordEntry) => [r.local_day, r.title, timeLabel(r.duration_sec)].join(' · ')
@@ -78,6 +81,8 @@ export const artifactKinds = { project: '项目作品', exam: '考试', mileston
 export interface ArtifactFields {
   kind: keyof typeof artifactKinds
   title: string
+  checklist?: string | null
+  script_location?: string | null
   local_day: string
   description: string | null
   url: string | null
@@ -114,6 +119,7 @@ export interface Stats {
 export function useJournalApi() {
   const account = useAccount()
   const writer = computed(() => requestWriter(account.session?.csrf_token ?? ''))
+  const activityWriter = computed(() => requestWriter(account.session?.csrf_token ?? '', '/api/v2'))
   async function read<T>(url: string, params?: object): Promise<T> {
     const owner = account.session?.csrf_token
     if (!owner) throw new Error('请重新登录。')
@@ -121,12 +127,15 @@ export function useJournalApi() {
     if (owner !== account.session?.csrf_token) throw new Error('登录已变化。')
     return response.data.data
   }
-  async function write<T>(method: 'post' | 'patch' | 'delete', url: string, data?: object, etag?: string) {
+  async function write<T>(method: 'post' | 'patch' | 'delete', url: string, data?: object, etag?: string, v2 = false) {
     const owner = account.session?.csrf_token
     if (!owner) throw new Error('请重新登录。')
-    const response = await writer.value<T>(method, url, data, etag)
+    const response = await (v2 ? activityWriter : writer).value<T>(method, url, data, etag)
     if (owner !== account.session?.csrf_token) throw new Error('登录已变化。')
     return response.data?.data
   }
-  return { read, write }
+  function record<T>(url: string, data: object) {
+    return write<T>('post', url, data, undefined, true)
+  }
+  return { read, write, record }
 }

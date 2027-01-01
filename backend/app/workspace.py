@@ -11,9 +11,10 @@ from app.difficulties import Difficulty, reports
 from app.http import Database, Result
 from app.records import totals
 from app.route_planner import Material, reviewed_chapters
+from app.s1 import member
 from app.study_options import Activity, options
 from app.study_sessions import Session, open_sessions
-from app.week import planning_context
+from app.week import ACTIVE_TASKS, planning_context
 
 router = APIRouter()
 
@@ -98,7 +99,8 @@ def _starter(db: Database, uid: int) -> Material | None:
 def workspace(
     request: Request, current: Current, db: Database, query: Annotated[WorkspaceQuery, Query()]
 ) -> Result[Workspace]:
-    params = {"uid": current.user_id, "day": query.day or date.max}
+    pilot = member(db, current.user_id)
+    params = {"uid": current.user_id, "day": query.day or date.max, "pilot": pilot}
     ctx = planning_context(db, current.user_id)
     week = totals(db, ctx.uid, ctx.monday)
     rows = db.execute(
@@ -106,10 +108,13 @@ def workspace(
         SELECT g.public_id AS id, g.title, g.criteria, g.state, g.version,
                g.template_code IS NULL AND NOT (g.route_options ? 'target_topic_ids') AS is_sample,
                count(t.id) AS task_count,
-               count(t.id) FILTER (WHERE t.state = 'completed' AND NOT t.needs_review) AS completed_count
+               count(t.id) FILTER (WHERE coalesce(p.completed,t.state='completed' AND NOT t.needs_review))
+                 AS completed_count
           FROM goals g LEFT JOIN task_goals link
             ON (link.user_id, link.goal_id) = (g.user_id, g.id) AND NOT link.skipped
           LEFT JOIN tasks t ON (t.user_id, t.id) = (link.user_id, link.task_id)
+          LEFT JOIN route_task_progress() p ON :pilot
+            AND (p.user_id,p.goal_id,p.task_id)=(link.user_id,link.goal_id,link.task_id)
          WHERE g.user_id = :uid AND g.state IN ('active','pending')
          GROUP BY g.id ORDER BY g.id
     """),
@@ -133,17 +138,16 @@ def workspace(
         .one_or_none()
     )
     today = db.execute(
-        text("""
+        text(f"""
         SELECT t.public_id AS task_id,t.title,min(e.start_min) AS start_min,
                bool_or(e.task_id IS NOT NULL) AS scheduled,
-               t.state='completed' AND NOT t.needs_review AS completed
-        FROM tasks t LEFT JOIN plan_entries e ON (e.user_id,e.task_id)=(t.user_id,t.id)
+               bool_and(a.completed) AS completed
+        FROM tasks t JOIN ({ACTIVE_TASKS}) a ON a.task_id=t.id
+        LEFT JOIN plan_entries e ON (e.user_id,e.task_id)=(t.user_id,t.id)
           AND e.day=:today AND e.recommendation_id IS NULL
           AND EXISTS (SELECT 1 FROM weekly_plans p WHERE p.user_id=:uid AND p.status='current'
                       AND p.id=e.plan_id AND p.week_start=:monday)
         WHERE t.user_id=:uid
-          AND EXISTS (SELECT 1 FROM task_goals l JOIN goals g ON (g.user_id,g.id)=(l.user_id,l.goal_id)
-                      WHERE l.user_id=:uid AND l.task_id=t.id AND NOT l.skipped AND g.state='active')
           AND (e.task_id IS NOT NULL OR EXISTS (
                 SELECT 1 FROM study_records r WHERE r.user_id=:uid AND r.task_id=t.id
                 AND r.deleted_at IS NULL AND r.local_day=:today AND r.recommendation_id IS NULL))

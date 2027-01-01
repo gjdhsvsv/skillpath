@@ -4,26 +4,39 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vu
 import { ArrowDown, ArrowUp, ChevronDown, Pencil, Plus } from '@lucide/vue'
 import { explain } from './api'
 import { requestWriter, type Goal, type GoalState } from './learning'
+import { canExitPending, canVisitRoute, confirmExit } from './goalActions'
 import { kinds, levels, read, stateNames, type Graph, type Level, type TopicDetail } from './progress'
 import { useAccount } from './store'
+import { isPilotReadOnly } from './pilot'
 import { useStudy } from './study'
 import GoalCard from './GoalCard.vue'
+import GoalReuse from './GoalReuse.vue'
 import GoalTabs from './GoalTabs.vue'
+import LessonEntry from './LessonEntry.vue'
+import { contextualTitle } from './lessonContent'
 import './goals.css'
 
-type Task = { id: string; title: string; topic_id: string | null; level: Level | null; state: string; ordinal: number; stage: number | null; skipped: boolean; needs_review: boolean; task_needs_review: boolean; uses: number }
+type Task = { id: string; node_id?: string | null; title: string; topic_id: string | null; level: Level | null; state: string; ordinal: number; stage: number | null; skipped: boolean; needs_review: boolean; task_needs_review: boolean; uses: number }
 type Progress = {
   goal: Goal; total: number; completed: number; tasks: Task[]; achieved_at: string | null
   outcomes: {id: string; title: string; origin: string}[]
   difficulties: {id: string; description: string; category: string}[]
 }
 const account = useAccount()
+const readOnly = computed(() => isPilotReadOnly(account.session?.learning_mode))
+const lessons = computed(() => readOnly.value || account.session?.learning_mode?.features?.includes('lesson_v2'))
+const titleOf = (t: { topic_id?: string | null; title: string }) =>
+  lessons.value ? contextualTitle(goal.value?.template_id, t.topic_id || '', t.title) : t.title
+const facts = computed(() => !!account.session?.learning_mode?.member)
+const independent = computed(() => account.session?.learning_mode?.features?.includes('s6_extension'))
 const flow = useStudy()
 const route = useRoute()
 const router = useRouter()
 const write = requestWriter(account.session!.csrf_token)
 const goals = ref<Goal[]>([])
-const requested = computed(() => typeof route.query.id === 'string' ? route.query.id : '')
+const param = (key:string) => typeof route.query[key] === 'string' ? route.query[key] as string : ''
+const requested = computed(() => param('id') || param('goal_id'))
+const history = computed(() => readOnly.value || account.session?.learning_mode?.features?.includes('s5_history'))
 const labels = { active: '正在学习', pending: '规划中', paused: '已暂停', completed: '已完成', archived: '已归档' }
 const groups = computed(() => (Object.keys(labels) as GoalState[]).map(state => ({
   state, label: labels[state], items: goals.value.filter(g => g.state === state),
@@ -47,7 +60,11 @@ const topic = ref('')
 const item = ref('')
 const chapters = ref<TopicDetail['materials']>([])
 const count = computed(() => goals.value.filter(g => g.state === 'active').length)
-const routeReady = computed(() => !!goal.value && (goal.value.template_id || goal.value.options.target_topic_ids.length))
+const routeReady = computed(() => !!goal.value && (canVisitRoute(goal.value) ||
+  (goal.value.state === 'pending' && (readOnly.value || account.session?.learning_mode?.features?.includes('discovery_v2')))))
+const pendingExit = computed(() => canExitPending(goal.value?.state, account.session?.learning_mode))
+const withoutRoute = computed(() => goal.value?.has_route === false && !detail.value?.tasks.length
+  && ['completed', 'archived'].includes(goal.value.state))
 let sequence = 0
 function path(key: string) { return '/goals/' + key }
 
@@ -104,7 +121,7 @@ async function update(change?: object, action?: string) {
   const response = change
     ? await write<{ impact: string }>('patch', url, change, tag)
     : await write<{ impact: string }>('post', url + '/transitions', {
-      version: target.version, action, outcome_ids: action === 'complete' ? detail.value?.outcomes.map(o => o.id) : [],
+      version: target.version, action, outcome_ids: action === 'complete' && !lessons.value && target.state !== 'pending' ? detail.value?.outcomes.map(o => o.id) : [],
     })
   message.value = response.data.data.impact
   await load(target.id)
@@ -120,8 +137,8 @@ function pendingFeedback() {
 }
 function decide(action: string) {
   if (pendingFeedback() || !mayLeave()) return
-  if (action === 'complete' && !window.confirm('即使还有未做的练习，也由你决定是否达成。确认完成这个目标？')) return
-  if (action === 'archive' && !window.confirm('归档后退出日常安排，保留已有的达成状态和记录。确认归档？')) return
+  if (goal.value?.state === 'pending' && !pendingExit.value) return
+  if (!confirmExit(action, pendingExit.value, message => window.confirm(message))) return
   void run(() => update(undefined, action))
 }
 
@@ -185,13 +202,13 @@ function chooseTopic() {
       <button class="quiet" @click="run(() => load())">刷新核对</button>
     </div>
     <p v-if="message" role="status" class="study-banner">{{ message }}
-      <RouterLink to="/calendar" class="study-link">核对周计划</RouterLink>
+      <RouterLink v-if="!withoutRoute" to="/calendar" class="study-link">核对周计划</RouterLink>
     </p>
     <p v-if="!ready && !error" role="status">正在读取学习目标…</p>
     <template v-if="ready && !requested">
       <div class="goal-line goals-heading">
         <div><h1>全部目标</h1><p>学习中 {{ count }} · 共 {{ goals.length }} 个目标</p></div>
-        <RouterLink class="primary create" to="/goals/new"><Plus :size="17" />新建学习目标</RouterLink>
+        <RouterLink v-if="!readOnly" class="primary create" to="/goals/new"><Plus :size="17" />新建学习目标</RouterLink>
       </div>
       <p v-if="!goals.length" class="goal-sheet">还没有目标。可以直接选择月报预设，或手填想学的内容。</p>
       <section v-for="group in groups" :key="group.state" class="goal-group">
@@ -211,6 +228,8 @@ function chooseTopic() {
     <template v-else-if="ready && goal && detail">
       <div :inert="busy" class="goal-overview">
         <GoalTabs :goal-id="goal.id" :goal="goal" :goals="goals" active="overview" />
+        <LessonEntry v-if="routeReady && goal.state !== 'pending' && lessons"
+          :key="goal.id + ':' + goal.version" :goal-id="goal.id" :read-only="readOnly" />
         <div class="overview-grid">
           <div class="overview-column">
             <section class="goal-sheet overview-intro">
@@ -220,16 +239,21 @@ function chooseTopic() {
               </div>
               <div class="guide-line">
                 <strong>{{ kinds[goal.kind] }}型 · 优先级 {{ goal.priority }}</strong>
-                <span v-if="goal.deadline">计划于 {{ goal.deadline }} 前完成</span>
+                <span v-if="goal.deadline && !withoutRoute">计划于 {{ goal.deadline }} 前完成</span>
               </div>
               <p v-if="goal.experience" class="guide-note">本人填写的基础 · {{ goal.experience }}</p>
               <p v-if="detail.achieved_at">本人确认达成于 {{ new Date(detail.achieved_at).toLocaleDateString() }}</p>
-              <p v-else-if="upcoming && goal.state === 'active'">
+              <p v-else-if="withoutRoute">已归档，未标记达成。</p>
+              <p v-else-if="upcoming && goal.state === 'active' && !lessons">
                 {{ upcoming.stage ? '第 ' + upcoming.stage + ' 阶段 · ' : '' }}{{ upcoming.task_needs_review ? '待复核' : '下一步' }}　{{ upcoming.title }}
               </p>
               <div class="guide-line">
-                <RouterLink v-if="routeReady" class="secondary" :to="path(goal.id)">{{ goal.state === 'pending' ? '继续选材' : '查看路线' }}</RouterLink>
-                <button v-if="!editing && !['completed','archived'].includes(goal.state)" class="goal-text" @click="editing={...goal}"><Pencil :size="16" />编辑目标</button>
+                <template v-if="history">
+                  <RouterLink class="goal-text" :to="{path:'/search',query:{goal_id:goal.id}}">检索这个目标</RouterLink>
+                  <RouterLink class="goal-text" :to="{path:'/history',query:{goal_id:goal.id}}">查看学习经历</RouterLink>
+                </template>
+                <RouterLink v-if="routeReady" class="secondary" :to="path(goal.id)">{{ goal.state === 'pending' ? readOnly ? '查看待规划目标' : '继续选材' : '查看路线' }}</RouterLink>
+                <button v-if="!readOnly && !editing && !['completed','archived'].includes(goal.state)" class="goal-text" @click="editing={...goal}"><Pencil :size="16" />编辑目标</button>
               </div>
               <form v-if="editing" class="guide-form" @submit.prevent="save">
                 <label>学习目标<input v-model.trim="editing.title" maxlength="200" required /></label>
@@ -239,32 +263,38 @@ function chooseTopic() {
                   <label>优先级<select v-model="editing.priority"><option v-for="v in [5,4,3,2,1]" :key="v" :value="v">{{ v }}</option></select></label>
                   <label>目标日期<input v-model="editing.deadline" type="date" /></label>
                 </div>
-                <div class="guide-line"><button class="primary">保存修改</button><button type="button" class="quiet" @click="editing=undefined">取消</button></div>
+                <div class="guide-line"><button class="primary" :disabled="readOnly">保存修改</button><button type="button" class="quiet" @click="editing=undefined">取消</button></div>
               </form>
             </section>
-            <section class="goal-sheet overview-tasks">
+            <GoalReuse v-if="facts && ['completed','archived'].includes(goal.state)" :key="goal.id + '.' + goal.version"
+              :goal-id="goal.id" :use-id="param('reuse')" :outcome-id="param('outcome')" @changed="run(() => load())" />
+            <section v-if="!withoutRoute && !(pendingExit && !detail.tasks.length)" class="goal-sheet overview-tasks">
               <h3>练习与知识依据 · 已完成 {{ detail.completed }} / {{ detail.total }}</h3>
-              <p class="guide-note">练习完成和知识掌握分开记录。只在本目标内调整，若影响前置关系，系统会提示。</p>
+              <p class="guide-note">{{ facts ? '各目标独立记录完成状态，学习用时只统计一次。' : '练习完成和知识掌握分开记录。' }}只在本目标内调整，若影响前置关系，系统会提示。</p>
               <ol class="guide-rows">
                 <li v-for="(t,i) in detail.tasks" :key="t.id">
                   <div>
-                    <RouterLink v-if="t.topic_id" class="study-link" :to="{ path: '/knowledge', query: { topic_id: t.topic_id, goal_id: goal.id } }">{{ t.title }}</RouterLink>
-                    <strong v-else>{{ t.title }}</strong>
-                    <small>{{ t.skipped ? '已跳过' : t.task_needs_review ? '完成依据待复核' : t.state === 'completed' ? '已完成' : '待练习' }} · {{ t.level ? levels[t.level] : '暂无自评' }}{{ t.needs_review ? ' · 知识判断待复核' : '' }}{{ t.uses > 1 ? ' · 共用' : '' }}</small>
-                    <RouterLink v-if="t.task_needs_review" class="study-link" to="/privacy?tab=bin">复核完成依据</RouterLink>
+                    <RouterLink v-if="t.topic_id" class="study-link" :to="{ path: '/knowledge', query: { topic_id: t.topic_id, goal_id: goal.id } }">{{ titleOf(t) }}</RouterLink>
+                    <strong v-else>{{ titleOf(t) }}</strong>
+                    <small>{{ t.skipped ? '已跳过' : t.task_needs_review ? '完成依据待复核' : t.state === 'completed' ? '已完成' : '待练习' }}<template v-if="!facts"> · {{ t.level ? levels[t.level] : '暂无自评' }}{{ t.needs_review ? ' · 知识判断待复核' : '' }}</template>{{ t.uses > 1 ? ' · 共用' : '' }}</small>
+                    <RouterLink v-if="t.task_needs_review && facts && t.node_id && !t.skipped" class="study-link"
+                      :to="{ path: path(goal.id), query: { review_node: t.node_id } }">复核完成依据</RouterLink>
+                    <RouterLink v-else-if="t.task_needs_review && !t.node_id" class="study-link" to="/privacy?tab=bin">复核完成依据</RouterLink>
                   </div>
-                  <div v-if="t.state !== 'completed' && goal.state === 'active'" class="guide-line">
-                    <button v-if="i && detail.tasks[i-1].stage === t.stage" class="quiet" :aria-label="'上移' + t.title" @click="editTask('move',t,detail.tasks[i-1].ordinal)"><ArrowUp :size="16" /></button>
-                    <button v-if="detail.tasks[i+1]?.stage === t.stage" class="quiet" :aria-label="'下移' + t.title" @click="editTask('move',t,detail.tasks[i+1].ordinal)"><ArrowDown :size="16" /></button>
+                  <div v-if="!readOnly && t.state !== 'completed' && goal.state === 'active'" class="guide-line">
+                    <button v-if="i && detail.tasks[i-1].stage === t.stage" class="quiet" :aria-label="'上移' + titleOf(t)" @click="editTask('move',t,detail.tasks[i-1].ordinal)"><ArrowUp :size="16" /></button>
+                    <button v-if="detail.tasks[i+1]?.stage === t.stage" class="quiet" :aria-label="'下移' + titleOf(t)" @click="editTask('move',t,detail.tasks[i+1].ordinal)"><ArrowDown :size="16" /></button>
                     <button class="study-link" @click="editTask(t.skipped ? 'restore' : 'skip',t)">{{ t.skipped ? '恢复练习' : '跳过' }}</button>
                     <button class="quiet" @click="editTask('remove',t)">移除</button>
                   </div>
-                  <button v-else-if="goal.state === 'active' && t.skipped && !t.task_needs_review"
+                    <button v-else-if="goal.state === 'active' && independent && t.node_id && !t.skipped"
+                      class="study-link" @click="editTask('skip', t)">跳过</button>
+                    <button v-else-if="!readOnly && goal.state === 'active' && t.skipped && !t.task_needs_review"
                     class="study-link" @click="editTask('restore', t)">恢复已完成的练习</button>
                 </li>
               </ol>
-              <button v-if="routeReady && goal.state==='active'" class="secondary" @click="toggleAdd">{{ adding ? '收起' : '补充练习' }}</button>
-              <form v-if="adding" class="guide-form" @submit.prevent="editTask('add')">
+              <button v-if="!readOnly && routeReady && goal.state==='active'" class="secondary" @click="toggleAdd">{{ adding ? '收起' : '补充练习' }}</button>
+              <form v-if="adding && !readOnly" class="guide-form" @submit.prevent="editTask('add')">
                 <label>知识点<select v-model="topic" required @change="chooseTopic"><option value="">请选择</option><option v-for="n in available" :key="n.id" :value="n.id">{{ n.name }}</option></select></label>
                 <label v-if="chapters.length">章节<select v-model="item" required><option v-for="ch in chapters" :key="ch.item_id" :value="ch.item_id">{{ ch.resource_title }} · {{ ch.title }}</option></select></label>
                 <p v-else-if="topic" class="guide-note">缺少合格的章节，可以先从资源库导入。</p>
@@ -282,12 +312,17 @@ function chooseTopic() {
             </section>
             <section class="goal-sheet overview-management">
               <h3>管理目标</h3>
-              <p class="guide-note">暂停后停止为这个目标新增安排，共用练习仍可继续。恢复时请核对可用时间。归档不会自动记为达成。</p>
+              <p v-if="readOnly" class="guide-note">已暂停目标编辑，已有内容仍可查看。</p>
+              <p v-else-if="pendingExit" class="guide-note">你可以直接标记达成，或把目标归档。两种操作都不会创建路线或日程。</p>
+              <p v-else-if="withoutRoute" class="guide-note">这个目标没有创建学习路线，已有的内容仍可查看。</p>
+              <p v-else class="guide-note">暂停后停止为这个目标新增安排，共用练习仍可继续。恢复时请核对可用时间。归档不会自动记为达成。</p>
               <div class="guide-line">
-                <button v-if="goal.state==='active'" class="secondary" @click="decide('pause')">暂停目标</button>
-                <button v-if="goal.state==='paused'" class="primary" @click="decide('resume')">恢复学习</button>
-                <button v-if="['active','paused'].includes(goal.state)" class="secondary" @click="decide('complete')">确认达成</button>
-                <button v-if="!['pending','archived'].includes(goal.state)" class="quiet" @click="decide('archive')">归档</button>
+                <template v-if="!readOnly">
+                  <button v-if="goal.state==='active'" class="secondary" @click="decide('pause')">暂停目标</button>
+                  <button v-if="goal.state==='paused'" class="primary" @click="decide('resume')">恢复学习</button>
+                  <button v-if="pendingExit || ['active','paused'].includes(goal.state)" class="secondary" @click="decide('complete')">确认达成</button>
+                  <button v-if="pendingExit || !['pending','archived'].includes(goal.state)" class="quiet" @click="decide('archive')">归档</button>
+                </template>
                 <button class="quiet guide-danger" @click="removeGoal">移入回收站</button>
               </div>
               <RouterLink to="/privacy?tab=bin" class="goal-text">查看回收站</RouterLink>

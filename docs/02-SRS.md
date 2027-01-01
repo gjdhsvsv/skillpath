@@ -4,7 +4,7 @@
 | --- | --- |
 | 需求基线 | V1.0 · 2026 年 12 月 26 日 |
 | 适用范围 | 受邀使用的多用户 Web 系统，首个学习领域为 Python |
-| 上游依据 | [产品设计说明](01-product-design.md)及[学习效果评估设计](../assignment3/product-design/learning-assessment.md) |
+| 上游依据 | [产品设计说明](01-product-design.md)及[学习效果评估设计](learning-assessment.md) |
 | 读者 | 学习者代表、设计与开发人员、测试人员、课程评审 |
 | 状态 | 本文保留 2026 年 12 月 27 日评审的需求基线，开发中可按实测小幅调整。53 项必须需求、业务规则和非功能目标的逐项证据见 [M6 验收记录](m6-verification.md)。实测范围限于对应样本与环境。 |
 

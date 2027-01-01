@@ -133,7 +133,7 @@ export interface Comparison extends Recommendations {
   blocked: string[]
   uncovered: { title: string; previously_covered: boolean; supplement: Suggestion | null }[]
   requirements: { task_id: string; topic_id: string; old_item: string | null; title: string
-    repair_shared: boolean; option_ids: string[]; schedule_warnings: Record<string, string>
+    repair_shared: boolean; separate?: boolean; option_ids: string[]; schedule_warnings: Record<string, string>
     chapter: Suggestion | null; shared: boolean; shared_goals: string[]; busy: boolean; change: boolean }[]
 }
 export function emptyMaterial(): Draft {

@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="587" viewBox="0 0 1080 587" role="img" aria-labelledby="logicalTitle logicalDesc">
+<title id="logicalTitle">What each learner action changes</title><desc id="logicalDesc">A preview may be saved or confirmed. Learning separates the active return point from browsing and records shared time separately from task marks.</desc>
+<defs><marker id="logicalEnd" viewBox="0 0 10 10" refX="8.6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#527675"/></marker></defs>
+<rect width="1080" height="587" fill="#F3F6F3" rx="16"/>
+<text x="26" y="38" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="700" fill="#126558" text-anchor="start" letter-spacing="1.8">01    EXPLORE</text>
+<text x="388" y="38" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="700" fill="#126558" text-anchor="start" letter-spacing="1.8">02    DECIDE</text>
+<text x="749" y="38" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="700" fill="#126558" text-anchor="start" letter-spacing="1.8">03    LEARN</text>
+<rect x="25" y="55" width="306" height="110" rx="12" fill="#FFFFFF" stroke="#B3C5C1" stroke-width="1.6"/>
+<text x="46" y="90" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700" fill="#143938" text-anchor="start" letter-spacing="0">Try a case</text>
+<text x="46" y="123" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">Append, match or group?</text>
+<text x="46" y="151" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">Inspect the output first.</text>
+<rect x="387" y="55" width="306" height="110" rx="12" fill="#FFFFFF" stroke="#B3C5C1" stroke-width="1.6"/>
+<text x="408" y="90" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700" fill="#143938" text-anchor="start" letter-spacing="0">Preview a route</text>
+<text x="408" y="123" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">Choose a start, filters</text>
+<text x="408" y="151" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">and material.</text>
+<rect x="749" y="55" width="306" height="110" rx="12" fill="#143938" stroke="#143938" stroke-width="1.6"/>
+<text x="770" y="90" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700" fill="#FFFFFF" text-anchor="start" letter-spacing="0">Open the lesson</text>
+<text x="770" y="123" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#DDFAED" text-anchor="start" letter-spacing="0">Use a chapter or example.</text>
+<text x="770" y="151" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#DDFAED" text-anchor="start" letter-spacing="0">Practise if useful.</text>
+<path d="M331 110 H384" fill="none" stroke="#527675" stroke-width="2.6" marker-end="url(#logicalEnd)"/>
+<path d="M693 110 H746" fill="none" stroke="#527675" stroke-width="2.6" marker-end="url(#logicalEnd)"/>
+<path d="M178 165 V216" fill="none" stroke="#527675" stroke-width="2.6" marker-end="url(#logicalEnd)"/>
+<path d="M540 165 V216" fill="none" stroke="#527675" stroke-width="2.6" marker-end="url(#logicalEnd)"/>
+<path d="M902 165 V216" fill="none" stroke="#527675" stroke-width="2.6" marker-end="url(#logicalEnd)"/>
+<rect x="25" y="219" width="306" height="110" rx="12" fill="#E6EFF8" stroke="#ADC2D8" stroke-width="1.6"/>
+<text x="46" y="254" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700" fill="#315779" text-anchor="start" letter-spacing="0">Bookmark</text>
+<text x="46" y="287" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">Keep a case to revisit.</text>
+<text x="46" y="315" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">No task is created.</text>
+<rect x="387" y="219" width="306" height="110" rx="12" fill="#E6EFF8" stroke="#ADC2D8" stroke-width="1.6"/>
+<text x="408" y="254" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700" fill="#315779" text-anchor="start" letter-spacing="0">Save for later</text>
+<text x="408" y="287" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">Keep a private draft or</text>
+<text x="408" y="315" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">an unplanned goal.</text>
+<rect x="749" y="219" width="306" height="110" rx="12" fill="#DFF1E9" stroke="#9BCDBE" stroke-width="1.6"/>
+<text x="770" y="254" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700" fill="#126558" text-anchor="start" letter-spacing="0">Save or continue</text>
+<text x="770" y="287" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">Keep the chosen group.</text>
+<text x="770" y="315" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">Resume from home.</text>
+<text x="721" y="91" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="700" fill="#126558" text-anchor="middle" letter-spacing="0">✓</text>
+<text x="26" y="384" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="700" fill="#126558" text-anchor="start" letter-spacing="1.8">INDEPENDENT EFFECTS OF A LESSON</text>
+<text x="1053" y="383" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="700" fill="#126558" text-anchor="end" letter-spacing="0">✓   Confirm route</text>
+<path d="M1055 111 H1068 V401 H181" fill="none" stroke="#527675" stroke-width="2.6"/>
+<path d="M181 401 V430" fill="none" stroke="#527675" stroke-width="2.6" marker-end="url(#logicalEnd)"/>
+<path d="M540 401 V430" fill="none" stroke="#527675" stroke-width="2.6" marker-end="url(#logicalEnd)"/>
+<path d="M902 401 V430" fill="none" stroke="#527675" stroke-width="2.6" marker-end="url(#logicalEnd)"/>
+<rect x="25" y="433" width="306" height="128" rx="12" fill="#FFFFFF" stroke="#B3C5C1" stroke-width="1.6"/>
+<text x="46" y="468" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700" fill="#143938" text-anchor="start" letter-spacing="0">Browse</text>
+<text x="46" y="501" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">An optional recent view</text>
+<text x="46" y="529" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">keeps the active return</text>
+<text x="46" y="557" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">point unchanged.</text>
+<rect x="387" y="433" width="306" height="128" rx="12" fill="#FDECD8" stroke="#E8B88D" stroke-width="1.6"/>
+<text x="408" y="468" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700" fill="#9F430E" text-anchor="start" letter-spacing="0">Record time</text>
+<text x="408" y="501" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">One 900-second event</text>
+<text x="408" y="529" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">can link to two goals.</text>
+<text x="408" y="557" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">Review totals count it once.</text>
+<rect x="749" y="433" width="306" height="128" rx="12" fill="#FFFFFF" stroke="#B3C5C1" stroke-width="1.6"/>
+<text x="770" y="468" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700" fill="#143938" text-anchor="start" letter-spacing="0">Mark a task</text>
+<text x="770" y="501" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">Tick the monthly goal.</text>
+<text x="770" y="529" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">The analysis goal keeps</text>
+<text x="770" y="557" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">its own state.</text>
+</svg>

@@ -11,7 +11,15 @@ from sqlalchemy import Connection, text
 from app.auth import Current, lock_current
 from app.difficulty_sources import invalidate_reviews
 from app.http import Database, Problem, Result
-from app.records import Outcome, Position, Record, Seconds, read_record
+from app.records import (
+    Outcome,
+    Position,
+    Record,
+    Seconds,
+    check_legacy_read,
+    check_legacy_write,
+    read_record,
+)
 from app.week import Context, planning_context
 from app.writes import begin_write, check_version, fingerprint
 
@@ -36,7 +44,7 @@ class Input(BaseModel):
         return value
 
 
-class Activity(Input):
+class ActivityFields(Input):
     local_day: date
     title: Title = "线下学习"
     duration_sec: Seconds | None = None
@@ -45,9 +53,20 @@ class Activity(Input):
     topic_ids: Topics = Field(default_factory=list)
     item_id: Code | None = None
     position: Position | None = None
-    result: Outcome = "completed"
     note: Body | None = None
     feeling: str | None = Field(None, max_length=60)
+
+
+class Activity(ActivityFields):
+    # Kept only for legacy clients outside the S1 cohort.
+    result: Outcome = "completed"
+
+
+class RecordOnly(ActivityFields):
+    intent: Literal["record_only"]
+    result: None = None
+    goal_id: UUID | None = None
+    node_id: UUID | None = None
 
 
 class Manual(Activity):
@@ -170,12 +189,16 @@ def active_goals(db: Connection, uid: int, ids: list[UUID]) -> list[int]:
 def add_activity(
     db: Connection,
     ctx: Context,
-    body: Activity,
+    body: Activity | RecordOnly,
     source: Literal["manual", "journal"],
     origin: str,
+    *,
+    quick: bool = False,
 ) -> UUID:
     uid = ctx.uid
-    tag = fingerprint(body.model_dump(mode="json"))
+    # Only the explicit lesson shortcut has a server-assigned day. A retry
+    # with the same origin must still match if the account clock crossed midnight.
+    tag = fingerprint(body.model_dump(mode="json", exclude={"local_day"} if quick else None))
     prior = db.execute(
         text("""
         SELECT public_id,origin_tag,deleted_at FROM study_records
@@ -192,7 +215,22 @@ def add_activity(
     valid_day(body.local_day, ctx.now.date())
     valid_topics(db, body.topic_ids)
     valid_item(db, uid, body.item_id)
-    goals = active_goals(db, uid, body.goal_ids)
+    goal_ids = list(body.goal_ids)
+    topics = list(body.topic_ids)
+    route_goal = route_node = None
+    if isinstance(body, RecordOnly):
+        if body.goal_id and body.goal_id not in goal_ids:
+            goal_ids.append(body.goal_id)
+        if body.node_id:
+            from app.route_v2 import owned_node
+
+            if not body.goal_id or body.task_id:
+                raise Problem(422, "INVALID_REFERENCE", "请选择步骤所属的目标，不要同时指定任务。")
+            node = owned_node(db, uid, body.goal_id, body.node_id, lock=True)
+            route_goal, route_node = node.goal_id, node.id
+            if node.topic_code and node.topic_code not in topics:
+                topics.append(node.topic_code)
+    goals = active_goals(db, uid, goal_ids)
     task = None
     if body.task_id:
         task = db.scalar(
@@ -205,14 +243,15 @@ def add_activity(
         )
         if not task:
             raise Problem(422, "INVALID_REFERENCE", "请选择本人正在学习的目标中的任务。")
-    # The user supplied a date, not a measured time interval. Never settle a task or session.
-    occurred = datetime.combine(body.local_day, ctx.now.timetz())
+    # Never settle a task or session for either kind of unmeasured entry.
+    occurred = ctx.now if quick else datetime.combine(body.local_day, ctx.now.timetz())
     row = db.execute(
         text("""
         INSERT INTO study_records(user_id,task_id,title,local_day,occurred_at,duration_sec,
-            duration_mode,origin_key,origin_tag,source,item_code,result,position,note,feeling)
+            duration_mode,origin_key,origin_tag,source,item_code,result,position,note,feeling,
+            route_goal_id,route_node_id)
         VALUES(:uid,:task,:title,:day,:occurred,:seconds,'corrected',:origin,:tag,:source,
-               :item,:result,:position,:note,:feeling) RETURNING id,public_id
+               :item,:result,:position,:note,:feeling,:route_goal,:route_node) RETURNING id,public_id
     """),
         {
             "uid": uid,
@@ -229,6 +268,8 @@ def add_activity(
             "position": body.position,
             "note": body.note,
             "feeling": body.feeling,
+            "route_goal": route_goal,
+            "route_node": route_node,
         },
     ).one()
     if goals:
@@ -239,13 +280,13 @@ def add_activity(
         """),
             {"uid": uid, "rid": row.id, "ids": goals},
         )
-    if body.topic_ids:
+    if topics:
         db.execute(
             text("""
             INSERT INTO record_topics(user_id,record_id,topic_code)
             SELECT :uid,:rid,unnest(CAST(:codes AS text[])) ON CONFLICT DO NOTHING
         """),
-            {"uid": uid, "rid": row.id, "codes": body.topic_ids},
+            {"uid": uid, "rid": row.id, "codes": topics},
         )
     return row.public_id
 
@@ -261,6 +302,7 @@ def manual(
     if write.replay:
         rid = UUID(write.replay)
     else:
+        check_legacy_write(db, uid, request, explicit="result" in body.model_fields_set)
         rid = add_activity(db, ctx, body, "manual", "manual:" + body.origin_key)
         write.remember(str(rid))
     record = read_record(db, uid, rid)
@@ -278,6 +320,7 @@ def remove(rid: UUID, request: Request, response: Response, current: Current, db
         return
     planning_context(db, uid, write=True)
     record = read_record(db, uid, rid)
+    check_legacy_read(request, record.result)
     check_version(request, record.etag)
     db.execute(
         text("""

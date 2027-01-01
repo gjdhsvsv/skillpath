@@ -7,7 +7,7 @@ import { cells, cellsPerDay, clock, days, effective, offsetDay, ranges, shortDat
 
 const props = defineProps<{
   cal: Calendar; cancelDay?: number; busy: boolean; stale: boolean; scope: Scope
-  initial?: { scope: Scope; slots: Slot[] }
+  initial?: { scope: Scope; slots: Slot[] }; previewFirst?: boolean
 }>()
 const emit = defineEmits<{
   save: [scope: Scope, slots: Slot[]]
@@ -259,7 +259,7 @@ onUnmounted(() => {
       <p v-if="affected.length" class="impact">本周受影响的任务有{{ affected.map(e => '「' + e.title + '」').join('、') }}。</p>
       <div class="selection">
         <button class="primary" :disabled="!changed || stale" @click="emit('save', scope, ranges(selected))">
-          {{ cal.active_tasks || cal.current ? '保存时间并预览' : '保存时间' }}
+          {{ previewFirst ? '预览作息影响' : cal.active_tasks || cal.current ? '保存时间并预览' : '保存时间' }}
         </button>
         <button class="quiet" @click="emit('discard')">放弃编辑</button>
       </div>

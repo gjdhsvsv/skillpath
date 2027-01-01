@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { ChevronDown, BookOpen, Goal, Network, NotebookPen, Award, UserRound, Sparkles, ShieldCheck, Settings, Moon, Sun, LogOut, Clock3, Files, SlidersHorizontal } from '@lucide/vue'
+import { ChevronDown, BookOpen, Goal, Network, NotebookPen, Award, UserRound, Sparkles, ShieldCheck, Settings, Moon, Sun, LogOut, Clock3, Files, SlidersHorizontal, FileText } from '@lucide/vue'
+import { destination } from './navigation'
 import { dark, theme } from './theme'
 import { useAccount } from './store'
 
@@ -21,15 +22,21 @@ const links = [
   { path: '/goals', label: '全部目标', icon: Goal },
   { path: '/knowledge', label: '知识图谱', icon: Network },
   { path: '/resources', label: '学习资源库', icon: BookOpen },
-  { path: '/records', label: '学习记录', icon: Clock3 },
+  account.session?.learning_mode?.member
+    ? { path: '/history', label: '学习回顾', icon: Clock3 }
+    : { path: '/records', label: '学习记录', icon: Clock3 },
   { path: '/exercises', label: '练习素材', icon: Files },
   { path: '/journals', label: '日志与补录', icon: NotebookPen },
   { path: '/outcomes', label: '学习成果', icon: Award },
+  ...(account.session?.learning_mode?.member ? [{ path: '/profile', label: '学习档案', icon: FileText }] : []),
   { path: '/settings', label: '个人设置', icon: SlidersHorizontal },
   { path: '/account', label: '我的账号', icon: UserRound },
   { path: '/services', label: 'AI 授权与活动', icon: Sparkles },
   { path: '/privacy', label: '数据与回收站', icon: ShieldCheck },
 ]
+function linkTo(path: string) {
+  return account.session?.learning_mode?.member && path !== '/goals' ? destination(route, path) : path
+}
 function close() {
   if (menu.value) menu.value.open = false
 }
@@ -52,7 +59,7 @@ watch(() => route.fullPath, close)
     <div class="menu-overlay" @click="close"></div>
     <div class="personal-links" @click="close">
       <p class="username">{{ account.session.account.username }}</p>
-      <RouterLink v-for="link in links" :key="link.path" :to="link.path">
+      <RouterLink v-for="link in links" :key="link.path" :to="linkTo(link.path)">
         <component :is="link.icon" :size="17" />{{ link.label }}
       </RouterLink>
       <RouterLink v-if="account.session.account.role === 'admin'" to="/admin"><Settings :size="17" />管理中心</RouterLink>

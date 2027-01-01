@@ -2,8 +2,10 @@
 import { computed, ref } from 'vue'
 import { ArrowLeftRight, BookOpen, Check, ChevronRight, ExternalLink, Plus } from '@lucide/vue'
 import { kinds } from './progress'
+import { useAccount } from './store'
 import type { Preview, PreviewStage } from './learning'
 
+const account = useAccount()
 const props = defineProps<{
   goal: Preview['goal']
   stages: PreviewStage[]
@@ -53,7 +55,7 @@ function language(code: string) {
               <span v-for="step in s.steps" :key="step.topic_id">{{ step.title }}</span>
             </small>
             <small v-if="s.skipped.length" class="sketch-skip">
-              <Check :size="14" />已会，跳过{{ s.skipped.join('、') }}
+              <Check :size="14" />{{ account.session?.learning_mode?.member ? '本次跳过' : '已会，跳过' }}{{ s.skipped.join('、') }}
             </small>
           </div>
           <div class="sketch-milestone">
@@ -116,7 +118,7 @@ function language(code: string) {
       <section class="goal-sheet preview-adjust">
         <div class="goal-line"><h2>进一步个性化</h2><small>可跳过</small></div>
         <button type="button" :disabled="busy" @click="emit('preferences', 'foundation')">
-          <Plus :size="18" />已会内容与选材偏好<ChevronRight :size="17" />
+          <Plus :size="18" />{{ account.session?.learning_mode?.member ? '起点' : '已会内容' }}与选材偏好<ChevronRight :size="17" />
         </button>
         <button type="button" :disabled="busy" @click="emit('preferences', 'language')">
           <Plus :size="18" />设置语言、形式和费用<ChevronRight :size="17" />

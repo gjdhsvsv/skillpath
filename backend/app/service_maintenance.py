@@ -21,7 +21,8 @@ def recover_goals(db: Connection) -> tuple[int, int]:
         text("""
         WITH abandoned AS (
             SELECT id FROM ai_calls
-             WHERE purpose='goal_parse' AND state IN ('reserved','running')
+             WHERE (purpose='goal_parse' OR (purpose='difficulty_review' AND source_version=0))
+               AND state IN ('reserved','running')
                AND coalesce(started_at,created_at) < statement_timestamp()-interval '90 seconds'
              FOR UPDATE SKIP LOCKED
         ), recovered AS (

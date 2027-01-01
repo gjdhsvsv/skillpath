@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
-import { useRoute, type RouteLocationRaw } from 'vue-router'
+import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
+import { startSearch } from './historySearch'
 import { Bell, ChevronRight, Search, Sparkles, X } from '@lucide/vue'
 import { explain } from './api'
 import { useJournalApi } from './journal'
@@ -9,6 +10,8 @@ import { useAccount } from './store'
 
 const account = useAccount()
 const route = useRoute()
+const router = useRouter()
+const history = computed(() => !!account.session?.learning_mode?.member)
 const api = useJournalApi()
 type Tool = 'search' | 'reminders' | 'assistant'
 type Link = { label: string; to: RouteLocationRaw; kind: string }
@@ -77,6 +80,11 @@ onUnmounted(() => {
 })
 watch(() => route.fullPath, () => close())
 async function search() {
+  if (history.value && account.session) {
+    const phrase = query.value.trim()
+    close()
+    return startSearch(router,account.session.csrf_token,phrase)
+  }
   const q = query.value.trim().toLowerCase()
   if (!q || loading.value) return
   const id = ++request
@@ -107,8 +115,8 @@ async function search() {
 
 <template>
   <div ref="root" class="workspace-tools" @keydown.esc="close(true)">
-    <button class="tool-search" aria-label="搜索目标、知识或资源" aria-keyshortcuts="/" :aria-expanded="panel === 'search'" @click="open('search')">
-      <Search :size="20" /><span>搜索目标、知识或资源</span><kbd>/</kbd>
+    <button class="tool-search" :aria-label="history ? '搜索学习内容、目标、知识或资源' : '搜索目标、知识或资源'" aria-keyshortcuts="/" :aria-expanded="panel === 'search'" @click="open('search')">
+      <Search :size="20" /><span>{{ history ? '搜索笔记、活动或资源' : '搜索目标、知识或资源' }}</span><kbd>/</kbd>
     </button>
     <button class="tool-bell" aria-label="学习提醒" :aria-expanded="panel === 'reminders'" @click="open('reminders')">
       <Bell :size="22" /><i v-if="reminders.length" />
@@ -122,8 +130,8 @@ async function search() {
         <button aria-label="关闭面板" @click="close(true)"><X :size="18" /></button>
       </div>
       <form v-if="panel === 'search'" role="search" @submit.prevent="search">
-        <input ref="input" v-model="query" @input="reset" type="search" maxlength="200" placeholder="目标、知识点或资源名称" aria-label="搜索关键词" />
-        <button class="primary" :disabled="loading || !query.trim()">搜索</button>
+        <input ref="input" v-model="query" @input="reset" type="search" maxlength="200" :placeholder="history ? '笔记、订正、成果、目标或资源' : '目标、知识点或资源名称'" aria-label="搜索关键词" autocomplete="off" />
+        <button class="primary" :disabled="loading || (!history && !query.trim())">搜索</button>
       </form>
       <p v-if="loading" role="status">正在查找…</p>
       <p v-else-if="error" role="alert">{{ error }}</p>

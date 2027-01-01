@@ -24,7 +24,7 @@ const states: Record<string, string> = {
   invalid: '校验未通过', unchecked: '尚无有效结果', valid: '校验通过', accept: '已确认', reject: '已放弃',
   AI_DISABLED: '用途已关闭或部署已变化', AI_INVALID_OUTPUT: '候选格式、引用或内容未通过校验',
   AI_OUTPUT_LIMIT: '回复达到长度上限，未采用截断内容，也未重新发送',
-  INSUFFICIENT_SAMPLES: '需要至少 3 次已完成且用时有效的学习会话',
+  INSUFFICIENT_SAMPLES: '需要至少 3 次符合条件的学习会话',
   AI_NOT_SENT: '确认未发送', AI_TIMEOUT: '响应超时', AI_UNAVAILABLE: '服务暂不可用',
   AI_CALL_BUDGET_EXCEEDED: '超出单次额度，请缩短提交内容或使用本机功能',
   AI_BUDGET_EXHAUSTED: '本月剩余额度不足', AI_BUSY: '服务繁忙', CONSENT_REQUIRED: '授权已变化',

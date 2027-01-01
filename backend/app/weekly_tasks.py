@@ -9,9 +9,11 @@ from sqlalchemy import Connection, text
 
 from app.http import Problem
 from app.route_planner import reviewed_chapters
+from app.s1 import enabled, member
 from app.scheduler import Schedule, Task, schedule, schedule_list
 from app.study_options import options
 from app.week import (
+    ACTIVE_TASKS,
     DAY,
     Calendar,
     Context,
@@ -24,6 +26,31 @@ from app.week import (
     weekly_excess,
 )
 from app.writes import fingerprint
+
+# A reservation is shared by task, but a prerequisite is satisfied per goal.
+# Join both unfinished endpoints within that goal *before* merging task ids.
+# A split chapter can leave a copied global task_link. Prefer the goal's own
+# route edges and use the legacy links only for unmapped endpoints.
+_REMAINING_EDGES = f"""
+    WITH pending AS (
+        SELECT p.goal_id,p.task_id,n.id AS node_id
+          FROM ({ACTIVE_TASKS}) p
+          LEFT JOIN route_nodes n ON n.user_id=:uid AND n.goal_id=p.goal_id
+                                 AND n.task_id=p.task_id
+         WHERE NOT p.completed AND (n.id IS NULL OR NOT (n.skipped OR n.removed))
+    )
+    SELECT a.task_id AS before_id,b.task_id AS after_id
+      FROM route_edges e
+      JOIN pending a ON a.goal_id=e.goal_id AND a.node_id=e.before_id
+      JOIN pending b ON b.goal_id=e.goal_id AND b.node_id=e.after_id
+     WHERE e.user_id=:uid
+    UNION
+    SELECT t.before_id,t.after_id FROM task_links t
+      JOIN pending a ON a.task_id=t.before_id
+      JOIN pending b ON b.task_id=t.after_id AND b.goal_id=a.goal_id
+     WHERE t.user_id=:uid AND (a.node_id IS NULL OR b.node_id IS NULL)
+     ORDER BY before_id,after_id
+"""
 
 
 @dataclass
@@ -61,6 +88,10 @@ def reservation_problem(estimate: int | None, reserved: int) -> str | None:
 
 def week_tasks(db: Connection, ctx: Context, cal: Calendar) -> dict[str, Activity]:
     params = {"uid": ctx.uid, "week": cal.week_start, "monday": ctx.monday, "today": cal.today}
+    pilot = member(db, ctx.uid)
+    params["pilot"] = pilot
+    extension = enabled(db, ctx.uid, "s6_extension")
+    params["extension"] = extension
     # Never assign the same pending activity twice across live weeks. Earlier scheduled
     # prerequisites count for ordering only, never as completed learning records.
     reservations = db.execute(
@@ -80,39 +111,52 @@ def week_tasks(db: Connection, ctx: Context, cal: Calendar) -> dict[str, Activit
     previous = {e.key: e for e in cal.current.items} if cal.current else {}
     # The same goal can have many tasks. Compute lag and study recency before joining it.
     rows = db.execute(
-        text("""
-        WITH lag AS (
+        text(f"""
+        WITH projected AS ({ACTIVE_TASKS}), combined AS (
+            SELECT task_id,bool_and(completed) AS completed,
+                   bool_or(needs_review) AND bool_and(completed OR needs_review) AS needs_review
+            FROM projected GROUP BY task_id
+        ), lag AS (
             SELECT l.goal_id, SUM(e.minutes) AS due_min,
-                   SUM(e.minutes) FILTER (WHERE t.state='pending') AS late_min
+                   SUM(e.minutes) FILTER (WHERE NOT l.completed) AS late_min
             FROM weekly_plans p JOIN plan_entries e ON (e.user_id,e.plan_id)=(p.user_id,p.id)
-            JOIN task_goals l ON (l.user_id,l.task_id)=(e.user_id,e.task_id)
-            JOIN tasks t ON (t.user_id,t.id)=(e.user_id,e.task_id)
+            JOIN projected l ON l.task_id=e.task_id
             WHERE p.user_id=:uid AND p.status='current' AND p.week_start=:week AND e.day<:today
-              AND e.recommendation_id IS NULL AND NOT l.skipped AND NOT t.needs_review
+              AND e.recommendation_id IS NULL AND NOT l.needs_review
             GROUP BY l.goal_id
         ), recent AS (
             SELECT l.goal_id,max(r.local_day) AS last_day FROM study_records r
             JOIN task_goals l ON (l.user_id,l.task_id)=(r.user_id,r.task_id)
             WHERE r.user_id=:uid AND r.deleted_at IS NULL AND r.local_day<=:today
-              AND NOT l.skipped GROUP BY l.goal_id
+              AND NOT :extension AND NOT l.skipped GROUP BY l.goal_id
+            UNION ALL
+            SELECT rg.goal_id,max(r.local_day) FROM study_records r
+            JOIN record_goals rg ON (rg.user_id,rg.record_id)=(r.user_id,r.id)
+            WHERE :extension AND r.user_id=:uid AND r.deleted_at IS NULL AND r.local_day<=:today
+            GROUP BY rg.goal_id
         ), latest AS (
             SELECT DISTINCT ON (task_id) task_id,item_code,result,remaining_min
             FROM study_records WHERE user_id=:uid AND deleted_at IS NULL AND recommendation_id IS NULL
               AND source='session'
             ORDER BY task_id,occurred_at DESC,id DESC
         )
-        SELECT t.id,t.public_id,t.title,t.item_code,t.topic_code,t.completion_rule,t.needs_review,
-               CASE WHEN t.needs_review THEN 'pending' ELSE t.state END AS state,
-               CASE WHEN r.result IS NULL THEN t.estimated_min
+        SELECT t.id,t.public_id,t.title,t.item_code,t.topic_code,t.completion_rule,c.needs_review,
+               CASE WHEN c.completed THEN 'completed' ELSE 'pending' END AS state,
+               CASE WHEN :pilot AND r.task_id IS NOT NULL THEN
+                       CASE WHEN t.topic_code IS NULL OR t.item_code=r.item_code
+                            THEN coalesce(r.remaining_min,0) ELSE 0 END
+                    WHEN r.result IS NULL THEN t.estimated_min
                     WHEN r.result='partial' AND (t.topic_code IS NULL OR t.item_code=r.item_code)
                     THEN coalesce(r.remaining_min,0) ELSE 0 END AS estimated_min,
                g.title AS goal,g.priority,g.deadline,g.route_options,l.ordinal,
                lag.due_min,lag.late_min,recent.last_day
         FROM task_goals l JOIN goals g ON (g.user_id,g.id)=(l.user_id,l.goal_id)
         JOIN tasks t ON (t.user_id,t.id)=(l.user_id,l.task_id)
+        JOIN combined c ON c.task_id=t.id
         LEFT JOIN lag ON lag.goal_id=g.id LEFT JOIN recent ON recent.goal_id=g.id
         LEFT JOIN latest r ON r.task_id=t.id
-        WHERE l.user_id=:uid AND g.state='active' AND g.deleted_at IS NULL AND NOT l.skipped ORDER BY t.id,g.id
+        WHERE l.user_id=:uid AND g.state='active' AND g.deleted_at IS NULL AND NOT l.skipped
+          AND (NOT :extension OR NOT l.removed) ORDER BY t.id,g.id
     """),
         params,
     )
@@ -120,10 +164,12 @@ def week_tasks(db: Connection, ctx: Context, cal: Calendar) -> dict[str, Activit
     for row in rows:
         grouped[row.id].append(row)
     parents = defaultdict(list)
-    for parent, child in db.execute(
-        text("SELECT before_id,after_id FROM task_links WHERE user_id=:uid ORDER BY before_id"),
-        params,
-    ):
+    edges = (
+        _REMAINING_EDGES
+        if extension
+        else ("SELECT before_id,after_id FROM task_links WHERE user_id=:uid ORDER BY before_id")
+    )
+    for parent, child in db.execute(text(edges), params):
         if child in grouped and parent in grouped:
             parents[child].append(parent)
     required_later = {
@@ -276,7 +322,9 @@ def week_tasks(db: Connection, ctx: Context, cal: Calendar) -> dict[str, Activit
         .tuples()
         .all()
     )
-    review_options = options(db, ctx.uid) if accepted else []
+    # Only an explicit calendar selection may add a review for an enrolled
+    # learner. Accepting advice, on its own, never requests a reservation.
+    review_options = options(db, ctx.uid, include_optional=True) if accepted else []
     for item in review_options:
         rid = item.recommendation_id
         main = result.get(str(item.task_id))
@@ -292,7 +340,7 @@ def week_tasks(db: Connection, ctx: Context, cal: Calendar) -> dict[str, Activit
         key = str(rid)
         former = previous.get(key)
         locked = bool(former and former.locked)
-        optional = not former and not accepted[rid]
+        optional = not former and (pilot or not accepted[rid])
         if optional:
             cal.reviews.append(
                 Review(

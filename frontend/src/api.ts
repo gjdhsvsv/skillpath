@@ -2,9 +2,15 @@ import axios from 'axios'
 import type { Study } from './study'
 import type { Step } from './learning'
 
+export interface LearningMode {
+  member: boolean
+  features: string[]
+}
+
 export interface Session {
   account: { id: string; username: string; role: 'learner' | 'admin' }
   csrf_token: string
+  learning_mode?: LearningMode
 }
 
 export interface Workspace {
@@ -35,16 +41,29 @@ export interface Result<T> {
   trace_id: string
 }
 
-export const client = axios.create({ baseURL: '/api/v1', timeout: 10000 })
+export const client = axios.create({
+  baseURL: '/api/v1', timeout: 10000,
+  headers: { 'X-SkillPath-Compatibility': '2' },
+})
+
+// The authenticated API is the only source of pilot membership. A missing or
+// malformed list of grants cannot turn a member into a legacy writable account.
+function checkedSession(session: Session): Session {
+  const mode = session.learning_mode
+  if (mode == null) return session
+  if (mode.member !== true) return { ...session, learning_mode: undefined }
+  if (Array.isArray(mode.features) && mode.features.every(f => typeof f === 'string')) return session
+  return { ...session, learning_mode: { member: true, features: [] } }
+}
 
 export const api = {
   async session() {
-    return (await client.get<Result<Session>>('/auth/session')).data.data
+    return checkedSession((await client.get<Result<Session>>('/auth/session')).data.data)
   },
   async login(username: string, password: string) {
-    return (await client.post<Result<Session>>('/auth/session', { username, password }, {
+    return checkedSession((await client.post<Result<Session>>('/auth/session', { username, password }, {
       headers: { 'X-SkillPath-Client': 'web' },
-    })).data.data
+    })).data.data)
   },
   async logout(token: string) {
     await client.delete('/auth/session', { headers: { 'X-CSRF-Token': token } })

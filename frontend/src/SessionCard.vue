@@ -5,7 +5,7 @@ import { Bookmark, Check, ChevronDown, ChevronUp, ExternalLink, Pause, Play, Squ
 import { isAxiosError } from 'axios'
 import { client, explain, status, type Result } from './api'
 import { useAccount } from './store'
-import { duration, timer, needsTimerAction, outcomes, useStudy, type Attempt, type Entry, type Outcome } from './study'
+import { duration, timer, needsTimerAction, outcomes, useActivityMode, useStudy, type Attempt, type Entry, type Outcome } from './study'
 import ReportDifficulty from './ReportDifficulty.vue'
 import LessonVideo from './LessonVideo.vue'
 import TimeInput from './TimeInput.vue'
@@ -16,6 +16,7 @@ const props = defineProps<{ session: Attempt }>()
 const emit = defineEmits<{ saved: [entry: Entry, conflict: boolean] }>()
 const account = useAccount()
 const flow = useStudy()
+const { recordOnly, paused } = useActivityMode()
 const route = useRoute()
 const expanded = ref(route.path === '/workspace')
 const panel = ref<HTMLElement>()
@@ -141,7 +142,7 @@ const allowed = computed(() => segment.value !== null && segment.value <= limit.
 const prior = computed(() => session.value.elapsed_sec - (running.value ? session.value.segment_sec : 0))
 const short = computed(() => session.value.scope_kind === 'step')
 const changed = computed(() => position.value !== (session.value.position ?? ''))
-const canSave = computed(() => result.value && !busy.value &&
+const canSave = computed(() => !paused.value && (recordOnly.value || !!result.value) && !busy.value &&
   (mode.value !== 'measured' || !recheck.value) &&
   (mode.value !== 'corrected' || (actual.value !== null && actual.value <= 86400)))
 
@@ -216,7 +217,7 @@ async function end() {
   mode.value = recheck.value ? 'corrected' : 'measured'
   if (!recheck.value) actual.value = elapsed.value
   else actual.value = pending.value && allowed.value && segment.value !== null ? prior.value + segment.value : null
-  if (short.value) result.value = 'partial'
+  if (short.value && !recordOnly.value) result.value = 'partial'
   issue.value = notice.value = ''
 }
 
@@ -226,16 +227,19 @@ async function save() {
   busy.value = true
   const api = flow.api
   const token = account.session?.csrf_token
+  const selected = recordOnly.value ? null : result.value
   let entry: Entry
   let conflict = false
   try {
-    const response = await api.write<Entry>('post', path + '/finish', {
-      version: session.value.version, result: result.value, position: position.value.trim(),
+    const body = {
+      version: session.value.version, result: selected, position: position.value.trim(),
       duration_mode: mode.value, duration_sec: mode.value === 'corrected' ? actual.value : undefined,
-      remaining_min: result.value === 'partial' && remaining.value !== '' ? remaining.value : undefined,
+      remaining_min: selected === 'partial' && remaining.value !== '' ? remaining.value : undefined,
       feeling: feeling.value || undefined, note: note.value.trim() || undefined,
-    })
-    entry = response.data.data
+    }
+    entry = recordOnly.value
+      ? await journal.record<Entry>(path + '/finish', { ...body, intent: 'record_only' })
+      : (await api.write<Entry>('post', path + '/finish', body)).data.data
   } catch (err) {
     if (token !== account.session?.csrf_token) return
     if (status(err) === 422 && running.value && mode.value === 'measured') {
@@ -251,7 +255,7 @@ async function save() {
         const saved = ref ? (await client.get<Result<Entry>>('/records/' + ref)).data.data :
           (await api.list<Entry>('/records', { limit: 100 })).find(r => r.session_id === session.value.id)
         if (!saved || saved.session_id !== session.value.id) throw err
-        conflict = !!ref || saved.result !== result.value || (saved.position ?? '') !== position.value.trim()
+        conflict = !!ref || saved.result !== selected || (saved.position ?? '') !== position.value.trim()
           || (saved.note ?? '') !== note.value.trim() || (mode.value === 'corrected' && saved.duration_sec !== actual.value)
         entry = saved
       } catch {
@@ -305,7 +309,7 @@ async function save() {
         <span v-else class="study-alert">原材料暂不可用，仍可保存本次记录。</span>
         <span v-if="session.material?.location" class="study-note">材料位置 · {{ session.material.location }}</span>
         <LessonVideo :material="session.material" />
-        <RouterLink v-if="session.material && !session.material.item_id.startsWith('v1-')" to="/exercises" class="study-link">
+        <RouterLink v-if="!flow.lesson && session.material && !session.material.item_id.startsWith('v1-')" to="/exercises" class="study-link">
           练习素材
         </RouterLink>
       </div>
@@ -336,13 +340,14 @@ async function save() {
         <textarea v-model="note" :disabled="busy" rows="1" maxlength="1000" placeholder="记下一个想法，结束学习时一起保存" @input="noteNotice = ''"></textarea>
       </label>
       <form v-if="finishOpen" class="study-fields" @submit.prevent="save">
-        <h3>这次学得怎么样？</h3>
-        <div class="study-line feedback">
+        <h3>{{ recordOnly ? '记录这次学习' : '这次学得怎么样？' }}</h3>
+        <p v-if="recordOnly" class="study-note">保存用时和位置，任务勾选保持不变。</p>
+        <div v-else class="study-line feedback">
           <button v-for="(text, key) in outcomes" :key="key" type="button" class="secondary"
             :disabled="key === 'completed' && short" :aria-pressed="result === key" @click="result = key">{{ text }}</button>
         </div>
-        <p v-if="short" class="study-note">只记录这一步，原任务保留为未完成。</p>
-        <label v-if="result === 'partial' && !session.recommendation_id">估计还需几分钟
+        <p v-if="short && !recordOnly" class="study-note">只记录这一步，原任务保留为未完成。</p>
+        <label v-if="!recordOnly && result === 'partial' && !session.recommendation_id">估计还需几分钟
           <input v-model.number="remaining" type="number" min="1" max="10080" placeholder="选填，不确定可以直接跳过" />
         </label>
         <div class="study-line">
@@ -373,10 +378,11 @@ async function save() {
           <button v-else-if="note.trim()" type="button" class="quiet" :disabled="savingNote || busy" @click="saveNote">保存笔记草稿</button>
         </details>
         <div class="study-line">
-          <button class="primary" :disabled="!canSave"><Check :size="16" />保存记录</button>
+          <button class="primary" :disabled="!canSave"><Check :size="16" />{{ recordOnly ? '只记录这次学习' : '保存记录' }}</button>
           <button type="button" class="quiet" :disabled="busy" @click="finishOpen = false">返回计时</button>
         </div>
       </form>
+      <p v-if="paused" role="status" class="study-note">暂时无法保存学习记录。你可以先暂停计时，稍后核对并保存。</p>
       <ReportDifficulty v-if="!session.recommendation_id" :session-id="session.id" @saved="notice = '困难已保存。'" />
       <p v-if="notice" role="status" class="study-note">{{ notice }}</p>
       <p v-if="issue" role="alert" class="study-alert">{{ issue }}</p>

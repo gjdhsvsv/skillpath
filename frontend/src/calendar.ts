@@ -1,5 +1,6 @@
 import { client, type Result } from './api'
 import { requestWriter } from './learning'
+import type { ProgressByEntry } from './calendarProgress'
 
 export type Scope = 'future' | 'once'
 export type Mode = 'slots' | 'daily' | 'weekly'
@@ -72,6 +73,63 @@ export interface EditRef {
   etag: string
 }
 
+export interface TimeSelection {
+  input_revision: number
+  week_start: string
+  rule_id?: string
+  change?: TimeChange & {
+    input_revision: number
+    week_start: string
+    timezone: string
+    source?: {key: string; etag: string}
+  }
+}
+
+export interface TimeSummary {
+  available_min: number
+  cap_min: number
+  mode: Mode
+  slots: Slot[]
+  daily_min: number[] | null
+  weekly_min: number | null
+}
+
+export interface TimeDifference {
+  week_start: string
+  plan_id: string | null
+  version_no: number | null
+  scheduled_min: number
+  locked_count: number
+  affected: { entry: Entry; reasons: string[] }[]
+  conflicts_before: string[]
+  conflicts_after: string[]
+  before: TimeSummary
+  after: TimeSummary
+}
+
+export interface TimeProposal {
+  preview_id: string
+  weeks: TimeDifference[]
+  selection: TimeSelection
+  etag?: string
+}
+
+export function timeSelection(cal: Calendar, change?: TimeChange, edit?: EditRef,
+  source?: {key: string; etag: string}): TimeSelection {
+  const version = {input_revision: cal.input_revision, week_start: cal.week_start}
+  // A retry must send the exact proposal, not live arrays from the time grid or draft.
+  return JSON.parse(JSON.stringify({
+    ...version, rule_id: edit?.id, change: change && {...change, ...version, timezone: cal.timezone, source},
+  }))
+}
+
+export function describeTime(time: TimeSummary) {
+  if (time.weekly_min !== null) return '周预算 ' + time.weekly_min + ' 分钟'
+  if (time.daily_min !== null) return '周一至周日（分钟） ' + time.daily_min.join(' / ')
+  return time.slots.map(s => days[s.weekday - 1] + ' ' + clock(s.start_min) + '–' + clock(s.end_min)).join('、')
+    || '没有可用时段'
+}
+
 export interface CalendarDraft {
   panel: 'grid' | 'daily' | 'weekly' | 'exception' | 'copy'
   grid: { scope: Scope; slots: Slot[] }
@@ -102,6 +160,7 @@ export interface Proposal {
 }
 
 export interface Calendar {
+  task_progress?: ProgressByEntry
   mode: Mode
   daily_min: number[] | null
   weekly_min: number | null
@@ -204,6 +263,16 @@ export function calendarApi(token: string) {
     },
     async remove(edit: EditRef) {
       await post('delete', '/calendar/rules/' + edit.id, undefined, edit.etag)
+    },
+    async previewTime(selection: TimeSelection, etag?: string): Promise<TimeProposal> {
+      const { data } = await post<Pick<TimeProposal,'preview_id'|'weeks'>>(
+        'post', '/calendar/rule-previews', selection, etag)
+      return { ...data.data, selection, etag }
+    },
+    async confirmTime(proposal: TimeProposal) {
+      const {selection, preview_id, etag} = proposal
+      return (await post<Calendar>('post','/calendar/rule-decisions',
+        {selection, preview_id, decision:'confirm'}, etag)).data.data
     },
     async preview(cal: Calendar, changes: Proposal = {}) {
       return (await post<Plan>('post', '/plans/previews', {

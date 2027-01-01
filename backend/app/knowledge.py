@@ -3,7 +3,7 @@
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Connection, text
 
@@ -12,12 +12,36 @@ from app.catalog import Code
 from app.goals import owned_goal
 from app.http import Database, Problem, Result
 from app.route_planner import reviewed_chapters
+from app.s1 import member, require_write
 from app.week import planning_context
 from app.writes import begin_write
 
 router = APIRouter(prefix="/knowledge")
 Level = Literal["unknown", "learning", "struggling", "understood", "applied"]
 _HIGH = ("understood", "applied")
+
+
+def s1_grant(db: Connection) -> None:
+    db.execute(
+        text("""
+        GRANT SELECT,DELETE,INSERT(user_id,topic_code) ON s1_topic_marks TO skillpath_app
+    """)
+    )
+
+
+def _require_member(db: Database, current: Current) -> None:
+    if not member(db, current.user_id):
+        raise Problem(404, "NOT_FOUND", "找不到该入口。")
+
+
+s1_router = APIRouter(
+    prefix="/knowledge", dependencies=[Depends(_require_member, scope="function")]
+)
+
+
+class Revisit(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    marked: bool
 
 
 def _opposed_levels(feeling: str | None) -> tuple[str, ...]:
@@ -99,7 +123,16 @@ _NODES = """
      WHERE d.active AND t.active
 """
 
+_FACT_NODES = """
+    SELECT t.code AS id,t.domain_id,t.name,t.description,t.minutes,t.difficulty,
+           m.created_at IS NOT NULL AS marked,m.created_at AS marked_at
+      FROM topics t JOIN learning_domains d ON d.code=t.domain_id
+      LEFT JOIN s1_topic_marks m ON m.topic_code=t.code AND m.user_id=:uid
+     WHERE d.active AND t.active
+"""
 
+
+@s1_router.get("/graph")
 @router.get("/graph")
 def graph(
     request: Request,
@@ -111,9 +144,10 @@ def graph(
 ) -> Result[dict]:
     uid = current.user_id
     scope = _scope(db, uid, goal_id) if goal_id else None
+    query = _FACT_NODES if member(db, uid) else _NODES
     nodes = [
         dict(t)
-        for t in db.execute(text(_NODES + " ORDER BY t.name,t.code"), {"uid": uid}).mappings()
+        for t in db.execute(text(query + " ORDER BY t.name,t.code"), {"uid": uid}).mappings()
         if (not domain_id or t["domain_id"] == domain_id) and (scope is None or t["id"] in scope)
     ]
     codes = [n["id"] for n in nodes]
@@ -132,9 +166,10 @@ def graph(
     )
 
 
-def _node(db: Connection, uid: int, topic_id: str):
+def _node(db: Connection, uid: int, topic_id: str, *, facts: bool = False):
+    query = _FACT_NODES if facts else _NODES
     row = (
-        db.execute(text(_NODES + " AND t.code=:topic"), {"uid": uid, "topic": topic_id})
+        db.execute(text(query + " AND t.code=:topic"), {"uid": uid, "topic": topic_id})
         .mappings()
         .first()
     )
@@ -150,10 +185,11 @@ def _detail(
     goal_id: UUID | None = None,
     for_goal_id: UUID | None = None,
 ) -> dict:
-    node = _node(db, uid, topic_id)
+    facts = member(db, uid)
+    node = _node(db, uid, topic_id, facts=facts)
     if goal_id and topic_id not in _scope(db, uid, goal_id):
         raise Problem(404, "NOT_FOUND", "该知识点不在当前目标中。")
-    params = {"uid": uid, "topic": topic_id, "goal": goal_id}
+    params = {"uid": uid, "topic": topic_id, "goal": goal_id, "facts": facts}
 
     def rows(sql: str):
         return [dict(r) for r in db.execute(text(sql), params).mappings()]
@@ -165,17 +201,43 @@ def _detail(
         WHERE n.active AND d.active AND :topic IN (e.from_code,e.to_code) ORDER BY e.kind,n.name
     """)
     node["tasks"] = rows("""
-        SELECT t.public_id AS id,t.title,CASE WHEN t.needs_review THEN 'review' ELSE t.state END AS state,
+        SELECT t.public_id AS id,t.title,
+               CASE WHEN coalesce(p.needs_review,t.needs_review) THEN 'review'
+                    WHEN p.completed THEN 'completed' WHEN p.completed=false THEN 'pending'
+                    ELSE t.state END AS state,
                g.public_id AS goal_id,g.title AS goal,l.skipped
           FROM tasks t JOIN task_goals l ON (l.task_id,l.user_id)=(t.id,t.user_id)
           JOIN goals g ON (g.id,g.user_id)=(l.goal_id,l.user_id)
+          LEFT JOIN route_task_progress() p ON :facts
+            AND (p.user_id,p.goal_id,p.task_id)=(l.user_id,l.goal_id,l.task_id)
          WHERE t.user_id=:uid AND t.topic_code=:topic AND NOT l.removed AND g.state<>'trashed'
            AND (CAST(:goal AS uuid) IS NULL OR g.public_id=:goal) ORDER BY g.id,l.ordinal
     """)
-    node["evidence"] = rows("""
-        SELECT id,level,reason,created_at,evidence_refs FROM knowledge_evidence
-        WHERE user_id=:uid AND topic_code=:topic ORDER BY created_at DESC
-    """)
+    if facts:
+        # Old labels, conflicting assessments and original wording remain an
+        # explicitly historical view. Deleted sources are not navigable links.
+        previous = rows("""
+            SELECT level,updated_at FROM knowledge_status
+             WHERE user_id=:uid AND topic_code=:topic
+        """)
+        node["history"] = {
+            "status": previous[0] if previous else None,
+            "evidence": rows("""
+                SELECT e.id,e.level,e.reason,e.created_at,
+                       ARRAY(SELECT r.public_id FROM study_records r
+                             WHERE r.user_id=e.user_id AND r.deleted_at IS NULL
+                               AND r.public_id=ANY(e.evidence_refs)
+                             ORDER BY r.public_id) AS evidence_refs
+                  FROM knowledge_evidence e
+                 WHERE e.user_id=:uid AND e.topic_code=:topic
+                 ORDER BY e.created_at DESC,e.id
+            """),
+        }
+    else:
+        node["evidence"] = rows("""
+            SELECT id,level,reason,created_at,evidence_refs FROM knowledge_evidence
+            WHERE user_id=:uid AND topic_code=:topic ORDER BY created_at DESC
+        """)
     node["records"] = rows("""
         SELECT r.public_id AS id,r.local_day,r.title,r.feeling,r.result,r.duration_sec
           FROM record_topics l JOIN study_records r ON (r.user_id,r.id)=(l.user_id,l.record_id)
@@ -199,6 +261,7 @@ def _detail(
     return node
 
 
+@s1_router.get("/topics/{topic_id}")
 @router.get("/topics/{topic_id}")
 def detail(
     topic_id: Code,
@@ -214,6 +277,35 @@ def detail(
     )
 
 
+@s1_router.put("/topics/{topic_id}/revisit")
+def revisit(
+    topic_id: Code,
+    body: Revisit,
+    request: Request,
+    response: Response,
+    current: Current,
+    db: Database,
+) -> Result[dict]:
+    """A personal bookmark with no scheduling, evidence or progress side effects."""
+    uid = current.user_id
+    lock_current(db, request, current)
+    _node(db, uid, topic_id, facts=True)
+    write = begin_write(request, response, db, uid, body)
+    if not write.replay:
+        require_write(db, uid, "resume_v2")
+        if body.marked:
+            command = """
+                INSERT INTO s1_topic_marks(user_id,topic_code) VALUES(:uid,:topic)
+                ON CONFLICT (user_id,topic_code) DO NOTHING
+            """
+        else:
+            command = "DELETE FROM s1_topic_marks WHERE user_id=:uid AND topic_code=:topic"
+        db.execute(text(command), {"uid": uid, "topic": topic_id})
+        write.remember(topic_id)
+    # A retry after unmarking must never restore the removed mark.
+    return Result(data=_node(db, uid, topic_id, facts=True), trace_id=request.state.trace_id)
+
+
 @router.post("/topics/{topic_id}/assessments", status_code=201)
 def assess(
     topic_id: Code,
@@ -225,6 +317,10 @@ def assess(
 ) -> Result[dict]:
     uid = current.user_id
     lock_current(db, request, current)
+    if member(db, uid):
+        raise Problem(
+            409, "CLIENT_UPGRADE_REQUIRED", "知识等级已停止更新，可在知识点中标记想再看。"
+        )
     write = begin_write(request, response, db, uid, body)
     if not write.replay:
         planning_context(db, uid, write=True)

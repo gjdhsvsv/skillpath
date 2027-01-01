@@ -12,6 +12,15 @@ import {
 import './services.css'
 
 const account = useAccount()
+function dataScope(purpose: keyof typeof scopes, activity = false) {
+  if (account.session?.learning_mode?.member) {
+    if (purpose === 'difficulty_review') return activity ? '困难描述和通用主题'
+      : '保存困难不会自动发送。学习中主动求助并确认后，只提交所填问题和通用主题。'
+    if (purpose === 'goal_parse') return activity ? '你提交的目标描述，旧版可能含方向'
+      : '探索方向时，仅提交你主动确认的想法。旧版编辑器还可附带 Python 方向。'
+  }
+  return scopes[purpose]
+}
 const route = useRoute()
 const choices: ServicePurpose[] = ['journal_extract', 'resource_mapping', 'resource_recommendation', 'profile_review']
 const consent = ref<Consent>()
@@ -266,7 +275,7 @@ onUnmounted(() => {
           <label class="sp-check">
             <input type="checkbox" v-model="item.allowed"
               :disabled="saving || !enabled || !consent.availability[item.purpose] && !item.allowed" />
-            <span>{{ purposes[item.purpose] }}<small>{{ scopes[item.purpose] }}</small></span>
+            <span>{{ purposes[item.purpose] }}<small>{{ dataScope(item.purpose) }}</small></span>
           </label>
           <small>{{ !consent.availability[item.purpose] ? '服务未启用' : item.allowed && enabled ? '允许' : '不允许' }}</small>
         </div>
@@ -292,7 +301,10 @@ onUnmounted(() => {
           <input v-model="publicReview" type="checkbox" />这是我有权审核的公共目录
         </label>
         <div v-if="task === 'profile_review'" class="sp-row">
-          <p>只统计本人已完成且有实际用时的会话，排除估算、零用时和超过一天的记录。至少需要 3 次，统计未变不会再次调用。</p>
+          <p v-if="account.session?.learning_mode?.member">
+            至少需要 3 次有效的学习会话。只参考计时或修正用时，无需填写学习结果。估算、补录、未计时、零用时和超过一天的记录不计入样本。统计未变不会再次调用。
+          </p>
+          <p v-else>只统计本人已完成且有实际用时的会话，排除估算、零用时和超过一天的记录。至少需要 3 次，统计未变不会再次调用。</p>
           <p v-if="preview" aria-live="polite">
             本次只发送以下四个数值。有效会话 {{ preview.data.sample_count }} 次，用时中位数 {{ preview.data.median_sec }} 秒，
             下四分位数 {{ preview.data.lower_min }} 分钟，上四分位数 {{ preview.data.upper_min }} 分钟。
@@ -383,7 +395,7 @@ onUnmounted(() => {
           <strong>{{ item.public_review ? '公共目录审核' : purposes[item.purpose] }} · {{ serviceStatus(item.status) }}</strong>
           <time :datetime="item.created_at">{{ serviceTime(item.created_at) }}</time>
         </div>
-        <p>{{ scopes[item.purpose] }} · {{ serviceStatus(item.validation) }}
+        <p>{{ dataScope(item.purpose, true) }} · {{ serviceStatus(item.validation) }}
           <span v-if="item.decision"> · {{ serviceStatus(item.decision) }}</span>
           <span v-if="item.error_code"> · {{ serviceStatus(item.error_code) }}</span>
           <span v-if="item.reconciled"> · 用量已核对</span>

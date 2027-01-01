@@ -11,20 +11,37 @@ from starlette.middleware.base import RequestResponseEndpoint
 
 from app import (
     accounts,
+    activity_v2,
+    advice,
     analyses,
     auth,
+    browsing,
+    case_cards,
+    chart_trial,
     difficulties,
+    discovery,
+    discovery_intent,
     drafts,
+    fragment_activities,
     goal_management,
     goals,
+    history_search,
+    history_summary,
+    history_timeline,
     journals,
     knowledge,
     knowledge_admin,
+    learning_history,
+    lessons,
     library,
+    material_feedback,
     plans,
+    practice,
     privacy,
     records,
+    reuse,
     review_jobs,
+    route_v2,
     routes,
     services,
     study_sessions,
@@ -85,6 +102,24 @@ def create_app(settings: Settings) -> FastAPI:
         key_loader(settings, api.state.goal_provider, "SP_DIFFICULTY_AI") is not None
     )
     api.include_router(review_jobs.router, prefix="/api/v1")
+    api.include_router(activity_v2.router, prefix="/api/v2")
+    api.include_router(route_v2.router, prefix="/api/v2")
+    api.include_router(knowledge.s1_router, prefix="/api/v2")
+    api.include_router(learning_history.router, prefix="/api/v2")
+    api.include_router(lessons.router, prefix="/api/v2")
+    api.include_router(reuse.router, prefix="/api/v2")
+    api.include_router(history_timeline.router, prefix="/api/v2")
+    api.include_router(advice.router, prefix="/api/v2")
+    api.include_router(chart_trial.router, prefix="/api/v2")
+    api.include_router(case_cards.router, prefix="/api/v2")
+    api.include_router(history_search.router, prefix="/api/v2")
+    api.include_router(history_summary.router, prefix="/api/v2")
+    api.include_router(practice.router, prefix="/api/v2")
+    api.include_router(fragment_activities.router, prefix="/api/v2")
+    api.include_router(discovery.router, prefix="/api/v2")
+    api.include_router(discovery_intent.router, prefix="/api/v2")
+    api.include_router(browsing.router, prefix="/api/v2")
+    api.include_router(material_feedback.router, prefix="/api/v2")
     for module in (
         auth,
         accounts,

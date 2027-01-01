@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import Connection, text
 
+from app.calendar_progress import TaskProgress
 from app.http import Problem
 
 DAY = 1440
@@ -171,6 +172,7 @@ class Calendar(Availability):
     active_tasks: int
     reviews: list[Review] = Field(default_factory=list)
     unavailable: list[UUID] = Field(default_factory=list)
+    task_progress: dict[UUID, TaskProgress] = Field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -211,18 +213,39 @@ def planning_context(db: Connection, uid: int, *, write: bool = False) -> Contex
     return Context(uid, row.revision, now, row.sample_day is not None)
 
 
+# A shared calendar entry represents the task once. In S1 it is finished only
+# when every active, included goal has finished its own step. Never rewrite
+# plan_entries, historical snapshots or a shared task when a learner marks one goal.
+ACTIVE_TASKS = """
+    SELECT l.task_id,l.goal_id,
+           coalesce(rp.completed,t.state='completed' AND NOT t.needs_review) AS completed,
+           coalesce(rp.needs_review,t.needs_review) AS needs_review
+      FROM task_goals l JOIN tasks t ON (t.user_id,t.id)=(l.user_id,l.task_id)
+      JOIN goals g ON (g.user_id,g.id)=(l.user_id,l.goal_id)
+      LEFT JOIN route_task_progress() rp
+        ON (rp.user_id,rp.goal_id,rp.task_id)=(l.user_id,l.goal_id,l.task_id)
+       AND EXISTS (SELECT FROM s1_rollout WHERE user_id=:uid)
+     WHERE l.user_id=:uid AND g.state='active' AND g.deleted_at IS NULL
+       AND NOT l.skipped AND NOT l.removed
+"""
+
 # Return only public task ids. Labels and estimates are snapshots, even for a historical plan.
-_PLAN = """
+_PLAN = f"""
+    WITH progress AS (
+        SELECT task_id,bool_and(completed) AS completed FROM ({ACTIVE_TASKS}) a GROUP BY task_id
+    )
     SELECT p.*, coalesce((
         SELECT jsonb_agg((to_jsonb(e)-'user_id'-'plan_id') || jsonb_build_object(
                          'task_id',t.public_id,'completed',
                          CASE WHEN p.status<>'current' THEN e.completed
-                              WHEN e.recommendation_id IS NULL THEN t.state='completed' AND NOT t.needs_review
+                              WHEN e.recommendation_id IS NULL THEN
+                                coalesce(s.completed,t.state='completed' AND NOT t.needs_review)
                               ELSE EXISTS (SELECT FROM study_records r WHERE r.user_id=e.user_id
                                 AND r.deleted_at IS NULL AND r.recommendation_id=e.recommendation_id AND r.result='completed')
                          END)
                          ORDER BY e.change='unplaced',e.day,e.start_min,e.list_order,e.task_id,e.recommendation_id)
         FROM plan_entries e JOIN tasks t ON (t.user_id,t.id)=(e.user_id,e.task_id)
+        LEFT JOIN progress s ON s.task_id=e.task_id
         WHERE e.user_id=p.user_id AND e.plan_id=p.id
     ),'[]'::jsonb) AS items FROM weekly_plans p WHERE p.user_id=:uid
 """
@@ -246,6 +269,15 @@ def read_versions(db: Connection, ctx: Context, week: date, view: str) -> list[P
         {"uid": ctx.uid, "week": week, "view": view},
     ).mappings()
     return [Plan.model_validate(row) for row in rows]
+
+
+def live_plans(db: Connection, ctx: Context) -> dict[date, Plan]:
+    """All current and future confirmed plans for this learner, never another user's candidates."""
+    rows = db.execute(
+        text(_PLAN + " AND p.week_start>=:monday AND p.status='current' ORDER BY p.week_start"),
+        {"uid": ctx.uid, "monday": ctx.monday},
+    ).mappings()
+    return {row["week_start"]: Plan.model_validate(row) for row in rows}
 
 
 def load_rules(db: Connection, ctx: Context, week: date | None = None) -> list[Rule]:
@@ -388,11 +420,9 @@ def read_calendar(db: Connection, ctx: Context, week: date) -> Calendar:
     versions = read_versions(db, ctx, week, "current")
     current = versions[0] if versions else None
     active = db.execute(
-        text("""
-        SELECT count(DISTINCT t.id) FROM tasks t JOIN task_goals l ON (l.user_id,l.task_id)=(t.user_id,t.id)
-        JOIN goals g ON (g.user_id,g.id)=(l.user_id,l.goal_id)
-        WHERE t.user_id=:uid AND t.state='pending' AND NOT t.needs_review AND g.state='active'
-          AND g.deleted_at IS NULL AND NOT l.skipped
+        text(f"""
+        SELECT count(DISTINCT task_id) FROM ({ACTIVE_TASKS}) a
+         WHERE NOT completed AND NOT needs_review
     """),
         {"uid": ctx.uid},
     ).scalar_one()

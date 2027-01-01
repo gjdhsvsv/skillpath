@@ -19,6 +19,7 @@ from app.auth import Current, lock_current
 from app.http import Database, Problem, Result
 from app.journal_stats import Progress, progress
 from app.knowledge import review_changed_feedback
+from app.s1 import member, require_write
 from app.week import planning_context
 from app.writes import begin_write, check_version, fingerprint
 
@@ -28,6 +29,31 @@ Minutes = Annotated[int, Field(strict=True, ge=1, le=10080)]
 Position = Annotated[str, Field(max_length=240)]
 Outcome = Literal["completed", "partial", "unfinished"]
 Mode = Literal["measured", "estimated", "corrected"]
+
+
+def _legacy_client(request: Request) -> bool:
+    return (
+        request.url.path.startswith("/api/v1/")
+        and request.headers.get("X-SkillPath-Compatibility") != "2"
+    )
+
+
+def upgrade_required() -> Problem:
+    return Problem(409, "CLIENT_UPGRADE_REQUIRED", "请刷新页面后查看或保存学习记录。")
+
+
+def check_legacy_write(db: Connection, uid: int, request: Request, *, explicit: bool) -> None:
+    # The original journal form supplies "completed" even when the learner did
+    # not select a result. Its wire value alone cannot attest to that choice.
+    if member(db, uid):
+        if not explicit or _legacy_client(request):
+            raise upgrade_required()
+        require_write(db, uid, "record_only")
+
+
+def check_legacy_read(request: Request, result: Outcome | None) -> None:
+    if result is None and _legacy_client(request):
+        raise upgrade_required()
 
 
 class Record(BaseModel):
@@ -46,7 +72,7 @@ class Record(BaseModel):
     duration_mode: Mode
     position: str | None
     remaining_min: int | None
-    result: Outcome
+    result: Outcome | None
     feeling: str | None
     note: str | None
     goal_count: int
@@ -191,6 +217,25 @@ def statistics(
 ) -> Result[Analysis]:
     planning_context(db, current.user_id)
     values = totals(db, current.user_id, start_day, end_day, goal_id)
+    if (
+        _legacy_client(request)
+        and values.record_count
+        and db.scalar(
+            text(
+                "SELECT EXISTS (SELECT 1 FROM study_records r "
+                + _SCOPE
+                + _PERIOD
+                + " AND r.result IS NULL)"
+            ),
+            {
+                "uid": current.user_id,
+                "goal": goal_id,
+                "start": values.start_day,
+                "end": values.end_day,
+            },
+        )
+    ):
+        raise upgrade_required()
     indicators = progress(db, current.user_id, goal_id, values.start_day, values.end_day)
     facts = {**values.model_dump(mode="json"), **indicators.model_dump(mode="json")}
     data = Analysis(**facts, fact_rev=fingerprint(facts))
@@ -207,6 +252,7 @@ def records(
     start_day: date | None = None,
     end_day: date | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 30,
+    offset: Annotated[int, Query(ge=0, le=2_147_483_647)] = 0,
 ) -> Result[Records]:
     # Recent records also recover a lost settlement response across a week boundary.
     query = _RECORD
@@ -223,10 +269,14 @@ def records(
         params["start"], params["end"] = _period(db, current.user_id, start_day, end_day)
         query += _PERIOD
     rows = db.execute(
-        text(query + " ORDER BY r.occurred_at DESC,r.id DESC LIMIT :limit"), params
+        text(query + " ORDER BY r.occurred_at DESC,r.id DESC LIMIT :limit OFFSET :offset"),
+        {**params, "offset": offset},
     ).mappings()
+    items = [Record.model_validate(row) for row in rows]
+    for item in items:
+        check_legacy_read(request, item.result)
     return Result(
-        data=Records(items=[Record.model_validate(row) for row in rows]),
+        data=Records(items=items),
         trace_id=request.state.trace_id,
     )
 
@@ -236,6 +286,7 @@ def detail(
     rid: UUID, request: Request, response: Response, current: Current, db: Database
 ) -> Result[Record]:
     value = read_record(db, current.user_id, rid)
+    check_legacy_read(request, value.result)
     response.headers["ETag"] = value.etag
     return Result(data=value, trace_id=request.state.trace_id)
 
@@ -305,6 +356,7 @@ def correct(
     lock_current(db, request, current)
     planning_context(db, uid, write=True)
     value = read_record(db, uid, rid)
+    check_legacy_read(request, value.result)
     if not write.replay:
         check_version(request, value.etag)
         fields = body.model_fields_set
@@ -338,7 +390,7 @@ def correct(
                 else value.remaining_min,
             },
         )
-        if "feeling" in fields:
+        if "feeling" in fields and not member(db, uid):
             review_changed_feedback(db, uid, value.topic_ids, value.feeling, body.feeling)
         write.remember(str(rid))
         value = read_record(db, uid, rid)

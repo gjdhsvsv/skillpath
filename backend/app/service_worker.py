@@ -8,7 +8,7 @@ from sqlalchemy import Connection, Engine, text
 
 from app.analyses import reserve
 from app.config import GoalProvider
-from app.goal_provider import ProviderFailure, reserve_bytes
+from app.goal_provider import Parsed, ProviderFailure, reserve_bytes
 from app.http import Problem
 from app.review_jobs import invalid_state
 from app.review_provider import Reviewed
@@ -32,7 +32,7 @@ def settle(
     db: Connection,
     call: UUID,
     sent: bool,
-    reply: Reviewed | Reply | None,
+    reply: Parsed | Reviewed | Reply | None,
     error: ProviderFailure | None,
     stale: Problem | None,
 ) -> tuple[str, str | None]:

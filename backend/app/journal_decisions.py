@@ -1,6 +1,6 @@
 """Per-source, per-item decisions. A batch is either fully applied or fully rolled back."""
 
-from typing import TYPE_CHECKING, Literal, Self
+from typing import TYPE_CHECKING, ClassVar, Literal, Self
 from uuid import UUID, uuid4, uuid5
 
 from fastapi import Request
@@ -11,8 +11,9 @@ from sqlalchemy import Connection, text
 from app.difficulties import Category, Report, save_report
 from app.http import Problem
 from app.journal_extract import Candidate, ability_hints, activity_day, local_candidates
-from app.journal_records import Activity, Input, add_activity
-from app.records import read_record
+from app.journal_records import Activity, Input, RecordOnly, add_activity
+from app.records import check_legacy_write, read_record
+from app.s1 import member
 from app.week import Context
 from app.writes import fingerprint
 
@@ -27,11 +28,12 @@ class PreviewRequest(Input):
     use_accepted: bool = Field(False, strict=True)
 
 
-class Item(Input):
+class Decision[T: Activity | RecordOnly](Input):
+    entry: ClassVar[type[Activity] | type[RecordOnly]] = Activity
     item_id: UUID
     decision: Literal["create", "link", "ignore"]
     record_id: UUID | None = None
-    activity: Activity | None = None
+    activity: T | None = None
     difficulty: str | None = Field(None, min_length=1, max_length=600)
     category: Category | None = None
 
@@ -40,14 +42,17 @@ class Item(Input):
     def from_action(cls, value: object) -> object:
         # The public batch format uses action and flat activity fields. Normalize it
         # before fingerprinting so a retry via the editor's nested form is identical.
-        if not isinstance(value, dict) or "action" not in value or "decision" in value:
+        if not isinstance(value, dict):
             return value
         item = dict(value)
-        item["decision"] = item.pop("action")
-        if item["decision"] == "create" and "activity" not in item:
+        if "action" in item and "decision" not in item:
+            item["decision"] = item.pop("action")
+        elif cls.entry is Activity:
+            return value
+        if item.get("decision") == "create" and "activity" not in item:
             # The outer item_id is the extraction candidate. Material IDs live inside activity.
             item["activity"] = {
-                k: item.pop(k) for k in Activity.model_fields if k != "item_id" and k in item
+                k: item.pop(k) for k in cls.entry.model_fields if k != "item_id" and k in item
             }
         return item
 
@@ -64,10 +69,25 @@ class Item(Input):
         return self
 
 
-class Confirm(Input):
+class Item(Decision[Activity]):
+    pass
+
+
+class RecordDecision(Decision[RecordOnly]):
+    entry: ClassVar[type[Activity] | type[RecordOnly]] = RecordOnly
+
+
+class Batch(Input):
     source_version: int = Field(strict=True, gt=0)
     extraction_id: UUID
+
+
+class Confirm(Batch):
     items: list[Item] = Field(min_length=1, max_length=100)
+
+
+class RecordBatch(Batch):
+    items: list[RecordDecision] = Field(min_length=1, max_length=100)
 
 
 class Done(BaseModel):
@@ -229,7 +249,7 @@ def preview(
         extraction_id=eid,
         source_version=journal.version,
         service_job_id=job_id,
-        ability_hints=ability_hints(journal.body) if not job_id else [],
+        ability_hints=ability_hints(journal.body) if not job_id and not member(db, uid) else [],
         items=items,
         decisions=[old[x.item_id][0] for x in items if x.item_id in old],
     )
@@ -240,7 +260,7 @@ def apply_items(
     request: Request,
     ctx: Context,
     journal: "Journal",
-    body: Confirm,
+    body: Confirm | RecordBatch,
 ) -> Applied:
     uid, eid = ctx.uid, body.extraction_id
     if (
@@ -257,12 +277,10 @@ def apply_items(
         {"uid": uid, "id": journal.id, "eid": eid},
     ).scalar_one()
     if saved.get("service_job_id"):
-        allowed = {
-            a.item_id
-            for a in _service_items(db, request, uid, journal, eid, UUID(saved["service_job_id"]))
-        }
+        candidates = _service_items(db, request, uid, journal, eid, UUID(saved["service_job_id"]))
     else:
-        allowed = {UUID(a["item_id"]) for a in saved["items"]}
+        candidates = [Candidate.model_validate(a) for a in saved["items"]]
+    allowed = {a.item_id: a for a in candidates}
     ids = {a.item_id for a in body.items}
     if len(ids) != len(body.items) or not ids.issubset(allowed):
         raise Problem(422, "INVALID_REFERENCE", "存在未知或重复的候选，请重新核对。")
@@ -278,8 +296,13 @@ def apply_items(
             continue
         rid = item.record_id
         if item.activity:
+            activity = item.activity
+            if isinstance(activity, Activity):
+                check_legacy_write(db, uid, request, explicit="result" in activity.model_fields_set)
+            if isinstance(activity, RecordOnly) and "title" not in activity.model_fields_set:
+                activity = activity.model_copy(update={"title": allowed[item.item_id].title})
             origin = f"journal:{journal.id}:{body.source_version}:{item.item_id}"
-            rid = add_activity(db, ctx, item.activity, "journal", origin)
+            rid = add_activity(db, ctx, activity, "journal", origin)
         elif rid:
             read_record(db, uid, rid)
         if rid and item.difficulty:

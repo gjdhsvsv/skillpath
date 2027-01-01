@@ -174,8 +174,8 @@ def add_example_goals(db: Connection, uid: int, sample: dict[str, Any]) -> None:
             db.execute(
                 text("""
                 INSERT INTO study_records
-                    (user_id, task_id, occurred_at, local_day, duration_sec, origin_key)
-                VALUES (:uid, :task, :start, :day, :duration, :origin)
+                    (user_id, task_id, occurred_at, local_day, duration_sec, origin_key, result)
+                VALUES (:uid, :task, :start, :day, :duration, :origin, 'completed')
             """),
                 {
                     "uid": uid,

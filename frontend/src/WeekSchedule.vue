@@ -5,9 +5,12 @@ import { clock, days, entryKey, modeName, offsetDay, position, shortDate, weekda
   type Calendar, type Entry, type Plan } from './calendar'
 import { useStudy } from './study'
 import StartStudy from './StartStudy.vue'
+import CalendarProgress from './CalendarProgress.vue'
+import { selectedGoal, type ProgressByEntry } from './calendarProgress'
 
 const props = defineProps<{
   cal: Calendar; plan?: Plan | null; entries: Entry[]; list: boolean; readonly: boolean; locks: Set<string>
+  progress: ProgressByEntry; labels: Map<string,string>; goal:string; showProgress:boolean
 }>()
 const emit = defineEmits<{ cancel: [day: number]; edit: []; toggle: [task: Entry] }>()
 const flow = useStudy()
@@ -44,6 +47,18 @@ function moveDay(event: KeyboardEvent, index: number) {
   event.preventDefault()
   const strip = (event.currentTarget as HTMLButtonElement).parentElement
   strip?.querySelectorAll('button')[index + offset]?.focus()
+}
+
+const details = (task:Entry) => props.showProgress ? props.progress[entryKey(task)] : undefined
+function shared(task:Entry) {
+  return (details(task)?.goals.length ?? task.goal_titles.length) > 1
+}
+function description(task:Entry) {
+  return details(task)?.goals.map(g => props.labels.get(g.goal_id)).join(' · ') ?? task.goal_titles.join(' · ')
+}
+function canStart(task:Entry) {
+  const current = selectedGoal(details(task), props.goal)
+  return !current || (current.state === 'active' && !current.skipped)
 }
 
 function fits(task: Entry) {
@@ -104,20 +119,20 @@ function fits(task: Entry) {
           : d.cut ? '无可用时段' : '未开放' }}
         </p>
         <article v-for="task in d.tasks" :key="entryKey(task)" class="agenda-item"
-          :aria-description="position(task) + ' · ' + task.goal_titles.join(' · ')"
+          :aria-description="position(task) + ' · ' + description(task)"
           :class="{ completed: task.completed, locked: task.locked, outside: !task.completed && !fits(task) }">
           <div class="task-clock">
             <strong v-if="task.start_min !== null">{{ clock(task.start_min) }}</strong>
             <strong v-else>第 {{ task.list_order }} 项</strong>
-            <span>{{ task.minutes }} 分钟</span>
+            <span>{{ showProgress ? '计划 ' : '' }}{{ task.minutes }} 分钟</span>
           </div>
           <div class="item-copy">
             <div class="item-title">
               <h3>{{ task.title }}</h3>
               <div class="item-status">
-                <span v-if="task.completed"><Check :size="13" />已完成</span>
+                <span v-if="task.completed && (!showProgress || task.recommendation_id)"><Check :size="13" />已完成</span>
                 <span v-if="task.locked"><LockKeyhole :size="13" />已锁定</span>
-                <span v-if="task.goal_titles.length > 1"><Layers :size="13" />共享</span>
+                <span v-if="shared(task)"><Layers :size="13" />共享</span>
                 <span v-if="task.recommendation_id">补学</span>
                 <span v-if="!task.completed && !fits(task)" class="cut-label">{{ task.start_min !== null ? '时段冲突' : '清单冲突' }}</span>
                 <span v-if="preview && task.change === 'added'">新增</span>
@@ -127,16 +142,18 @@ function fits(task: Entry) {
                 </span>
               </div>
             </div>
-            <p>{{ task.goal_titles.join(' · ') }}</p>
+            <CalendarProgress v-if="showProgress && progress[entryKey(task)]" :task="progress[entryKey(task)]"
+              :goal="goal" :labels="labels" :review="!!task.recommendation_id" />
+            <p v-else>{{ task.goal_titles.join(' · ') }}</p>
             <p v-if="preview && task.change === 'moved'" class="movement">
               {{ position(task, true) }} <MoveRight :size="16" />{{ position(task) }}
             </p>
             <p v-if="preview" class="task-reason">{{ task.reason }}</p>
             <p v-if="task.deadline_impact" class="cut-label">{{ task.deadline_impact }}</p>
             <div v-if="!preview && !readonly && !task.completed" class="calendar-actions">
-              <StartStudy v-if="!task.recommendation_id && !cal.unavailable.includes(entryKey(task))"
+              <StartStudy v-if="!task.recommendation_id && canStart(task) && !cal.unavailable.includes(entryKey(task))"
                 :task-id="task.task_id" :title="task.title" compact />
-              <button v-else-if="task.recommendation_id && !cal.unavailable.includes(entryKey(task))" class="quiet"
+              <button v-else-if="task.recommendation_id && canStart(task) && !cal.unavailable.includes(entryKey(task))" class="quiet"
                 :disabled="flow.busy" :aria-label="'开始学习：' + task.title"
                 @click="flow.open({ task_id: task.task_id, recommendation_id: task.recommendation_id, title: task.title })">
                 开始学习

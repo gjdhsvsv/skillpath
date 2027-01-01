@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { ArrowLeft, ExternalLink } from '@lucide/vue'
 import { explain } from './api'
@@ -8,17 +8,30 @@ import { artifactKinds, useJournalApi, type Artifact, type Options } from './jou
 import type { WorkingBrief } from './journalDraft'
 import JournalDraftList from './JournalDraftList.vue'
 import JournalOutcomeEditor from './JournalOutcomeEditor.vue'
+import ChartTrial from './ChartTrial.vue'
 import './journal.css'
 
 const api = useJournalApi()
 const route = useRoute()
 const account = useAccount()
+const writable = computed(() => account.session?.learning_mode?.features?.includes('s5_history'))
+const member = computed(() => !!account.session?.learning_mode?.member)
+const extensions = computed(() => account.session?.learning_mode?.features?.includes('s6_extension'))
+type Work = Artifact & { goal_state?: string | null; goal_template?: string | null }
+const historical = ref<Record<string,Artifact[]>>({})
+function versions(item: Work) {
+  void run(async () => {
+    if (historical.value[item.id]) { delete historical.value[item.id]; return }
+    const rows = await api.read<{items:Artifact[]}>('/outcomes/'+item.id+'/versions')
+    historical.value[item.id] = rows.items
+  })
+}
 const initialGoal = typeof route.query.goal_id === 'string' ? route.query.goal_id : ''
 const goal = ref(initialGoal)
 const scope = ref('')
 const kind = ref('')
 const options = ref<Options>()
-const entries = ref<Artifact[]>([])
+const entries = ref<Work[]>([])
 const editing = ref<{ original?: Artifact; draftKey?: string }>()
 const issue = ref('')
 const notice = ref('')
@@ -34,18 +47,25 @@ async function run(operation: () => Promise<void>) {
   finally { busy.value = false }
 }
 async function list(n = 1) {
-  const result = await api.read<{items: Artifact[]; has_more: boolean}>('/outcomes', {
+  const result = await api.read<{items: Work[]; has_more: boolean}>('/outcomes', {
     page: n, goal_id: goal.value || undefined, kind: kind.value || undefined,
     archived: scope.value ? scope.value === 'archived' : undefined,
   })
   page.value = n
-  entries.value = n === 1 ? result.items : [...entries.value, ...result.items]
+  if (n === 1) historical.value = {}
+  entries.value = n === 1 ? result.items : [...entries.value, ...result.items.filter(r=>!entries.value.some(e=>e.id===r.id))]
   more.value = result.has_more
 }
 function load() {
   return run(async () => {
     options.value = await api.read<Options>('/journal-options')
     await list()
+    const id=route.query.id || route.query.outcome_id
+    if (typeof id==='string' && id) {
+      const focus = await api.read<Work>('/outcomes/'+encodeURIComponent(id))
+      if (initialGoal && focus.goal_id !== initialGoal) { issue.value='此成果不属于当前目标。'; return }
+      entries.value=[focus,...entries.value.filter(row=>row.id!==id)]
+    }
   })
 }
 onMounted(load)
@@ -109,15 +129,34 @@ function change(item: Artifact, remove = false) {
           <h2>{{ o.title }}</h2>
           <p class="study-note">{{ o.goal_title || '独立成果' }}</p>
           <p v-if="o.description" class="journal-body">{{ o.description }}</p>
+          <p v-if="o.checklist" class="journal-body">操作清单 · {{ o.checklist }}</p>
+          <p v-if="o.script_location" class="journal-body">脚本位置 · {{ o.script_location }}</p>
           <a v-if="o.url" class="study-link" :href="o.url" target="_blank" rel="noopener noreferrer nofollow">打开成果链接<ExternalLink :size="15" /></a>
           <div v-if="o.topic_ids.length" class="study-line">
             <RouterLink class="study-link" v-for="t in o.topic_ids" :key="t" :to="{ path:'/knowledge', query:{topic_id:t} }">{{ options.topics.find(a => a.id === t)?.title ?? t }}</RouterLink>
           </div>
           <div class="study-line">
+            <RouterLink v-if="writable && o.goal_id && ['completed','archived'].includes(o.goal_state || '')"
+              :to="{path:'/goals',query:{id:o.goal_id,outcome:o.id}}" class="secondary">再次使用</RouterLink>
+            <button v-if="member && o.version > 1" class="quiet" :disabled="busy" @click="versions(o)">
+              {{ historical[o.id] ? '收起旧版' : '查看旧版' }}
+            </button>
             <button class="quiet" :disabled="busy" @click="editing = { original: o }; notice = ''">编辑成果</button>
             <button class="quiet" :disabled="busy" @click="change(o)">{{ o.archived ? '取消归档' : '归档成果' }}</button>
             <button class="quiet journal-danger" :disabled="busy" @click="change(o, true)">移入回收站</button>
           </div>
+          <ChartTrial v-if="extensions && o.goal_id && o.goal_template === 'excel-monthly'" :key="o.id + '-' + o.version"
+            :goal-id="o.goal_id" :outcome-id="o.id" :outcome-version="o.version" />
+          <section v-if="historical[o.id]" aria-label="成果历史版本">
+            <p v-if="!historical[o.id].length" class="study-note">本次更新前没有可供查看的旧版内容。</p>
+            <details v-for="old in historical[o.id]" :key="old.version" class="journal-extra">
+              <summary>{{ old.title }} · v{{ old.version }} · {{ old.local_day }}</summary>
+              <p v-if="old.description" class="journal-body">{{ old.description }}</p>
+              <p v-if="old.checklist" class="journal-body">操作清单 · {{ old.checklist }}</p>
+              <p v-if="old.script_location" class="journal-body">脚本位置 · {{ old.script_location }}</p>
+              <a v-if="old.url" class="study-link" :href="old.url" target="_blank" rel="noopener noreferrer nofollow">打开原链接 ↗</a>
+            </details>
+          </section>
         </article>
         <button v-if="more" class="secondary" :disabled="busy" @click="run(() => list(page + 1))">查看更多成果</button>
       </template>

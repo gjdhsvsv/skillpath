@@ -5,16 +5,19 @@ import { RefreshCw } from '@lucide/vue'
 import AppShell from './AppShell.vue'
 import { tabs, useAccount } from './store'
 import { useStudy } from './study'
+import { afterLogin } from './lesson'
+import { setSearchOwner } from './historySearch'
 
 const account = useAccount()
 const flow = useStudy()
 const router = useRouter()
+watch(() => account.session?.csrf_token, token => setSearchOwner(token), { immediate:true, flush:'sync' })
 
 async function sync() {
   await account.enter()
   if (account.locked) return
   if (!account.session) await router.replace('/login')
-  else if (router.currentRoute.value.path === '/login') await router.replace('/workspace')
+  else if (router.currentRoute.value.path === '/login') await router.replace(afterLogin())
 }
 
 async function signOut() {
@@ -28,6 +31,7 @@ function resume(event: PageTransitionEvent) {
 }
 
 async function checkSession() {
+  if (document.hidden && flow.lesson) flow.live = undefined
   if (document.hidden || account.busy) return
   if (!account.session) {
     if (account.locked) await sync()

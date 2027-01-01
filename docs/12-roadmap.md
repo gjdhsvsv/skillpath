@@ -201,7 +201,7 @@ M1～M6 表示开发里程碑。模块文档中的 M01、M02 等表示职责模�
 
 ### V3.0　用多种证据判断下一步
 
-保留早期讨论的[完整 D 方案「多维度综合评估」](../assignment3/product-design/learning-assessment.md)。先从一项可迁移的 Python 技能验证。
+保留早期讨论的[完整 D 方案「多维度综合评估」](learning-assessment.md)。先从一项可迁移的 Python 技能验证。
 
 > 学习者能照着视频完成 Excel 分组统计，但换一张表就不知道该选哪一列。
 

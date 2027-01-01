@@ -72,13 +72,13 @@ export function useGoalPresets(form: Form, domain: Ref<Domain | undefined>) {
 }
 
 /** Serialize saves so the next keystrokes always use the previous response's ETag. */
-export function useGoalDraft(api: ReturnType<typeof learning>, form: Form) {
+export function useGoalDraft(api: ReturnType<typeof learning>, form: Form, newDraftKey?: string) {
   const route = useRoute()
   const router = useRouter()
   const account = useAccount()
   const owner = account.session
   const existing = route.query.draft
-  const key = typeof existing === 'string' ? existing : crypto.randomUUID()
+  const key = typeof existing === 'string' ? existing : newDraftKey ?? crypto.randomUUID()
   const draft = ref<Draft>()
   const message = ref('')
   const conflict = ref(false)

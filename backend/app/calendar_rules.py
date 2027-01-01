@@ -2,7 +2,7 @@
 
 from datetime import date, timedelta
 from typing import Annotated
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field
@@ -114,16 +114,15 @@ def _values(db: Connection, ctx: Context, body: Rules) -> dict:
         "first": first,
         "last": last,
         "op": op,
-        "slots": Jsonb([s.model_dump() for s in cells]),
+        "slots": [s.model_dump() for s in cells],
         "daily": daily,
         "weekly": weekly,
         "version": ctx.revision + 1,
     }
 
 
-def _validate_periods(db: Connection, ctx: Context) -> None:
+def _validate_periods(ctx: Context, rules: list[Rule]) -> None:
     # Weeks strictly between boundaries have the same recurring pattern.
-    rules = load_rules(db, ctx)
     weeks = {ctx.monday}
     for r in rules:
         for day in (r.first, r.last):
@@ -150,10 +149,7 @@ def _preserve_history(db: Connection, ctx: Context, old: Rule) -> None:
         )
 
 
-def put_rule(db: Connection, ctx: Context, body: Rules, old: Rule | None = None) -> UUID:
-    params = _values(db, ctx, body)
-    if old:
-        _preserve_history(db, ctx, old)
+def _target(db: Connection, params: dict, old: Rule | None) -> UUID | None:
     # A second copy/budget for the same dates replaces that snapshot. Deleting
     # it must not bring back an older duplicate of the same week.
     grid = None
@@ -167,7 +163,51 @@ def put_rule(db: Connection, ctx: Context, body: Rules, old: Rule | None = None)
         )
         if grid and old and old.id != grid:
             raise invalid("所选范围已有作息，请直接修改对应规则。")
-    rid = old.id if old else grid
+    return old.id if old else grid
+
+
+def proposed_rules(
+    db: Connection, ctx: Context, rules: list[Rule], change: Rules | None, old: Rule | None
+) -> list[Rule]:
+    """Expand the same normalized input as put_rule without writing even a temporary row.
+
+    History fragments lie strictly before the current Monday and cannot affect future weeks.
+    Transient ids never enter the confirmation fingerprint.
+    """
+    if old and old.last < ctx.monday:
+        raise Problem(409, "PLAN_STALE", "已过去的作息仅供查看。")
+    if change is None:
+        assert old
+        updated = [r for r in rules if r.id != old.id]
+    else:
+        values = _values(db, ctx, change)
+        rid = _target(db, values, old) or uuid4()
+        updated = [r for r in rules if r.id != rid]
+        updated.append(
+            Rule(
+                id=rid,
+                week_start=values["week"],
+                scope=values["scope"],
+                version=values["version"],
+                start_date=values["first"],
+                end_date=values["last"],
+                operation=values["op"],
+                slots=values["slots"],
+                daily_min=values["daily"],
+                weekly_min=values["weekly"],
+                timezone=str(ctx.now.tzinfo),
+            )
+        )
+    _validate_periods(ctx, updated)
+    return updated
+
+
+def put_rule(db: Connection, ctx: Context, body: Rules, old: Rule | None = None) -> UUID:
+    params = _values(db, ctx, body)
+    if old:
+        _preserve_history(db, ctx, old)
+    rid = _target(db, params, old)
+    params["slots"] = Jsonb(params["slots"])
     if rid:
         db.execute(
             text("""UPDATE time_rules SET week_start=:week,scope=:scope,
@@ -186,7 +226,7 @@ def put_rule(db: Connection, ctx: Context, body: Rules, old: Rule | None = None)
         """),
             params,
         ).scalar_one()
-    _validate_periods(db, ctx)
+    _validate_periods(ctx, load_rules(db, ctx))
     return rid
 
 
@@ -195,4 +235,4 @@ def remove_rule(db: Connection, ctx: Context, old: Rule) -> None:
     db.execute(
         text("DELETE FROM time_rules WHERE user_id=:uid AND id=:id"), {"uid": ctx.uid, "id": old.id}
     )
-    _validate_periods(db, ctx)
+    _validate_periods(ctx, load_rules(db, ctx))

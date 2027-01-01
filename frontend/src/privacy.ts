@@ -1,10 +1,13 @@
 import { isAxiosError } from 'axios'
 import { onScopeDispose, ref } from 'vue'
 import { client, explain, status, type Result } from './api'
+import { offsetDay } from './calendar'
+import { validDate } from './historySummary'
 import { useAccount } from './store'
 
 export const kinds = {
   goal: '目标', journal: '日志', note: '笔记', summary: '总结', record: '学习记录', outcome: '成果',
+  use: '使用经历',
 }
 export type Kind = keyof typeof kinds
 
@@ -12,9 +15,27 @@ export const categories = {
   profile: '学习档案', goals: '学习目标', routes: '学习路线', tasks: '任务',
   sessions: '学习会话', records: '学习记录', journals: '日志', notes: '笔记',
   reports: '已有总结', outcomes: '成果', knowledge: '知识判断', difficulties: '困难',
+  uses:'使用经历',
   resources: '资料引用', calendar: '周计划',
+  learning_items: '主线位置、步骤笔记、练习版本、收藏与回看标记', browsing: '可见的浏览记录',
+  material_feedback: '对公开材料的单独评价',
 }
 export type Category = keyof typeof categories
+
+export const recoveryAdvice = '这条内容在回收站，导出包不包含它。如需副本，请先恢复，再导出并打开文件核对内容。'
+
+export function exportRangeError(start: string, end: string) {
+  if ((start && !validDate(start)) || (end && !validDate(end))) return '日期无效，请重新选择。'
+  if (end === '9999-12-31') return '这个日期超出可选范围，请清空结束日以取消上限。'
+  return start && end && start > end ? '结束日不能早于开始日。' : ''
+}
+
+// The learner picks inclusive civil days. V1 accepts a half-open range.
+export function exportDays(start: string, end: string) {
+  const error = exportRangeError(start, end)
+  if (error) throw new Error(error)
+  return { start_day: start || undefined, end_day: end ? offsetDay(end, 1) : undefined }
+}
 
 export interface Entry {
   id: string
@@ -34,7 +55,10 @@ export interface Impact extends Entry {
   impact: string
   recoverable: boolean
 }
-export interface PendingTask { id: string; title: string; version: number; goal_count: number }
+export interface PendingTask {
+  id: string; title: string; version: number; goal_count: number
+  review_goals?: { id: string; title: string; node_id: string }[]
+}
 interface Bin extends Result<Entry[]> {
   meta: { has_more: boolean; review_tasks: number; review_topics: number; pending_tasks: PendingTask[] }
 }
@@ -43,9 +67,10 @@ interface List { items: Entry[]; has_more?: boolean; next_cursor?: string | null
 
 export const countNames: Record<string, string> = {
   tasks: '任务', shared_tasks: '共享任务', records: '学习记录', outcomes: '成果',
+  uses:'使用经历', editions:'成果历史版本',
   resources: '私人资料', plans: '周计划版本', goals: '目标', journals: '日志与笔记',
   difficulties: '困难', open_sessions: '未结束的复习', evidence: '知识依据',
-  review_topics: '待复核知识点', review_tasks: '待复核任务', drafts: '编辑草稿',
+  review_topics: '待复核知识点', review_tasks: '待复核任务', drafts: '编辑草稿', practice_drafts: '练习草稿',
 }
 
 export function usePrivacyRequest() {
@@ -94,8 +119,7 @@ export async function downloadArchive(
   start: string, end: string, conversations: boolean,
 ) {
   const response = await client.post<Blob>('/me/exports', {
-    categories: selected, current_password: password, start_day: start || undefined,
-    end_day: end || undefined, include_conversations: conversations,
+    categories: selected, current_password: password, ...exportDays(start, end), include_conversations: conversations,
   }, { signal, headers: { 'X-CSRF-Token': token }, responseType: 'blob', timeout: 60000 })
   if (response.data.type !== 'application/zip') throw new Error('下载格式错误')
   return response.data
@@ -119,8 +143,7 @@ export async function readPersonal(
     return { items: goals.map(({ id, title, state, version }) => ({ id, title, kind, state, version })) }
   }
   const path = kind === 'record' ? '/records' : kind === 'outcome' ? '/outcomes' : '/journals'
-  const nextDay = day ? new Date(Date.parse(day + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10) : undefined
-  const params = kind === 'record' ? { limit: 100, start_day: day || undefined, end_day: nextDay }
+  const params = kind === 'record' ? { limit: 100, ...exportDays(day, day) }
     : kind === 'outcome' ? { page } : { kind, cursor }
   const list = (await client.get<Result<List>>(path, { params, signal })).data.data
   return { ...list, items: list.items.map(({ id, title, version, local_day, archived }) =>

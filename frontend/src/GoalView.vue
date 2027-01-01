@@ -5,24 +5,37 @@ import {
   ArrowLeft, ArrowRight, Pencil, RefreshCw, SlidersHorizontal, Trash2,
 } from '@lucide/vue'
 import { useAccount } from './store'
+import { isPilotReadOnly } from './pilot'
 import { useStudy } from './study'
 import { explain, status } from './api'
 import {
-  learning, MONTHLY, optionsOf, type Domain, type Form, type Goal, type GoalSuggestion, type Preview, type Route,
+  learning, MONTHLY, optionsOf, requestWriter, type Domain, type Form, type Goal, type GoalSuggestion, type Preview, type Route,
 } from './learning'
 import { useGoalDraft, useGoalPresets } from './useGoalDraft'
 import LearningStages from './LearningStages.vue'
+import RouteGaps from './RouteGaps.vue'
+import GoalTrail from './GoalTrail.vue'
+import LessonEntry from './LessonEntry.vue'
 import GoalAssistant from './GoalAssistant.vue'
 import GoalTabs from './GoalTabs.vue'
 import GoalPreview from './GoalPreview.vue'
+import DiscoveryView from './DiscoveryView.vue'
 import './goals.css'
 
 const account = useAccount()
+const readOnly = computed(() => isPilotReadOnly(account.session?.learning_mode))
+const discover = computed(() => readOnly.value || account.session?.learning_mode?.features?.includes('discovery_v2'))
+const personalStart = computed(() => !!account.session?.learning_mode?.member)
+const lessons = computed(() => readOnly.value || account.session?.learning_mode?.features.includes('lesson_v2'))
+const mainNode = ref('')
 const flow = useStudy()
 const route = useRoute()
 const router = useRouter()
 const sessionToken = account.session!.csrf_token
 const api = learning(sessionToken)
+const routeWriter = requestWriter(sessionToken, '/api/v2')
+const allowGaps = computed(() => account.session?.learning_mode?.member
+  && account.session.learning_mode.features.includes('route_gaps'))
 const domains = ref<Domain[]>([])
 const domain = computed(() => domains.value.find(d => d.id === 'python'))
 const selectedDomain = computed(() => domains.value.find(d => d.id === form.domain_id))
@@ -57,7 +70,8 @@ const form = reactive<Form>({
   session_min: null, selected_resources: {},
 })
 onBeforeRouteLeave(to => !committing.value || !account.session || to.path === '/login')
-const editor = useGoalDraft(api, form)
+const props = defineProps<{ newDraftKey?: string }>()
+const editor = useGoalDraft(api, form, props.newDraftKey)
 const { presets, preset, startingPoints, changeMode, editSuggestion, restore } = useGoalPresets(form, domain)
 const sessionMinutes = computed({
   get: () => form.session_min ?? '',
@@ -95,6 +109,10 @@ async function load() {
     domains.value = await api.domains()
     if (route.params.id) {
       const current = await api.goal(String(route.params.id))
+      if (current.has_route === false && ['completed', 'archived'].includes(current.state)) {
+        await router.replace({ path: '/goals', query: { id: current.id } })
+        return
+      }
       goal.value = current
       form.domain_id = current.domain_id
       form.kind = current.kind
@@ -104,7 +122,7 @@ async function load() {
         form.template_id = current.template_id
         Object.assign(form, current.options)
         restore()
-        await showPreview(false)
+        if (!discover.value) await showPreview(false)
       }
     } else {
       mode('preset')
@@ -121,6 +139,20 @@ async function load() {
     ready.value = true
   } catch (err) {
     issue.value = explain(err)
+  }
+}
+
+async function afterBinding() {
+  const id = goal.value?.id
+  if (!id) return
+  issue.value = ''
+  try {
+    const [detail, updated] = await Promise.all([api.goal(id), api.route(id)])
+    if (route.params.id !== id || account.session?.csrf_token !== sessionToken) return
+    goal.value = detail
+    confirmed.value = updated
+  } catch (err) {
+    issue.value = '刷新路线时遇到问题。' + explain(err)
   }
 }
 
@@ -172,6 +204,7 @@ async function revise(field?: 'foundation' | 'language' | 'deadline') {
   if (field && preferences.value) {
     preferences.value.open = true
     const input = preferences.value.querySelector<HTMLElement>('[data-field="' + field + '"]')
+      ?? preferences.value.querySelector<HTMLElement>('[data-field="language"]')
     input?.focus({ preventScroll: true })
     input?.scrollIntoView({ block: 'center' })
   } else {
@@ -199,6 +232,8 @@ async function currentDraft() {
 async function accept(saveOnly: boolean) {
   const shown = preview.value
   if (busy.value || !shown?.plan || shown.input_revision === null) return
+  const withGaps = shown.plan.gaps.length > 0
+  if (withGaps && !saveOnly && !allowGaps.value) return
   issue.value = ''
   busy.value = true
   committing.value = true
@@ -209,7 +244,14 @@ async function accept(saveOnly: boolean) {
       editor.close()
     }
     if (!saveOnly && account.session?.csrf_token === sessionToken) {
-      const routeData = await api.confirm(goal.value.id, shown.input_revision, shown.goal.options)
+      const id = goal.value.id
+      if (withGaps) {
+        await routeWriter('post', `/goals/${id}/routes`, {
+          ...shown.goal.options, input_revision: shown.input_revision,
+          goal_version: goal.value.version, accept_gaps: true,
+        })
+      }
+      const routeData = withGaps ? await api.route(id) : await api.confirm(id, shown.input_revision, shown.goal.options)
       if (route.params.id === goal.value.id) {
         goal.value = await api.goal(goal.value.id)
         confirmed.value = routeData
@@ -244,23 +286,32 @@ async function discard() {
 </script>
 
 <template>
-  <section class="goal-view">
+  <DiscoveryView v-if="ready && goal?.state === 'pending' && discover" :saved-goal="goal" />
+  <section v-else class="goal-view">
     <div v-if="issue" class="issue" role="alert">
       {{ issue }}
       <button v-if="!ready" class="quiet" @click="load">重试</button>
-      <button v-else-if="confirmed" class="quiet" @click="refreshRoute">刷新路线</button>
+      <button v-else-if="confirmed" class="quiet" @click="afterBinding">刷新路线</button>
       <RouterLink v-if="!ready" to="/goals">返回全部目标</RouterLink>
     </div>
     <p v-if="!ready && !issue" role="status">正在准备学习材料…</p>
     <GoalTabs v-if="ready && goal && route.params.id === goal.id" :goal-id="goal.id" :goal="goal" active="route" />
-    <LearningStages v-if="ready && confirmed && goal" :stages="confirmed.stages" :goal="goal" :topics="selectedDomain?.topics" />
+    <LessonEntry v-if="ready && confirmed && goal && lessons" :key="'lesson-' + goal.id + ':' + goal.version"
+      :goal-id="goal.id" :read-only="readOnly" @selected="mainNode = $event" />
+    <GoalTrail v-if="ready && confirmed && goal && account.session?.learning_mode?.member && (!lessons || route.query.review_node)"
+      :key="goal.id" :goal-id="goal.id" :goal-version="goal.version" @changed="afterBinding" />
+    <RouteGaps v-if="ready && confirmed && goal && account.session?.learning_mode?.member"
+      :key="goal.id + '-' + goal.version" :goal-id="goal.id" :template-id="lessons ? goal.template_id : null" :editable="!!allowGaps && goal.state === 'active'"
+      @bound="afterBinding" />
+    <LearningStages v-if="ready && confirmed && goal" :stages="confirmed.stages" :goal="goal" :main-node="mainNode" :topics="selectedDomain?.topics" />
     <section v-else-if="ready" ref="result" tabindex="-1" class="route-result"
       :aria-label="preview ? '路线预览' : '填写目标'">
       <div class="goal-line goal-editor-title">
         <div>
-          <component :is="goal ? 'h2' : 'h1'">{{ reviewing ? '先看看这条路线' : goal ? '继续选材' : '新建学习目标' }}</component>
-          <p v-if="reviewing">{{ form.description.trim() || '选择阶段查看材料，确认前可以随时修改。' }}</p>
-          <p v-else-if="goal">调整已会内容和材料要求，再预览这个目标的路线。</p>
+          <component :is="goal ? 'h2' : 'h1'">{{ readOnly ? '查看旧草稿' : reviewing ? '先看看这条路线' : goal ? '继续选材' : '新建学习目标' }}</component>
+          <p v-if="readOnly">已暂停编辑。你仍可以查看和复制草稿内容。</p>
+          <p v-else-if="reviewing">{{ form.description.trim() || '选择阶段查看材料，确认前可以随时修改。' }}</p>
+          <p v-else-if="goal">调整{{ personalStart ? '起点' : '已会内容' }}和材料要求，再预览这个目标的路线。</p>
           <p v-else>选一个方向，或写下想独立完成的事。</p>
         </div>
         <button v-if="reviewing && !goal && form.mode === 'manual' && !form.description && !form.analysis_id"
@@ -296,7 +347,7 @@ async function discard() {
         </GoalPreview>
         <form v-if="!reviewing || (!goal && form.mode === 'sentence')" class="goal-form"
           :class="{ 'goal-sheet': !reviewing }" @submit.prevent="!reviewing && showPreview()">
-          <fieldset :disabled="busy">
+          <fieldset :disabled="busy || readOnly">
             <template v-if="!goal && !reviewing">
                 <div class="modes" role="group" aria-label="起步方式">
                   <button v-for="item in modes" :key="item.value" type="button"
@@ -320,7 +371,7 @@ async function discard() {
                   <aside v-if="form.description.trim()" class="hint original-goal" aria-label="原始目标描述">
                     <strong>对照原话核对完成条件</strong>
                     <p>{{ form.description }}</p>
-                    请核对完成条件和时间要求。目标日期可在「已会内容与选材偏好」中设置。
+                    请核对完成条件和时间要求。目标日期可在「{{ personalStart ? '起点' : '已会内容' }}与选材偏好」中设置。
                     <button v-if="preset" class="inline-link" type="button" @click="mode('manual')">解除预设绑定</button>
                   </aside>
                   <button v-if="form.analysis_id" class="inline-link" type="button" @click="mode('manual')">
@@ -349,9 +400,9 @@ async function discard() {
                         <input v-model="form.target_topic_ids" type="checkbox" :value="topic.id" />{{ topic.name }}
                       </label>
                     </fieldset>
-                    <label v-if="form.target_topic_ids.length">学习要求
+                    <label v-if="form.target_topic_ids.length">{{ personalStart ? '希望怎样学习' : '学习要求' }}
                       <select v-model="form.required_level">
-                        <option value="understood">能理解并解释</option><option value="applied">能独立应用</option>
+                        <option value="understood">{{ personalStart ? '先理解概念' : '能理解并解释' }}</option><option value="applied">{{ personalStart ? '动手练习' : '能独立应用' }}</option>
                       </select>
                     </label>
                   </template>
@@ -362,19 +413,19 @@ async function discard() {
               :current-draft="currentDraft" @adopt="editCandidate({ source: 'ai', goal: $event })" />
             <template v-if="!reviewing">
                 <details ref="preferences" class="constraints">
-                  <summary><SlidersHorizontal :size="16" />已会内容与选材偏好 <small>选填</small></summary>
+                  <summary><SlidersHorizontal :size="16" />{{ personalStart ? '起点' : '已会内容' }}与选材偏好 <small>选填</small></summary>
                   <div class="constraints-body">
                     <label v-if="!goal">已有基础
                       <textarea v-model="form.experience" rows="2" maxlength="400" placeholder="例如，学过 C，第一次使用 Python"></textarea>
-                      <span class="hint">仅作背景记录。其他语言的经验不会自动转成已掌握的知识点。</span>
+                      <span class="hint">{{ personalStart ? '仅作背景记录。可以自己选择从哪里开始。' : '仅作背景记录。其他语言的经验不会自动转成已掌握的知识点。' }}</span>
                     </label>
                     <label v-if="!goal">优先级
                       <select v-model="form.priority"><option v-for="v in [5,4,3,2,1]" :key="v" :value="v">{{ v }}{{ v === 3 ? ' · 默认' : v === 5 ? ' · 最高' : '' }}</option></select>
                     </label>
-                    <label class="check"><input data-field="foundation" v-model="form.reuse_confirmed" type="checkbox" />复用已确认的能力</label>
-                    <p v-if="startingPoints.length">已会的基础可以跳过，最后的练习会保留。</p>
+                    <label v-if="!personalStart" class="check"><input data-field="foundation" v-model="form.reuse_confirmed" type="checkbox" />复用已确认的能力</label>
+                    <p v-if="startingPoints.length">{{ personalStart ? '勾选这次想跳过的基础内容，最后的练习会保留。' : '已会的基础可以跳过，最后的练习会保留。' }}</p>
                     <label v-for="topic in startingPoints" :key="topic.id" class="check">
-                      <input v-model="form.known_topic_ids" type="checkbox" :value="topic.id" />
+                      <input :data-field="personalStart ? 'foundation' : undefined" v-model="form.known_topic_ids" type="checkbox" :value="topic.id" />
                       {{ topic.name }}
                     </label>
                     <label>可用语言
@@ -411,7 +462,7 @@ async function discard() {
                     </details>
                   </div>
                 </details>
-                <button class="primary preview-btn" :disabled="conflict">
+                <button v-if="!readOnly" class="primary preview-btn" :disabled="conflict">
                   {{ busy ? '处理中…' : '预览学习路线' }}<ArrowRight :size="17" />
                 </button>
             </template>
@@ -436,13 +487,17 @@ async function discard() {
         </section>
       </div>
 
-      <div v-if="plan" class="goal-confirm">
-        <p>{{ plan.gaps.length ? '补齐材料后才能确认路线。' : '确认后可以安排学习时间，也可以先开始第一项。' }}</p>
+      <div v-if="plan && !readOnly" class="goal-confirm">
+        <p v-if="plan.gaps.length && allowGaps">保留现有选材条件。暂缺资料的步骤也会留下，稍后可以补选，不会自动安排时间。</p>
+        <p v-else>{{ plan.gaps.length ? '补齐材料后才能确认路线。' : '确认后可以安排学习时间，也可以先开始第一项。' }}</p>
         <div class="goal-confirm-actions">
           <button v-if="!goal" class="goal-text" :disabled="busy || conflict" @click="accept(true)">只保存目标</button>
           <button class="secondary" :disabled="busy" @click="revise()">返回修改</button>
           <button v-if="!plan.gaps.length" class="primary" :disabled="busy || conflict || recordsChanged" @click="accept(false)">
             {{ goal ? '确认路线' : '确认目标和路线' }}
+          </button>
+          <button v-else-if="allowGaps" class="primary" :disabled="busy || conflict || recordsChanged" @click="accept(false)">
+            {{ goal ? '保留缺口并确认路线' : '保留缺口并确认目标和路线' }}
           </button>
         </div>
       </div>

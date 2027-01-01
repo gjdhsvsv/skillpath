@@ -4,10 +4,11 @@ import { explain } from './api'
 import { entryLabel, kinds, useJournalApi, type Journal, type RecordEntry, type WrittenKind } from './journal'
 import { useJournalEditor } from './journalEditor'
 import JournalDraftStatus from './JournalDraftStatus.vue'
+import JournalRecordLookup from './JournalRecordLookup.vue'
 
 const props = defineProps<{ kind: WrittenKind; original?: Journal; draftKey?: string
-  today: string; records: RecordEntry[]; recordId?: string }>()
-const emit = defineEmits<{ saved: [entry: Journal]; close: [] }>()
+  today: string; records: RecordEntry[]; recordId?: string; history?: boolean }>()
+const emit = defineEmits<{ saved: [entry: Journal]; close: []; found: [items: RecordEntry[]] }>()
 const api = useJournalApi()
 const old = props.original
 const form = ref({ title: old?.title ?? '', body: old?.body ?? '', local_day: old?.local_day ?? props.today,
@@ -50,6 +51,7 @@ async function close() { if (await editor.leave()) emit('close') }
       <p class="study-note">{{ kind === 'journal' ? '先保存原文，再按需提取活动。只写日志不会增加用时。' : '笔记只保存文字和关联，不提取活动。' }}</p>
       <details v-if="records.length" class="journal-extra">
         <summary>关联已有学习记录（已选 {{ form.record_ids.length }} 条）</summary>
+        <JournalRecordLookup v-if="history" :day="form.local_day" @found="emit('found',$event)" />
         <div class="journal-record-select">
           <label v-for="r in records" :key="r.id" class="journal-check">
             <input type="checkbox" v-model="form.record_ids" :value="r.id" /> {{ entryLabel(r) }}

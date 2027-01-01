@@ -30,3 +30,6 @@ goal_provider.json
 ~$*.pptx
 Thumbs.db
 .DS_Store
+
+# Local delivery snapshots and evidence
+/本地交付/

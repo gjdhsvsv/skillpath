@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { outcomes } from './study'
+import { outcomes, useActivityMode } from './study'
 import { type ActivityForm, type Options } from './journal'
 import TimeInput from './TimeInput.vue'
 
 const form = defineModel<ActivityForm>({ required: true })
+const { recordOnly } = useActivityMode()
 defineProps<{ options: Options }>()
 const unknown = ref(form.value.duration_sec === null)
 function changeDuration() { if (unknown.value) form.value.duration_sec = null }
@@ -14,7 +15,8 @@ function changeDuration() { if (unknown.value) form.value.duration_sec = null }
     <label>学习内容<input v-model="form.title" required maxlength="200" placeholder="例如，在纸上推演了一次合并表格" /></label>
     <div class="journal-columns">
       <label>学习日期<input type="date" v-model="form.local_day" :max="options.today" required /></label>
-      <label>这次的结果<select v-model="form.result">
+      <p v-if="recordOnly" class="study-note">仅保存学习经历，任务勾选保持不变。</p>
+      <label v-else>这次的结果<select v-model="form.result">
         <option v-for="(text, value) in outcomes" :key="value" :value="value">{{ text }}</option>
       </select></label>
     </div>

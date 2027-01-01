@@ -8,6 +8,7 @@ import { useAccount } from './store'
 
 export interface Target {
   task_id: string
+  goal_ids?: string[]
   material?: { item_id: string } | null
   recommendation_id?: string | null
   stop_at?: string | null
@@ -36,6 +37,7 @@ export interface Attempt extends Content {
   segment_sec: number
   elapsed_sec: number
   record_id: string | null
+  blocking_goal_ids?: string[]
 }
 // A restored pause can have a frozen, uncredited segment awaiting confirmation.
 export function needsTimerAction(session: Attempt) {
@@ -43,6 +45,16 @@ export function needsTimerAction(session: Attempt) {
 }
 export type Outcome = 'completed' | 'partial' | 'unfinished'
 export const outcomes = { completed: '已完成', partial: '部分完成', unfinished: '未完成' }
+export const outcomeLabel = (result: Outcome | null) => result === null ? '只记录' : outcomes[result]
+
+export function useActivityMode() {
+  const account = useAccount()
+  const recordOnly = computed(() => account.session?.learning_mode?.member === true)
+  const paused = computed(() => recordOnly.value &&
+    !account.session?.learning_mode?.features.includes('record_only'))
+  return { recordOnly, paused }
+}
+
 export interface RecordEntry extends Omit<Target, 'task_id'> {
   id: string
   etag: string
@@ -53,7 +65,7 @@ export interface RecordEntry extends Omit<Target, 'task_id'> {
   topic_ids: string[]
   item_id: string | null
   goal_count: number
-  result: Outcome
+  result: Outcome | null
   duration_sec: number | null
   duration_mode: 'measured' | 'corrected' | 'estimated'
   position: string | null
@@ -169,6 +181,10 @@ export const useStudy = defineStore('study', () => {
   const account = useAccount()
   const router = useRouter()
   const study = computed(() => account.workspace?.study)
+  const lesson = computed(() => account.session?.learning_mode?.features.includes('lesson_v2') === true)
+  const lessonChoice = ref<{ target: Target; goals: string[] }>()
+  const inlineTimer = ref<string>()
+  const timerMessage = ref('')
   const api = computed(() => studyApi(account.session?.csrf_token ?? ''))
   const busy = ref(false)
   const message = ref('')
@@ -198,6 +214,9 @@ export const useStudy = defineStore('study', () => {
     switchTo.value = selected.value = live.value = feedbackFor.value = undefined
     busy.value = false
     message.value = ''
+    lessonChoice.value = undefined
+    inlineTimer.value = undefined
+    timerMessage.value = ''
     reviewRevision.value++
     sessionNotes.value = {}
     feedbackDrafts.value = {}
@@ -231,6 +250,20 @@ export const useStudy = defineStore('study', () => {
 
   async function open(target: Target) {
     if (busy.value || !account.session || focusFeedback()) return
+    if (lesson.value) {
+      // Legacy launch buttons ask to study. Only an explicit timer control starts the clock.
+      const here = router.currentRoute.value
+      const goals = target.goal_ids ?? study.value?.tasks.find(item => sameTask(item, target))?.goal_ids ?? []
+      const scope = here.params.goalId ?? here.params.id ?? here.query.goal_id ?? here.query.id
+      const goal = typeof scope === 'string' && goals.includes(scope) ? scope : goals.length === 1 ? goals[0] : null
+      lessonChoice.value = undefined
+      if (goal && !target.recommendation_id && !target.stop_at) {
+        await router.push({ path: '/goals/' + goal + '/learn', query: { task: target.task_id } })
+      } else {
+        lessonChoice.value = { target, goals: target.recommendation_id || target.stop_at ? [] : goals }
+      }
+      return
+    }
     busy.value = true
     message.value = ''
     const token = account.session.csrf_token
@@ -260,5 +293,6 @@ export const useStudy = defineStore('study', () => {
     else await account.revalidate(true)
     window.scrollTo(0, 0)
   }
-  return { study, api, busy, active, selected, live, feedbackFor, focusFeedback, opened, recordRevision, switchTo, mark, open, message, sessionNotes, feedbackDrafts, unsent, reporting, report, reviewRevision }
+  return { study, api, busy, active, selected, live, feedbackFor, focusFeedback, opened, recordRevision, switchTo, mark, open, message, sessionNotes, feedbackDrafts, unsent, reporting, report, reviewRevision,
+    lesson, lessonChoice, inlineTimer, timerMessage }
 })

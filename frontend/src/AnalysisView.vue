@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { CalendarDays, ChevronLeft, ChevronRight, Lightbulb, Play } from '@lucide/vue'
 import { explain } from './api'
+import { useAccount } from './store'
 import { offsetDay, shortDate, weekday } from './calendar'
 import { levels, labels, useJournalApi, type Options, type Stats } from './journal'
 import { duration, useStudy, type RecordEntry, type ReportDetails } from './study'
@@ -13,6 +14,9 @@ import './analysis.css'
 const route = useRoute()
 const router = useRouter()
 const flow = useStudy()
+const account = useAccount()
+const facts = computed(() => !!account.session?.learning_mode?.member)
+const history = computed(() => account.session?.learning_mode?.features?.includes('s5_history'))
 const api = useJournalApi()
 const tabs = { overview: '学习概览', knowledge: '知识进展', difficulties: '困难分析' }
 const tab = computed(() => route.query.tab === 'difficulties' || route.query.tab === 'knowledge' ? route.query.tab : 'overview')
@@ -25,6 +29,14 @@ const first = computed(() => {
 const stats = ref<Stats>()
 const options = ref<Options>()
 const records = ref<RecordEntry[]>([])
+const topics = computed(() => {
+  const names = new Map(options.value?.topics.map(t => [t.id, t.title]))
+  const counts = new Map<string, number>()
+  for (const record of records.value) {
+    for (const id of new Set(record.topic_ids)) counts.set(id, (counts.get(id) ?? 0) + 1)
+  }
+  return [...counts].map(([id, count]) => ({ id, title: names.get(id) || id, count }))
+})
 const reports = ref<ReportDetails[]>([])
 const issue = ref('')
 const busy = ref(false)
@@ -45,7 +57,9 @@ const reviews = computed(() => flow.study?.tasks.filter(t => t.recommendation_id
   selected.value.some(d => d.state === 'open' && d.id === t.recommendation_id)))
 const review = computed(() => reviews.value?.find(t => !dismissed.value.has(t.recommendation_id!)))
 const filter = computed(() => ({ goal_id: goal.value || undefined }))
-const knowledgeLink = computed(() => ({ path: '/knowledge', query: filter.value }))
+const scope = computed(() => history.value && first.value ?
+  {...filter.value, start: first.value, end: offsetDay(first.value, 6)} : filter.value)
+const knowledgeLink = computed(() => ({ path: '/knowledge', query: scope.value }))
 const weekName = computed(() => stats.value && stats.value.start_day.slice(0, 4) + '年' +
   shortDate(stats.value.start_day) + ' – ' + shortDate(offsetDay(stats.value.end_day, -1)))
 let version = 0
@@ -69,6 +83,13 @@ async function load() {
       api.read<{ items: ReportDetails[] }>('/difficulties'),
     ])
     if (id !== version) return
+    while (history.value && list.items.length && list.items.length < summary.record_count) {
+      const next = await api.read<{ items: RecordEntry[] }>('/records',
+        { ...params, limit: 100, offset: list.items.length })
+      if (id !== version) return
+      if (!next.items.length) break
+      list.items.push(...next.items)
+    }
     stats.value = summary
     options.value = choices
     records.value = list.items
@@ -101,6 +122,9 @@ watch([first, goal, () => flow.study], load, { immediate: true })
         <option v-for="item in options.goals" :key="item.id" :value="item.id">{{ item.title }}</option>
       </select>
     </header>
+    <RouterLink v-if="history" class="study-link" :to="{path:'/history',query:{...filter,period:'week',day:first}}">
+      查看这周的学习回顾
+    </RouterLink>
     <nav aria-label="分析视图">
       <button v-for="(label, key) in tabs" :key="key" :aria-current="tab === key ? 'page' : undefined"
         @click="change({ tab: key })">{{ label }}</button>
@@ -114,7 +138,7 @@ watch([first, goal, () => flow.study], load, { immediate: true })
       <template v-if="tab === 'overview'">
         <div class="analysis-metrics">
           <section class="study-panel">
-            <h2>已记录用时</h2><strong>{{ studyTime(stats.duration_sec) }}</strong>
+            <h2>已记录用时</h2><strong>{{ history && stats.unknown_count === stats.record_count ? stats.record_count ? '用时未知' : '—' : studyTime(stats.duration_sec) }}</strong>
             <p>{{ stats.record_count }} 次 · 共享记录只计一次<span v-if="stats.unknown_count"> · 其中 {{ stats.unknown_count }} 次用时未知</span></p>
           </section>
           <section class="study-panel">
@@ -122,7 +146,7 @@ watch([first, goal, () => flow.study], load, { immediate: true })
             <p>当前累计进度<span v-if="stats.needs_review_count"> · {{ stats.needs_review_count }} 项待复核</span></p>
           </section>
           <section class="study-panel">
-            <h2>实践成果</h2><strong>{{ stats.outcome_count }} 项</strong>
+            <h2>{{ history ? '累计实践成果' : '实践成果' }}</h2><strong>{{ stats.outcome_count }} 项</strong>
             <RouterLink :to="{ path: '/outcomes', query: filter }">查看已保存的成果</RouterLink>
           </section>
         </div>
@@ -145,7 +169,14 @@ watch([first, goal, () => flow.study], load, { immediate: true })
               </RouterLink>
             </details>
           </section>
-          <section class="study-panel progress-summary">
+          <section v-if="facts" class="study-panel progress-summary">
+            <h2>这一周学过的内容</h2>
+            <p v-if="topics.length">已查看的 {{ records.length }} 条学习记录关联了 {{ topics.length }} 个知识点。</p>
+            <p v-else>所选记录还没有关联知识点。</p>
+            <p v-if="stats.record_count > records.length">此处仅列最近 {{ records.length }} 条记录。</p>
+            <footer><button class="study-link" @click="change({ tab: 'knowledge' })">查看知识点</button></footer>
+          </section>
+          <section v-else class="study-panel progress-summary">
             <h2>当前知识进展</h2>
             <dl>
               <div v-for="(text, key) in levels" :key="key"><dt>{{ text }}</dt><dd>{{ stats.knowledge[key] }} 项</dd></div>
@@ -157,7 +188,18 @@ watch([first, goal, () => flow.study], load, { immediate: true })
         </div>
       </template>
       <template v-else-if="tab === 'knowledge'">
-        <section class="study-panel">
+        <section v-if="facts" class="study-panel">
+          <header><h2>本周记录中的知识点</h2><RouterLink :to="knowledgeLink" class="study-link">查看知识图谱</RouterLink></header>
+          <p v-if="stats.record_count > records.length">以下按最近 {{ records.length }} 条记录统计。</p>
+          <p v-if="!topics.length">所选记录还没有关联知识点。</p>
+          <dl v-else>
+            <div v-for="topic in topics" :key="topic.id">
+              <dt><RouterLink class="study-link" :to="{path:'/knowledge',query:{...scope,topic_id:topic.id}}">{{ topic.title }}</RouterLink></dt>
+              <dd>{{ topic.count }} 次</dd>
+            </div>
+          </dl>
+        </section>
+        <section v-else class="study-panel">
           <header><h2>知识掌握情况</h2><RouterLink :to="knowledgeLink" class="study-link">查看知识图谱</RouterLink></header>
           <p>所选周新增 {{ stats.knowledge.evidence_count }} 条依据。以下是当前状态，每个知识点计一次。</p>
           <dl class="levels">
@@ -177,7 +219,7 @@ watch([first, goal, () => flow.study], load, { immediate: true })
       </template>
       <template v-else>
         <section class="study-panel">
-          <header><h2>困难与处理结果</h2><RouterLink class="study-link" :to="{ path: '/records', query: filter }">查看学习记录</RouterLink></header>
+          <header><h2>困难与处理结果</h2><RouterLink class="study-link" :to="{ path: '/records', query: scope }">查看学习记录</RouterLink></header>
           <p>{{ groups.length }} 次学习有困难反馈，同一活动内的多次反馈合计一次。</p>
           <p v-if="stats.record_count > records.length">所选周记录较多，困难统计仅覆盖最近 {{ records.length }} 条记录。</p>
           <ul v-if="categories.length">
@@ -192,7 +234,7 @@ watch([first, goal, () => flow.study], load, { immediate: true })
           <ObstacleList :items="otherOpen" />
         </template>
       </template>
-      <aside v-if="review" class="advice">
+      <aside v-if="!facts && review" class="advice">
         <h2><Lightbulb :size="22" />{{ review.title }}</h2>
         <p>{{ review.completion_rule }}</p>
         <div class="study-line">
@@ -216,7 +258,7 @@ watch([first, goal, () => flow.study], load, { immediate: true })
         <p v-else>在学习记录中查看上次的材料和停止位置。</p>
         <div class="study-line">
           <button v-if="groups.length" class="primary" @click="change({ tab: 'difficulties' })">查看反馈</button>
-          <RouterLink v-else class="primary" :to="{path: '/records', query: filter}">查看学习记录</RouterLink>
+          <RouterLink v-else class="primary" :to="{path: '/records', query: scope}">查看学习记录</RouterLink>
           <RouterLink class="secondary" to="/workspace">回到学习首页</RouterLink>
         </div>
       </aside>

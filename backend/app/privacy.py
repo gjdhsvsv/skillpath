@@ -16,6 +16,7 @@ from app.plans import advance
 from app.privacy_export import Export, archive
 from app.privacy_purge import purge
 from app.privacy_recycle import Item, Kind
+from app.s1 import member
 from app.week import planning_context
 from app.writes import begin_write, check_version, fingerprint
 
@@ -61,11 +62,18 @@ class Decision(BaseModel):
         return self
 
 
+class ReviewGoal(BaseModel):
+    id: UUID
+    title: str
+    node_id: UUID
+
+
 class PendingTask(BaseModel):
     id: UUID
     title: str
     version: int
     goal_count: int
+    review_goals: list[ReviewGoal] | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class ReviewDecision(BaseModel):
@@ -180,20 +188,40 @@ def recycle_bin(
     uid = current.user_id
     planning_context(db, uid)
     items = recycle.recycled(db, uid, kind, page_size + 1, (page - 1) * page_size)
+    pilot = member(db, uid)
+    review_filter = "t.needs_review AND t.state='completed'"
+    review_goals = "NULL"
+    if pilot:
+        scope = """
+            FROM route_task_progress() q
+            JOIN goals g ON g.user_id=q.user_id AND g.id=q.goal_id
+            WHERE q.user_id=:uid AND q.task_id=t.id AND q.needs_review AND g.deleted_at IS NULL
+        """
+        review_filter = f"""
+          CASE WHEN EXISTS (SELECT FROM route_nodes n WHERE n.user_id=:uid AND n.task_id=t.id)
+            THEN EXISTS (SELECT {scope})
+            ELSE {review_filter} END
+        """
+        review_goals = f"""
+            (SELECT jsonb_agg(jsonb_build_object(
+                'id',g.public_id,'title',g.title,'node_id',q.node_id
+            ) ORDER BY g.id) {scope})
+        """
     checks = db.execute(
-        text("""
-        SELECT (SELECT count(*) FROM tasks WHERE user_id=:uid AND needs_review AND state='completed') AS tasks,
-               (SELECT count(*) FROM knowledge_status WHERE user_id=:uid AND needs_review) AS topics
+        text(f"""
+        SELECT (SELECT count(*) FROM tasks t WHERE t.user_id=:uid AND {review_filter}) AS tasks,
+               (SELECT count(*) FROM knowledge_status WHERE user_id=:uid AND needs_review
+                 AND NOT EXISTS(SELECT FROM s1_rollout WHERE user_id=:uid)) AS topics
     """),
         {"uid": uid},
     ).one()
     pending = db.execute(
-        text("""
-        SELECT t.public_id AS id,t.title,p.revision AS version,
+        text(f"""
+        SELECT t.public_id AS id,t.title,p.revision AS version,{review_goals} AS review_goals,
            (SELECT count(*) FROM task_goals a JOIN goals g ON (a.user_id,a.goal_id)=(g.user_id,g.id)
              WHERE a.user_id=:uid AND a.task_id=t.id AND NOT a.skipped AND g.deleted_at IS NULL) AS goal_count
         FROM tasks t JOIN planning_state p ON p.user_id=t.user_id
-        WHERE t.user_id=:uid AND t.needs_review AND t.state='completed'
+        WHERE t.user_id=:uid AND {review_filter}
         ORDER BY t.completed_at DESC,t.public_id LIMIT 20
     """),
         {"uid": uid},
@@ -234,6 +262,14 @@ def review_completion(
         raise recycle.missing()
     if write.replay:
         return
+    if member(db, uid) and db.scalar(
+        text("""
+        SELECT EXISTS(SELECT FROM route_nodes n JOIN tasks t ON n.task_id=t.id AND n.user_id=t.user_id
+            WHERE n.user_id=:uid AND t.public_id=:id)
+    """),
+        args,
+    ):
+        raise Problem(409, "CLIENT_UPGRADE_REQUIRED", "请在对应目标中分别确认这一步。")
     if not row.needs_review or row.state != "completed" or ctx.revision != body.version:
         raise Problem(409, "SOURCE_CHANGED", "任务或依据已变化，请刷新后复核。")
     db.execute(

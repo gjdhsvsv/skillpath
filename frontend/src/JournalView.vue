@@ -4,6 +4,8 @@ import { useRoute } from 'vue-router'
 import { ArrowLeft } from '@lucide/vue'
 import { explain } from './api'
 import { useAccount } from './store'
+import { offsetDay } from './calendar'
+import { validDate, intervalError } from './historySummary'
 import { entryLabel, kinds, useJournalApi, type Journal, type JournalSummary, type Options,
   type RecordEntry, type WrittenKind } from './journal'
 import type { WorkingBrief } from './journalDraft'
@@ -15,6 +17,11 @@ import './journal.css'
 const api = useJournalApi()
 const route = useRoute()
 const account = useAccount()
+const history = computed(() => account.session?.learning_mode?.features?.includes('s5_history'))
+const goal = typeof route.query.goal_id === 'string' ? route.query.goal_id : undefined
+const range = validDate(route.query.start) && validDate(route.query.end)
+  && !intervalError(route.query.start, route.query.end) && route.query.end < '9999-12-31'
+  ? { start: route.query.start, end: route.query.end } : undefined
 const options = ref<Options>()
 const records = ref<RecordEntry[]>([])
 const entries = ref<JournalSummary[]>([])
@@ -26,10 +33,14 @@ const opened = ref<Journal>()
 const editing = ref<{ kind: WrittenKind; original?: Journal; draftKey?: string; recordId?: string }>()
 const linked = computed(() => records.value.filter(r => opened.value?.record_ids.includes(r.id)))
 const filter = ref<WrittenKind | ''>('')
+function found(items: RecordEntry[]) {
+  records.value = [...new Map([...items, ...records.value].map(r => [r.id, r])).values()]
+}
 
 async function list(cursor?: string) {
   const result = await api.read<{items: JournalSummary[]; next_cursor: string | null}>('/journals',
-    { cursor, kind: filter.value || undefined })
+    { cursor, kind: filter.value || undefined, goal_id: goal, start_day: range?.start,
+      end_day: range && offsetDay(range.end, 1) })
   entries.value = [...(cursor ? entries.value : []), ...result.items]
   next.value = result.next_cursor
 }
@@ -57,9 +68,12 @@ function load() {
     const [choices] = await Promise.all([api.read<Options>('/journal-options'), loadRecords(), list()])
     options.value = choices
     const rid = route.query.record_id
+    const id = route.query.id
     if (typeof rid === 'string' && /^[\da-f-]{36}$/i.test(rid) && !opened.value && !editing.value) {
       if (!records.value.some(r => r.id === rid)) records.value.unshift(await api.read<RecordEntry>('/records/' + encodeURIComponent(rid)))
       editing.value = { kind: 'note', recordId: rid }
+    } else if (typeof id === 'string' && /^[\da-f-]{36}$/i.test(id) && !editing.value) {
+      opened.value = await read(id)
     }
   })
 }
@@ -112,14 +126,18 @@ function remove(item: Journal) {
 </script>
 <template>
   <section class="study-history" aria-labelledby="journals-title">
-    <RouterLink class="study-link" to="/records"><ArrowLeft :size="16" />返回学习记录</RouterLink>
+    <RouterLink v-if="history" class="study-link" :to="{path:'/history', query:{...range, goal_id:goal}}">
+      <ArrowLeft :size="16" />查看学习回顾
+    </RouterLink>
+    <RouterLink v-else class="study-link" to="/records"><ArrowLeft :size="16" />返回学习记录</RouterLink>
     <div class="section-title"><h1 id="journals-title">日志与笔记</h1></div>
     <p v-if="issue" role="alert" class="study-alert">{{ issue }}
       <button type="button" class="quiet" :disabled="busy" @click="opened ? refresh(true) : load()">刷新核对</button>
     </p>
     <p v-if="notice" role="status" class="study-banner">{{ notice }}</p>
     <template v-if="options">
-      <JournalEditor v-if="editing" v-bind="editing" :today="options.today" :records="records" @saved="saved" @close="back" />
+      <JournalEditor v-if="editing" v-bind="editing" :today="options.today" :records="records" :history="history"
+        @found="found" @saved="saved" @close="back" />
       <article v-else-if="opened" class="study-panel">
         <div class="study-heading">
           <p class="caption">{{ opened.local_day }} · {{ kinds[opened.kind] }} · 第 {{ opened.version }} 版</p>
@@ -137,7 +155,8 @@ function remove(item: Journal) {
           <button class="quiet journal-danger" :disabled="busy" @click="remove(opened)">移入回收站</button>
         </div>
         <JournalExtraction v-if="opened.kind === 'journal' && opened.source === 'manual'"
-          :key="opened.id + '-' + opened.version" :journal="opened" :records="records" :options="options" @refresh="refresh" />
+          :key="opened.id + '-' + opened.version" :journal="opened" :records="records" :options="options"
+          :lookup="history" @found="found" @refresh="refresh" />
       </article>
       <template v-else>
         <div class="study-line journal-nav">
@@ -145,6 +164,11 @@ function remove(item: Journal) {
           <button class="secondary" :disabled="busy" @click="start('note')">写笔记</button>
         </div>
         <p class="study-note">日志可逐项整理成学习记录。笔记适合保存知识要点，二者都能关联已有记录。</p>
+        <p v-if="range || goal" class="study-note">
+          {{ range ? range.start + ' 至 ' + range.end : '全部日期' }} · {{ goal ? options.goals.find(g => g.id === goal)?.title : '全部目标' }}
+          {{ goal ? ' · 按已关联活动筛选，未关联内容可在全部日志中找到。' : '' }}
+          <RouterLink class="study-link" to="/journals">查看全部日志与笔记</RouterLink>
+        </p>
         <JournalDraftList kind="journal" @resume="resume" />
         <JournalDraftList kind="note" @resume="resume" />
         <div class="journal-filter">

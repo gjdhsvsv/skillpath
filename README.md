@@ -2,7 +2,21 @@
 
 SkillPath 帮助自主学习者选择合适的课程、视频和教材，把多个学习目标安排进同一份日历，并根据实际学习进度和遇到的困难调整计划。
 
-**当前进度 · V1.0 本地功能版**　本轮只做[电脑网页](docs/09-ui-design.md#navigation)。可以从「写出第一个 Python 小程序」开始，也可以直接练习合并月报。系统按目标、已有基础和可用时间推荐下一步，记录停下的位置。完成短复习后，原练习仍可继续。学习日志、作息设置和外部模型均可跳过。真人学习效果、正式运行和性能专项仍待验收。
+## Assignment 3 / SkillPath R5
+
+[Word 报告](Assignment3-R5/SkillPath-R5.docx) · [PDF 报告](Assignment3-R5/SkillPath-R5.pdf) · [课堂展示](Assignment3-R5/presentation/SkillPath-R5.pptx) · [90 秒演示](Assignment3-R5/presentation/SkillPath-R5-demo.mp4) · [完整材料目录](Assignment3-R5/README.md)
+
+A learner finds a missing ¥50 in two spreadsheets, chooses where to start and returns to a saved solution after signing in again. SkillPath lets learners try a task before they choose a course.
+
+Read the [illustrated study](Assignment3-R5/SkillPath-R5.pdf), [reproduction guide](Assignment3-R5/03-Prototype-原型/README.md) and [independent evidence](Assignment3-R5/evidence/README.md). For the offline reader, download this branch, extract it and open `Assignment3-R5/index.html` in a browser.
+
+本分支以交接的 V1.0 原型为起点，包含 S0–S7 和五轮优化后的 R5 版本。根目录可直接用作项目目录。`Assignment3-R5` 中的精简源码包提供同一套 472 个应用文件，供单独复现。请使用合成账号和本地演示数据。
+
+下载并解压本分支，进入包含 `compose.yaml` 的项目根目录后，按下文启动。
+
+运行前请阅读[环境要求与演示账号](#run)。**新建演示库后，按[试点开通步骤](Assignment3-R5/03-Prototype-原型/README.md)分别为两个合成账号开通 R5 界面。** `learner` 用于从想法出发探索案例，`planner` 用于查看已有目标和共享计划。个人电脑中的账号、数据库和本地工具不随仓库分发。
+
+### 设计与开发记录
 
 [V1.0 功能与验收](docs/v1-verification.md#layout) · [新增资料复核](docs/v1-materials.md) · [M6 实现清单](docs/m6-verification.md) · [运行、升级与复验](docs/m6-operations.md) · [同济两款模型对照](docs/m6-model-comparison.md)
 
@@ -23,7 +37,7 @@ SkillPath 帮助自主学习者选择合适的课程、视频和教材，把多�
 - **计划与执行**　在日历上选择每周作息和临时变动，在首页只选时长即可获取适合电脑的碎片学习推荐。多个目标可共享一次学习活动。调整计划时先看差异，再由本人确认。
 - **记录与反馈**　系统整理学习记录，用户可以快捷反馈或补充日志。经用户授权后，AI 可协助识别困难并提出下一步建议。
 
-[学习效果评估设计](assignment3/product-design/learning-assessment.md)说明首版如何使用轻量反馈，以及未来如何升级为多维度综合评估。
+[学习效果评估设计](docs/learning-assessment.md)说明首版如何使用轻量反馈，以及未来如何升级为多维度综合评估。
 
 ## 开发与版本计划
 
@@ -31,13 +45,16 @@ SkillPath 帮助自主学习者选择合适的课程、视频和教材，把多�
 | --- | --- | --- |
 | V0.1 核心原型 | M1～M5 各取最小步骤，走通月报案例、一次双目标重排及四项实验的可执行部分 | [目标解析与选材](docs/m2-verification.md#tongji)、[双目标改期](docs/m3-verification.md)、[轻量记录和续学](docs/m4-verification.md)、[可选困难分析](docs/m5-verification.md)。首批 4 份资料、10 个章节已获本机演示推荐许可 |
 | V1.0 本地功能版 | 受邀注册、目标与知识管理、课程更换、日志与成果、数据权利、管理和运维 | [本地功能验证](docs/v1-verification.md)沿用 53 项必须需求，保留待人工评判的部分 |
+| R5 本地候选 | 续学、草稿保护、任务日程、离线练习、受控试点与发布准备 | [本地使用与验收范围](docs/R5-local.md)，暂不正式开放 |
 | 后续版本 | 优先改善中断恢复与资源匹配，再评估跨平台进度同步和多维度学习评估 | 按试用结果调整 |
 
-12 份主文档与 V0.1 实施方案作为设计基线，开发中按实际问题做小幅调整。交付分支为 `dev-v2`，`main` 用作备用。各阶段的开发与验收流程见[开发路线](docs/12-roadmap.md#milestones)。
+12 份主文档与 V0.1 实施方案作为设计基线，开发中按实际问题做小幅调整。V1.0 交接基线为 `dev-v2 / b2690d6`，R5 交付分支为 `assignment3-r5`。各阶段的开发与验收流程见[开发路线](docs/12-roadmap.md#milestones)。
 
 ## 安装与运行 <a id="run"></a>
 
 ### 本机演示
+
+下面的标准 Docker 流程适用于全新安装。已预装独立 PostgreSQL 的演示机另有[本机使用指南](docs/R5-local.md)。
 
 准备 Windows PowerShell、已启动的 Docker Desktop（Linux 容器与 Compose）、Python 3.12、uv、Node.js 24 和 npm。首次运行需要联网。无需模型密钥。以下命令均在 `skillpath-srs` 仓库根目录执行。
 
@@ -47,7 +64,7 @@ SkillPath 帮助自主学习者选择合适的课程、视频和教材，把多�
 py -m pip install --target .\.tools\uv uv==0.14.0
 ```
 
-启动演示。脚本准备本机凭据、安装锁定的依赖、创建独立的 PostgreSQL 17 数据库、执行迁移、显式载入演示账号并生成练习包。
+启动演示前，已有库请先[备份并验证恢复](docs/m6-operations.md#upgrade)。启动脚本准备本机凭据、安装锁定的依赖、创建独立的 PostgreSQL 17 数据库、执行迁移、显式载入演示账号并生成练习包。
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\ops\start.ps1
@@ -62,7 +79,9 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\ops\start.ps1
 
 在不同浏览器配置文件中分别登录，或退出后再换账号。同一浏览器的普通标签页共享登录。密码首次随机生成，重复启动保留原账号和数据。请勿将用户目录下的凭据、环境文件或数据库卷加入仓库。
 
-当前种子含 **8 个 Python 目标预设、35 个知识点和 43 条依赖**，涵盖语法入门、文件处理、数据分析和网页数据整理。新建目标优先选中「从零开始，写出第一个 Python 小程序」。月报仍可选，恢复草稿时保留原选择。首批 4 份资料、10 章和[新增 5 份资料、27 章](docs/v1-materials.md)均仅获准用于本机演示推荐。其他环境导入后须单独审核。缺少合格章节时，先保存目标，或补充合适的私人资料再预览。仅启动或升级服务不会扩大审核范围。已有库先按[升级说明](docs/m6-operations.md#upgrade)保留可恢复副本。
+当前含 8 条 Python 预设。新版试点账号可在「发现与探索」预览路线，章节和站内示例分别统计。默认首包复算覆盖 70 个步骤位置，其中 16 个有配套章节、54 个仅有站内示例。实际数量取决于起点、选材偏好和该库的审核状态。历史[新增资料复核](docs/v1-materials.md)记录不代表新库已启用全部章节。已有库先按[升级说明](docs/m6-operations.md#upgrade)保留可恢复副本。
+
+以下为原版演示示例，适用于对应资料已上架的兼容流程。新版试点请按 [R5 指南](docs/R5-local.md)核对账号状态和入口。
 
 **从 Python 基础语法开始**
 

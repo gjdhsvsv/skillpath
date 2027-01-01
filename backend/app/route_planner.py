@@ -7,13 +7,14 @@ from functools import cache
 from statistics import fmean
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from sqlalchemy import Connection, text
 
 from app.catalog import Catalog, Code, Stage, Topic
 from app.http import Problem
 from app.library_store import available_link
 from app.profile import Media
+from app.s1 import enabled, member
 from app.seed import reviewed_payload
 
 STARTING_POINTS = {
@@ -33,6 +34,9 @@ class RouteOptions(BaseModel):
     model_config = ConfigDict(extra="forbid")
     known_topic_ids: list[Code] = Field(default_factory=list, max_length=100)
     target_topic_ids: list[Code] = Field(default_factory=list, max_length=40)
+    # Keep the previous default wire form and preview revision on existing routes.
+    focus_only: StrictBool = Field(default=False, exclude_if=lambda value: not value)
+    chart_sample: Literal["monthly"] | None = Field(default=None, exclude_if=lambda v: v is None)
     required_level: Literal["understood", "applied"] = "applied"
     reuse_confirmed: bool = True
     media_types: list[Media] = Field(default_factory=list, max_length=7)
@@ -58,6 +62,7 @@ class Material(BaseModel):
     url: str | None
     language: str
     location: str | None = None
+    kind: str | None = None
 
 
 class Step(BaseModel):
@@ -88,6 +93,11 @@ class RoutePlan(BaseModel):
 
 
 class _Chapter(Material):
+    personal: bool = False
+    source: str | None = None
+    checked_on: str | None = None
+    managed: bool = False
+    material_version: int = 1
     topic_id: str
     coverage: str
     guidance: str
@@ -96,7 +106,6 @@ class _Chapter(Material):
     cost: Decimal | None
     currency: str | None = None
     position: int
-    kind: str | None = None
     difficulty: int | None = None
 
     def material(self) -> Material:
@@ -127,11 +136,32 @@ def requires_practice(topic: str, options: RouteOptions) -> bool:
     return options.required_level == "applied" and topic != "py.dict"
 
 
+def preference_notes(item: _Chapter, options: RouteOptions) -> list[str]:
+    """Explain a soft preference without weakening any requested exclusion."""
+    notes = []
+    if options.language == "any" and options.preferred_language:
+        preferred = "中文" if options.preferred_language == "zh-CN" else "英文"
+        if item.language == options.preferred_language:
+            notes.append(f"符合{preferred}优先。")
+        else:
+            notes.append(f"你优先看{preferred}，这份材料的语言不匹配，保留它供你选择。")
+    if options.media_types:
+        notes.append("形式符合偏好。" if item.kind in options.media_types else "形式与偏好不同。")
+    if options.session_min:
+        minutes = options.session_min
+        notes.append(
+            f"预计能在 {minutes} 分钟内读完。"
+            if item.minutes <= minutes
+            else f"比单次 {minutes} 分钟多 {item.minutes - minutes} 分钟，可分开看。"
+        )
+    return notes
+
+
 def _topic_evidence(
     db: Connection, uid: int | None, options: RouteOptions
 ) -> tuple[set[str], set[str]]:
     """Read reusable knowledge and unresolved conflicts from the same snapshot."""
-    if uid is None:
+    if uid is None or member(db, uid):
         return set(), set()
     rows = db.execute(
         text("""
@@ -194,6 +224,7 @@ def reviewed_chapters(
     if item_ids == [] or topic_ids == []:
         return {}
     expected = _reviewed_rows()
+    strict = uid is not None and enabled(db, uid, "s4_learning")
     chapters = {}
     rows = db.execute(
         text("""
@@ -208,8 +239,20 @@ def reviewed_chapters(
            AND (CAST(:topics AS text[]) IS NULL OR t.code=ANY(:topics))
            AND (r.owner_id IS NULL OR r.owner_id=:uid)
            AND i.minutes IS NOT NULL AND r.checked_on IS NOT NULL
+           AND (NOT :strict OR NOT r.library_managed OR r.owner_id=:uid OR EXISTS (
+                SELECT FROM material_reviews v WHERE v.state='published' AND v.decided_at IS NOT NULL
+                  AND r.code=ANY(v.published_codes)
+                  AND ((v.operation='create' AND r.version=1)
+                    OR (v.operation='update' AND v.target_id=r.code AND v.base_version=r.version-1))
+           ))
     """),
-        {"uid": uid, "items": item_ids, "topics": topic_ids, "resource": resource_id},
+        {
+            "uid": uid,
+            "items": item_ids,
+            "topics": topic_ids,
+            "resource": resource_id,
+            "strict": strict,
+        },
     )
     for resource, item, mapping in rows:
         key = (item["code"], mapping["topic_code"])
@@ -218,9 +261,14 @@ def reviewed_chapters(
         ):
             continue
         link = item["url"] or resource["url"]
-        if link and not available_link(link):
+        if (link and not available_link(link)) or (strict and not link and not item["location"]):
             continue
         chapters[key] = _Chapter(
+            personal=resource["owner_id"] is not None,
+            source=resource["source"],
+            checked_on=resource["checked_on"],
+            managed=resource["library_managed"],
+            material_version=resource["version"],
             item_id=item["code"],
             topic_id=mapping["topic_code"],
             resource_id=resource["code"],
@@ -283,25 +331,43 @@ def _score(
     )
 
 
-def aggregate_quality(db: Connection, codes: list[str] | None = None) -> dict[str, float]:
-    """One equal vote per consenting learner and public resource. Never return raw counts."""
+def aggregate_quality(
+    db: Connection, codes: list[str] | None = None, *, pilot: bool = False
+) -> dict[str, float]:
+    """Keep the two populations separate. Only return scores above the privacy threshold."""
     threshold = db.scalar(text("SELECT group_minimum FROM catalog_revision"))
     if threshold is None or codes == []:
         return {}
-    rows = db.execute(
-        text("""
-        WITH contributors AS (
+    if pilot:
+        # Both planning and switching supply only eligible, reviewed chapters.
+        # A new edition starts without ratings, even when its code is unchanged.
+        contributors = """
+          SELECT f.resource_code,f.user_id,avg(f.helpful::int) AS positive
+          FROM s1_material_feedback f JOIN users u ON u.id=f.user_id
+          JOIN s1_rollout s ON s.user_id=f.user_id
+          JOIN resources m ON m.code=f.resource_code AND m.version=f.resource_version
+          WHERE u.allow_group_stats AND u.status='active' AND u.role='learner'
+            AND m.owner_id IS NULL AND m.status='published' AND m.checked_on IS NOT NULL
+            AND (CAST(:codes AS text[]) IS NULL OR f.resource_code=ANY(:codes))
+          GROUP BY f.resource_code,f.user_id
+        """
+    else:
+        contributors = """
           SELECT i.resource_code,r.user_id,
                  avg(CASE WHEN r.feeling IN ('基本理解','很顺利') THEN 1.0 ELSE 0.0 END) AS positive
           FROM study_records r JOIN users u ON u.id=r.user_id
           JOIN resource_items i ON i.code=r.item_code
           JOIN resources m ON m.code=i.resource_code
           WHERE u.allow_group_stats AND u.status='active' AND u.role='learner'
+            AND NOT EXISTS (SELECT FROM s1_rollout s WHERE s.user_id=r.user_id)
             AND r.deleted_at IS NULL AND r.feeling IN ('基本理解','很顺利','有些困难')
             AND i.active AND m.owner_id IS NULL AND m.status='published'
             AND (CAST(:codes AS text[]) IS NULL OR i.resource_code=ANY(:codes))
           GROUP BY i.resource_code,r.user_id
-        )
+        """
+    rows = db.execute(
+        text(f"""
+        WITH contributors AS ({contributors})
         SELECT resource_code,avg(positive) FROM contributors
          GROUP BY resource_code HAVING count(*)>=:threshold
     """),
@@ -320,6 +386,8 @@ def _plan_stage(
     confirmed: set[str] | None = None,
     feedback: dict[str, float] | None = None,
     needs_review: set[str] | None = None,
+    independent: bool = False,
+    explain: bool = False,
 ) -> StagePlan:
     known = STARTING_POINTS.intersection(options.known_topic_ids) | (confirmed or set())
     # A saved starting point cannot override a newer conflict, even with reuse off.
@@ -340,6 +408,10 @@ def _plan_stage(
 
     by_resource: dict[str, dict[str, _Chapter]] = defaultdict(dict)
     for item in sorted(chapters, key=item_order):
+        if explain and item.personal and item.resource_id != selected:
+            # An owner's own book is available for explicit selection only.
+            # Choosing it on one stage never opts in the rest of the route.
+            continue
         if item.topic_id in todo and item.fits(options):
             by_resource[item.resource_id].setdefault(item.topic_id, item)
 
@@ -395,11 +467,15 @@ def _plan_stage(
         reason = f"覆盖 {len(covered)}/{len(todo)} 项学习要求。"
         missing = [t.name for t in todo.values() if t.code in practice and t.code not in covered]
         if missing:
-            reason += "需补练" + "、".join(missing) + "，见对应步骤。"
+            reason += (
+                ("可另看" if independent else "需补练") + "、".join(missing) + "，见对应步骤。"
+            )
         elif practice:
-            reason += "包含全部必做练习。"
+            reason += "含本阶段的练习。" if independent else "包含全部必做练习。"
         if preferred == item.language:
             reason += "符合语言偏好。"
+        elif preferred and explain:
+            reason += "本材料语言与偏好不同，按可覆盖的步骤提供。"
         if item.kind in options.media_types:
             reason += "符合材料形式偏好。"
         if len(eligible) == 1:
@@ -418,11 +494,17 @@ def _plan_stage(
             reason = f"「{topic.name}」缺少符合当前条件的已发布{need}章节。"
             gaps.append(reason)
         elif primary is None:
-            reason = "此项有对应章节，仍需按顺序补齐本阶段缺少的练习。"
+            reason = (
+                "这一项已有章节，可以先看，其他步骤稍后再补选。"
+                if independent
+                else "此项有对应章节，仍需按顺序补齐本阶段缺少的练习。"
+            )
         elif item.resource_id != primary.resource_id:
             reason = f"主材料未覆盖「{topic.name}」，用《{item.title}》补齐。"
         else:
             reason = f"主材料中对应「{topic.name}」的章节。"
+        if item and explain:
+            reason += "".join(preference_notes(item, options))
         if needs_review and code in needs_review:
             reason = "学习依据有冲突，请先复核。" + reason
         steps.append(
@@ -465,8 +547,12 @@ def plan_route(
     confirmed, needs_review = _topic_evidence(db, uid, options)
 
     chapters = list(reviewed_chapters(db, uid, topic_ids=list(topics)).values())
+    independent = uid is not None and member(db, uid)
+    explain = uid is not None and enabled(db, uid, "s4_learning")
     feedback = (
-        aggregate_quality(db, sorted({i.resource_id for i in chapters if i.fits(options)}))
+        aggregate_quality(
+            db, sorted({i.resource_id for i in chapters if i.fits(options)}), pilot=independent
+        )
         if uid is not None
         else {}
     )
@@ -481,6 +567,8 @@ def plan_route(
             confirmed,
             feedback,
             needs_review=needs_review,
+            independent=independent,
+            explain=explain,
         )
         for i, (stage, group) in enumerate(zip(stages, groups, strict=True), 1)
     ]
@@ -530,7 +618,24 @@ def route_scope(
     db: Connection, options: RouteOptions, domain_id: str, template_id: str | None
 ) -> tuple[list[Stage], list[list[str]], dict[str, set[str]], dict[str, Topic]]:
     """Validate the full prerequisite closure before selecting any chapters."""
-    if options.target_topic_ids:
+    if options.chart_sample and template_id != "sales-chart":
+        raise Problem(422, "INVALID_REFERENCE", "请只在销售额图表中选择月报练习。")
+    if options.focus_only and (
+        template_id
+        or domain_id != "python"
+        or options.target_topic_ids != ["py.rename"]
+        or options.known_topic_ids
+    ):
+        raise Problem(422, "INVALID_REFERENCE", "排错入口只定位统一表头，其他内容请单独选择。")
+    if options.focus_only:
+        stages = [
+            Stage(
+                title="排查金额列",
+                topics=["py.rename"],
+                milestone="核对金额列名和单位，看看两家门店的金额是否回到了同一列。",
+            )
+        ]
+    elif options.target_topic_ids:
         if template_id is not None:
             raise Problem(422, "INVALID_REFERENCE", "请选择知识点或单独使用预设。")
         targets = list(dict.fromkeys(options.target_topic_ids))
@@ -551,10 +656,23 @@ def route_scope(
         if not template:
             raise Problem(422, "INVALID_REFERENCE", "目标预设已不可用，请重新选择。")
         stages = template.stages
+        if code == "sales-chart" and options.chart_sample == "monthly":
+            milestones = [
+                "先把练习 03 和 04 的五行明细按门店求和。核对新甲、新乙、丙分别为 100、100、35 元。",
+                "用零基线绘制柱状图，交换整行顺序后保存并重开 PNG，核对每家店的金额和单位。",
+            ]
+            stages = [
+                stage.model_copy(update={"milestone": milestones[i]})
+                if i < len(milestones)
+                else stage
+                for i, stage in enumerate(stages)
+            ]
     if options.selected_resources.keys() - {str(i) for i in range(1, len(stages) + 1)}:
         raise Problem(422, "INVALID_REFERENCE", "请选择路线内的阶段。")
 
-    parents = required_parents(db)
+    # A troubleshooting visit is a deliberate single step. It never marks its
+    # prerequisites as known or changes their position in other goals.
+    parents = {} if options.focus_only else required_parents(db)
     groups = _ordered_topics(stages, parents)
     required = {code for group in groups for code in group}
     topics = {

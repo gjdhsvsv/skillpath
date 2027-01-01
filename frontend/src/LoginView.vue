@@ -7,6 +7,7 @@ import { useAccount } from './store'
 import { client, explain, status } from './api'
 import { loginNotice } from './accounts'
 import { localDemo } from './demo'
+import { afterLogin } from './lesson'
 
 const emit = defineEmits<{ signedIn: [] }>()
 const account = useAccount()
@@ -76,7 +77,7 @@ async function submit() {
   if (account.session) {
     password.value = ''
     emit('signedIn')
-    await router.replace('/workspace')
+    await router.replace(afterLogin())
   }
 }
 </script>
