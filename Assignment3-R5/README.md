@@ -23,6 +23,7 @@ For offline reading, extract the complete folder and open [index.html](index.htm
 | 6 | [Reflection on agentic development](06-Agentic-迭代.md) | [智能体开发反思](06-Agentic-迭代.md) |
 | 7 | [Open questions and risks](07-Risks-边界.md) | [未解决问题与风险](07-Risks-边界.md) |
 | 8 | [Critical reflection on AI tools](08-AI-工具.md) | [AI 工具使用反思](08-AI-工具.md) |
+| 9 | [Team member contributions](09-Contributions-成员贡献.md) | [团队成员贡献](09-Contributions-成员贡献.md) |
 
 ## Reproduction and evidence · 复现与证据
 

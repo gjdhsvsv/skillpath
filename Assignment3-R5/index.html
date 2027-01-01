@@ -18,7 +18,7 @@
  <a href="03-Prototype-原型/README.md">Run guide</a>
  <a href="#demo">90-second demo</a>
  </div></header>
- <nav aria-label="Contents"><a href="#en-s1"><span>01</span>Design summary</a><a href="#en-s2"><span>02</span>Refined design and key decisions</a><a href="#en-s3"><span>03</span>Working prototype and proof of concept</a><a href="#en-s4"><span>04</span>Proof-of-concept evaluation</a><a href="#en-s5"><span>05</span>Progress towards production</a><a href="#en-s6"><span>06</span>Reflection on agentic development</a><a href="#en-s7"><span>07</span>Open questions and risks</a><a href="#en-s8"><span>08</span>Critical reflection on AI tools</a></nav>
+ <nav aria-label="Contents"><a href="#en-s1"><span>01</span>Design summary</a><a href="#en-s2"><span>02</span>Refined design and key decisions</a><a href="#en-s3"><span>03</span>Working prototype and proof of concept</a><a href="#en-s4"><span>04</span>Proof-of-concept evaluation</a><a href="#en-s5"><span>05</span>Progress towards production</a><a href="#en-s6"><span>06</span>Reflection on agentic development</a><a href="#en-s7"><span>07</span>Open questions and risks</a><a href="#en-s8"><span>08</span>Critical reflection on AI tools</a><a href="#en-s9"><span>09</span>Team member contributions</a></nav>
  <section id="en-s1">
 <h2>1 Design summary</h2>
 <p>SkillPath is a web application that helps university students and other independent learners manage their studies. Learners often work with courses, videos and textbooks spread across several platforms. They need to decide where to begin, how to divide limited time among competing goals and how to resume after an interruption. SkillPath connects learning goals, topics and study materials to a personal calendar. It recommends a task the learner can start now, explains why it matters and helps the learner decide what to do next. The current application focuses on Python fundamentals, office automation, data analysis and web data collection.</p>
@@ -311,6 +311,22 @@
 <tr><td>Total tokens</td><td class="num">4,991</td><td class="num">8,068</td></tr>
 </tbody></table></div>
 <p>Equal acceptance counts concealed different outcomes. DeepSeek met all criteria on more tasks, while Qwen responded faster and used fewer tokens. Single runs and a first-prompt compatibility issue limit the comparison. The sample cannot establish long-term reliability or replace the 50 cases proposed in Part II. Local rules and learner confirmation remain in control.</p>
+</section>
+<section id="en-s9">
+<h2>9 Team member contributions</h2>
+<p>Liang Hanwen (梁瀚文) and Li Jiayu (李佳雨) each contributed 50% of the total work. Liang focused on how learners choose a goal, a starting point and materials. Li focused on how those choices shape the calendar, practice sessions and reviews. Both were responsible for how these parts worked together.</p>
+<h3>9.1 Contributions to design, development and evaluation</h3>
+<div class="table" tabindex="0"><table><colgroup><col style="width:16%"><col style="width:42%"><col style="width:42%"></colgroup><thead>
+<tr><th>Area</th><th>Liang Hanwen (50%)</th><th>Li Jiayu (50%)</th></tr>
+</thead><tbody>
+<tr><td>Design</td><td>Defined how exploration and bookmarks lead to a goal. Designed topic prerequisites, starting point selection and material filters.</td><td>Designed the time budget shared across goals, task states and rescheduling rules. Identified which plan changes need learner approval.</td></tr>
+<tr><td>Development</td><td>Developed bookmarks, selection of familiar topics and material previews so learners could try an activity before committing to a plan.</td><td>Developed calendar change previews, draft recovery and journal confirmation so learners could pause and resume practice.</td></tr>
+<tr><td>Evaluation</td><td>Checked goal and task counts after bookmarking, tested how knowledge flags affect routes and compared chapter and example coverage under different filters.</td><td>Checked locked tasks and shared time during rescheduling, tested resume points and journal attribution, and compared model outputs against the task requirements.</td></tr>
+<tr><td>Overall solution</td><td>Documented the logical architecture and design changes, showing how course, skill and project goals use the same knowledge map and learner profile.</td><td>Documented how to run the prototype, interpreted the experiments and used performance and recovery findings to set pilot priorities.</td></tr>
+</tbody></table></div>
+<h3>9.2 Joint decisions and review</h3>
+<p>Both members reviewed the path from trying an activity to scheduling it. For example, a bookmark should survive the next sign-in while leaving the calendar unchanged. This case connects the discovery page’s save behaviour to the scheduler’s rules for creating tasks. It informed the check in Section 4.1.</p>
+<p>Both members reviewed account isolation, deletion and backup recovery, checked the conclusions against the evidence and completed both language editions. Each member’s 50% includes this shared work.</p>
 </section></article><article id="zh" lang="zh" hidden>
  <header><div class="subtitle">第三次作业　开放式学习与原型验证</div>
  <h1>SkillPath 系统设计报告</h1><div class="links">
@@ -318,7 +334,7 @@
  <a href="03-Prototype-原型/README.md">运行指南</a>
  <a href="#demo">90 秒演示</a>
  </div></header>
- <nav aria-label="目录"><a href="#zh-s1"><span>01</span>设计总结</a><a href="#zh-s2"><span>02</span>细化设计与关键决策</a><a href="#zh-s3"><span>03</span>可运行原型与概念验证</a><a href="#zh-s4"><span>04</span>概念验证与评估</a><a href="#zh-s5"><span>05</span>向生产系统推进的进度</a><a href="#zh-s6"><span>06</span>智能体开发反思</a><a href="#zh-s7"><span>07</span>未解决问题与风险</a><a href="#zh-s8"><span>08</span>AI 工具使用反思</a></nav>
+ <nav aria-label="目录"><a href="#zh-s1"><span>01</span>设计总结</a><a href="#zh-s2"><span>02</span>细化设计与关键决策</a><a href="#zh-s3"><span>03</span>可运行原型与概念验证</a><a href="#zh-s4"><span>04</span>概念验证与评估</a><a href="#zh-s5"><span>05</span>向生产系统推进的进度</a><a href="#zh-s6"><span>06</span>智能体开发反思</a><a href="#zh-s7"><span>07</span>未解决问题与风险</a><a href="#zh-s8"><span>08</span>AI 工具使用反思</a><a href="#zh-s9"><span>09</span>团队成员贡献</a></nav>
  <section id="zh-s1">
 <h2>1 设计总结</h2>
 <p>SkillPath 是一款面向大学生和其他自主学习者的个人学习管理 Web 应用。当课程、视频和教材散落在不同平台时，学习者往往很难判断从哪里开始、如何分配有限的时间，以及中断后该从哪一步继续。SkillPath 将学习目标、知识点、学习材料和个人日历联系起来，帮助学习者选择当下可以完成的任务，了解推荐理由，并根据实际进展调整下一步。当前系统以 Python 为主要学习领域，涵盖编程基础、办公自动化、数据分析和网络数据获取。</p>
@@ -611,6 +627,22 @@
 <tr><td>总用量（Token）</td><td class="num">4,991</td><td class="num">8,068</td></tr>
 </tbody></table></div>
 <p>两者通过校验的次数相同，满足任务要求的次数却不同。DeepSeek 在这组题上更常满足全部条件，Qwen 响应更快、用量更少。每题只测一次，首题还存在参数兼容问题。这组证据不足以判断长期稳定性或替代第二次报告提出的 50 组验证。我们保留本地规则和本人确认，模型只提供可选建议。</p>
+</section>
+<section id="zh-s9">
+<h2>9 团队成员贡献</h2>
+<p>梁瀚文和李佳雨各承担项目总工作量的 50%。梁瀚文侧重学习者如何选择目标、起点和材料，李佳雨侧重如何把选择落实到日历、练习和回顾中。两人共同负责各环节之间的衔接。</p>
+<h3>9.1 设计、开发与评估分工</h3>
+<div class="table" tabindex="0"><table><colgroup><col style="width:16%"><col style="width:42%"><col style="width:42%"></colgroup><thead>
+<tr><th>工作内容</th><th>梁瀚文（50%）</th><th>李佳雨（50%）</th></tr>
+</thead><tbody>
+<tr><td>系统设计</td><td>梳理探索、收藏和建立目标之间的关系。设计知识图谱中的前置关系、起点选择和材料筛选规则。</td><td>设计多目标共用的时间预算、任务状态和改期规则。明确哪些计划变更需要本人确认。</td></tr>
+<tr><td>原型开发</td><td>完善示例收藏、已会知识点选择和课程材料预览，使学习者可以先试学，再决定是否制订计划。</td><td>完善日历调整预览、练习草稿恢复和学习日志确认，使学习者可以中断练习并从原处继续。</td></tr>
+<tr><td>概念验证</td><td>核对收藏前后的目标和任务数量，检查知识标记对路线的影响，比较不同筛选条件下的章节和示例覆盖情况。</td><td>核对改期时锁定任务和共享时长的处理，检查续学位置与日志归属，比较模型建议满足业务条件的情况。</td></tr>
+<tr><td>整体方案</td><td>整理逻辑架构和设计变更，说明课程、技能和项目目标如何共用知识图谱与学习档案。</td><td>整理原型复现步骤、实验结果和试点计划，说明性能与恢复测试怎样影响上线顺序。</td></tr>
+</tbody></table></div>
+<h3>9.2 共同决策与交叉复核</h3>
+<p>两人共同核对了从试学到排程的完整流程。例如，收藏一个示例后，学习者下次登录仍应看到它，日历中却不应增加任务。这个场景把探索页的保存规则和排程服务的写入条件联系起来，也是第 4.1 节的验收依据。</p>
+<p>两人还共同评审了账号隔离、数据删除与备份恢复方案，复核实验结论并完成中英文报告。上述共同工作已计入各自的 50%。</p>
 </section></article>
 <section id="demo"><h2>One learning session · 一次学习体验</h2>
 <video controls preload="metadata" src="presentation/SkillPath-R5-demo.mp4"></video>
@@ -625,7 +657,7 @@ function select(language){
  for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.lang===language));
 }
 function onHash(){
- const m=location.hash.match(/^#(en|zh)(-s[1-8])?$/);
+ const m=location.hash.match(/^#(en|zh)(-s[1-9])?$/);
  if(m){select(m[1]);document.getElementById(m[0].slice(1)).scrollIntoView()}
 }
 for(const b of buttons)b.addEventListener('click',()=>{

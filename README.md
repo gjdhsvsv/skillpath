@@ -9,7 +9,7 @@ SkillPath 帮助自主学习者选择合适的课程、视频和教材，把多�
 | 中文 | [Word](Assignment3-R5/SkillPath-R5-ZH.docx) | [PDF](Assignment3-R5/SkillPath-R5-ZH.pdf) |
 | English | [Word](Assignment3-R5/SkillPath-R5.docx) | [PDF](Assignment3-R5/SkillPath-R5.pdf) |
 
-[报告与实验目录](Assignment3-R5/README.md) · [运行指南](Assignment3-R5/03-Prototype-原型/README.md) · [实验记录](Assignment3-R5/evidence/README.md) · [专项复验](Assignment3-R5/evidence/targeted-replay.md) · [课堂展示](Assignment3-R5/presentation/SkillPath-R5.pptx) · [90 秒演示](Assignment3-R5/presentation/SkillPath-R5-demo.mp4)
+[报告与实验目录](Assignment3-R5/README.md) · [团队成员贡献 / Team contributions](Assignment3-R5/09-Contributions-成员贡献.md) · [运行指南](Assignment3-R5/03-Prototype-原型/README.md) · [实验记录](Assignment3-R5/evidence/README.md) · [专项复验](Assignment3-R5/evidence/targeted-replay.md) · [课堂展示](Assignment3-R5/presentation/SkillPath-R5.pptx) · [90 秒演示](Assignment3-R5/presentation/SkillPath-R5-demo.mp4)
 
 报告介绍 SkillPath 从探索、目标规划到练习、续学与回顾的完整流程。第 2.4 节以第二次提交的设计报告为依据，说明 R5 如何支持开放式学习。根目录与精简源码包中的 472 个应用文件一致。请使用合成账号和本地演示数据。
 
