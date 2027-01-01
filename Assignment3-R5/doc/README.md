@@ -4,6 +4,10 @@ Start with Sections 2 and 3 of the [R5 report](../SkillPath-R5.pdf) for the subm
 
 Read the [development changes](Development-Changes.md) for the response to classroom feedback, what changed since Part II and how to repeat the checks. The [file catalogue](catalogue.csv) lists each source, its stage and SHA-256 digest. It excludes itself.
 
+## Optimisation plan and independent acceptance
+
+Follow the [optimisation record](optimization/README.md) from the [original plan](optimization/01-plan/plan-original.md) through [S0–S7](optimization/stages.md) and [R1–R5](optimization/rounds.md). The English guides explain how to interpret the original tracking sheets and the decisions that superseded the first draft.
+
 ## Report figures
 
 | Report page | Editable source | What the figure explains |

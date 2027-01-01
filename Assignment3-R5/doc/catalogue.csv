@@ -11,7 +11,7 @@ Engineering record,7dddad4,09-ui-design.md,docs/09-ui-design.md,MD,62ca2e687ee53
 Engineering record,7dddad4,10-test-plan.md,docs/10-test-plan.md,MD,2aa219eb49c33dd3c519cbbd5becc729afe5b9f18287533351f1c47662cdcf0a
 Engineering record,7dddad4,11-deployment.md,docs/11-deployment.md,MD,8ad6a825aba2abd7fd48ff6e2388ffc73df69db5a038fa7944a2e1355b929426
 Engineering record,7dddad4,12-roadmap.md,docs/12-roadmap.md,MD,87c45aa936ccdd1f9fe72cce697040557c64d95ae3bdc259ea2810a8e46d9282
-R5 report,Final,Development-Changes.md,Current submission,MD,6d38de8924abccc345fc1260a264a9e76577bdafa17fc4f869dbd31ea27a30f4
+R5 report,Final,Development-Changes.md,Current submission,MD,075ffc6ec11ac68872edb8b711560fba1e3a51a7caafbd978beaeb0a163c0f48
 Engineering record,7dddad4,diagrams/01-system-context.svg,docs/diagrams/01-system-context.svg,SVG,8d29dafba1b2f17fe25000ccc63b3d0497a4500c0a0d3d70564c6a5f8760d9fe
 Engineering record,7dddad4,diagrams/02-use-cases.svg,docs/diagrams/02-use-cases.svg,SVG,b20bd86ba3081e6dab90177fbe5aa972374d6ba03e4317868e3d830a1d4ef566
 Engineering record,7dddad4,diagrams/03-learning-flow.svg,docs/diagrams/03-learning-flow.svg,SVG,0293af5fb5c342929ef0691ecbc15dd9e34b202a384aa67c6de02dccc6520a52
@@ -83,7 +83,45 @@ Engineering record,7dddad4,m6-model-comparison.md,docs/m6-model-comparison.md,MD
 Engineering record,7dddad4,m6-operations.md,docs/m6-operations.md,MD,02d2522b7a5e6fb917bb3266511fcc76a0f4d4ffe5545e696beb5b82b2e00c0c
 Engineering record,7dddad4,m6-performance.md,docs/m6-performance.md,MD,18f18b663bad3d3cdaa6c6c9deb8f3785d953463c0693225c648f4415f951f3b
 Engineering record,7dddad4,m6-verification.md,docs/m6-verification.md,MD,ab38dbe1ac5618290fa8754cbe98fe0c712ac8ee71083d8da54c5f9a93099d3e
-R5 report,Final,README.md,Current submission,MD,1d1709dff5769dc9073ddd92a1555d1249ed171c4d4ce1a346369fad78b66f5a
+S0 planning,Original,optimization/01-plan/acceptance-tracker.xlsx,SkillPath-验收跟踪表.xlsx,XLSX,475b250cdf4c228e3683c3751ed4a7731f0f8a8f35741b5b3ef6de2e5654a68c
+S0 planning,Edited references,optimization/01-plan/content-review.md,SkillPath-S0-04-内容评审与建议.md,MD,6a663e449be1617de29c057d47339d31b08a15e5896e8c50cc565a0cd48e7732
+S0 planning,Original,optimization/01-plan/experience-baseline.xlsx,SkillPath-S0-02-体验基线与复测表.xlsx,XLSX,56cbb285d300c363820a9c7780b4db1c574a4855cf3f7d19e84f123c40b30330
+S0 planning,Edited references,optimization/01-plan/interfaces-rev2.md,04-接口与兼容交接.md,MD,04cbb6f92c0181e25b5c22c174fa347836abf535923d9c75f22d97b3042c84cd
+S0 planning,Original,optimization/01-plan/plan-original.md,SkillPath-优化实施与验收计划.md,MD,1d0282acaae13af67c9dc8c9ab287aebe9dc86198e1eedb25c80d05d1e956fa2
+S0 planning,Original,optimization/01-plan/requirements-matrix.xlsx,SkillPath-S0-需求追踪矩阵.xlsx,XLSX,983b254668d76be9b30c67a79b68f53d765d873f73dd6e29ef3af02ec0372851
+S0 planning,Edited references,optimization/01-plan/requirements-original.md,SkillPath-S0-需求与业务规则评审.md,MD,e78fb6389a7bc5f401039bfeb53fda82548bfc48a6c2e0aada525f6c855e4a15
+S0 planning,Original,optimization/01-plan/revision-checks.csv,06-复验与认领.csv,CSV,edfa1e7b1be9c23f6069f5c4138760c1631c09bfef0ad5ff2639d0ff4ba9489f
+S0 planning,Edited references,optimization/01-plan/rules-rev2.md,03-业务规则与替代断言.md,MD,d7cd58245d9ffb722dd7e3ede01497befd50dbb4d716a322a23a1e81c217cd46
+S0-S7 acceptance,Edited references,optimization/02-stages/pre-S4.md,S4前调整-功能验收/验收结论.md,MD,c89cc1b48fbf9816e6e2c7328498244522d529178e89da4aa5bd927e9916f746
+S0-S7 acceptance,Original,optimization/02-stages/S0-decisions.md,决策记录.md,MD,2f60a7481de2d1eff1422bf4071b6b837122b100151a63bc8c2924dd134fd950
+S0-S7 acceptance,Edited references,optimization/02-stages/S0-retest.md,独立复验记录.md,MD,27ffc3e6d1728697c6bc0f70aee09ee48b77edc0aa278e068ddf6df9ee53287e
+S0-S7 acceptance,Edited references,optimization/02-stages/S0-rev1-retest.md,独立复验记录.md,MD,9b4c08a5085d02ec91243c22286356bbf2a3d77bfbc9cb895b45e102647a2917
+S0-S7 acceptance,Edited references,optimization/02-stages/S0-review.md,SkillPath-S0-独立验收.md,MD,ecefaffd1d467e07e5e445170691b7f5e4affe3e31ceb535c81f7b0776ccb81e
+S0-S7 acceptance,Edited references,optimization/02-stages/S0.md,S0-功能验收/验收结论.md,MD,fd602b87e7a2e67cfd8878e3c83430862e979b3688893555f26d4057ce632970
+S0-S7 acceptance,Edited references,optimization/02-stages/S1.md,S1-功能验收/验收结论.md,MD,3dec4d00be6f9d2bc61d02827af8e4fd321ad517faeb5f4a9cd6573bad002284
+S0-S7 acceptance,Edited references,optimization/02-stages/S2.md,S2-功能验收/验收结论.md,MD,c77b1e3fd258ee367916fb1c1baaec49de372d4998063ed01b1deb3133c3a5f4
+S0-S7 acceptance,Edited references,optimization/02-stages/S3.md,S3-功能验收/验收结论.md,MD,bc6014dcfe4034401ca8747dec34ce64b37086003b34e0f1cfaa2f9778e1b193
+S0-S7 acceptance,Edited references,optimization/02-stages/S4.md,S4-功能验收/验收结论.md,MD,01d6b71fa4283f056b730995bf403fa28c786987011fab30ae558d02e02fca33
+S0-S7 acceptance,Edited references,optimization/02-stages/S5.md,S5-功能验收/验收结论.md,MD,494d6fcb13391ab26a719f8c5f752390670ced536da8792e410b95146c7127b3
+S0-S7 acceptance,Edited references,optimization/02-stages/S6.md,S6-功能验收/验收结论.md,MD,96472882ff40a5320864933452a361707c0efc3ae8c67e17e036534c85f8f026
+S0-S7 acceptance,Edited references,optimization/02-stages/S7.md,S7-功能验收/验收结论.md,MD,6d46164df068b47d36cda912f372be505af7d8234eefe77e8d08d92ea16252c6
+Retrospective,Original,optimization/03-reviews/48-checks.md,48项逐项复盘.md,MD,da7eb855122dbbbb817479b36111e2cd8a83c67b1820442f620ac7fa9be0fa59
+Retrospective,Edited references,optimization/03-reviews/before-S4.md,SkillPath-S4前用户体验优化建议.md,MD,ea177b18076e6893765df71871f134fafce50cff215790254386d8622c983861
+Retrospective,Edited references,optimization/03-reviews/S0-S3-items.md,S0至S3逐项复盘.md,MD,79704ad9bcfbfbca8f0f77087455c2df74d3e9a4a1189806d907d04056d60ae1
+Retrospective,Edited references,optimization/03-reviews/S0-S3.md,SkillPath-S0至S3优化验收复盘.md,MD,86e4656d7f6df9f4a8aca5b5451481eca92dc500133929bd9b17f2e5671a28cc
+Retrospective,Edited references,optimization/03-reviews/S0-S7.md,SkillPath-S0至S7全面复盘与优化建议.md,MD,8f8fb5948e7284631da71bef57065c640b54a7084b80a972e91165eddcae236c
+Retrospective,Edited references,optimization/03-reviews/S4-S7.md,SkillPath-S4至S7独立验收汇总.md,MD,ba9d592a6d89712ef88e608b606abd8b96d2850e5bbb249aabcb927a402fb3e3
+R1-R5 acceptance,Edited references,optimization/04-rounds/R1.md,R1/验收结论.md,MD,7c9e700a2d877365d6898bfbb5d2ff14f09b1d39ffdc716857bda56c70c8b6fd
+R1-R5 acceptance,Edited references,optimization/04-rounds/R2.md,R2/验收结论.md,MD,78b0094098dcddcf69edd41b12d7bb501954e7629ce57b62a3493559c288ef89
+R1-R5 acceptance,Edited references,optimization/04-rounds/R3.md,R3/验收结论.md,MD,7689f958fb2c65d8c5c333200190d3421381f48061a35466a99124af8dcbf374
+R1-R5 acceptance,Edited references,optimization/04-rounds/R4.md,R4/验收结论.md,MD,47f57360f925d92fedcf542f46d20b6e3379444891b23439356d96df8977d0dd
+R1-R5 acceptance,Edited references,optimization/04-rounds/R5.md,R5/验收结论.md,MD,31246a1e6514a1da94e326517c63634a4ba0bc9ec93059a964282f10d88a26ac
+R1-R5 acceptance,Edited references,optimization/04-rounds/summary.md,总览.md,MD,cda2c582749042fb4efa06b3ed0177f01b35bd9e1499b886f35c14f8daa4ca25
+Optimisation guide,Submission,optimization/plan.md,English guide,MD,5048c9ccf120859ede139b5c9c360dee9f5e7cda9632bc839d15bfb50554bffb
+Optimisation guide,Submission,optimization/README.md,English guide,MD,15cb24a76c17d5e5e5542f5530417136aac8824c4d046b380be16aba9be997f2
+Optimisation guide,Submission,optimization/rounds.md,English guide,MD,93e885d8f7734552ba3ac5bee89b5b28358518bfc9b0cf72f7ac5d65eba410bc
+Optimisation guide,Submission,optimization/stages.md,English guide,MD,1bada6fed8a17a3d9dd89db326ecf4ef3ee844c8efac7cf17b2cafa041fc4912
+R5 report,Final,README.md,Current submission,MD,0373f0ca2215a4d4e7e45d8dfd2139d4783835c0b5483bddd1374a009706615d
 R5 report,Final,report-figures/G01-logical.svg,"Report, page 3",SVG,0bfeb9da4f2aaeb79e8d3acce7f6ddbc37421f5ad3bb8d12c94b7ec42168ff15
 R5 report,Final,report-figures/G02-deployment.svg,"Report, page 4",SVG,1c7ceb84be75cd0bfd85be7ba2c3a6ca486d530903dd413c22e790bc248d0553
 R5 report,Final,report-figures/G03-technology.svg,"Report, page 5",SVG,12e62da331d68d89763fd48ba8d1a94527dd904f940a79f9b908a7e335f473a8

@@ -11,6 +11,7 @@ SkillPath helps learners turn an interest into a concrete task, share a weekly s
 | [System design report](SkillPath-R5.pdf) | The 18-page report covers all nine assessment items. Page 6 compares R5 with Part II and addresses feedback from class. Page 10 reports the checks. Page 18 records contributions. |
 | [Development changes](doc/Development-Changes.md) | Three instructor comments, the choices they affected and the tests we ran. |
 | [Design documents and editable sources](doc/README.md) | English report source, three final architecture diagrams, the engineering records and an indexed collection of earlier drawings. The original engineering records retain their Chinese terminology. |
+| [Optimisation plan and independent reviews](doc/optimization/README.md) | Original plan, revised rules, 48 review items, stage decisions and the five follow-up rounds. |
 | [Runnable prototype](prototype/README.md) | Source, checksums, a Windows setup guide and two synthetic accounts. |
 | [Evaluation evidence](evidence/README.md) | Experiments E1–E8, sample workbooks, a targeted replay and [15 classroom feedback checks](evidence/feedback-results.json). |
 

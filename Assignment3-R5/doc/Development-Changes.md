@@ -4,6 +4,8 @@
 
 The Part II submission of 20 November 2026 described a planner built around a 24-topic Python course. The final R5 design also supports someone who knows what they want to accomplish but cannot name the skill or estimate how long it will take. The comparison below uses the submitted Part II report as the baseline and the packaged R5 application as the endpoint.
 
+The [optimisation archive](optimization/README.md) links the plan, its revisions, the [48-item review](optimization/03-reviews/48-checks.md) and the [five follow-up decisions](optimization/rounds.md). A stage sign-off applies to its stated environment and scope.
+
 ## Classroom feedback and the response in R5
 
 The instructor raised three concerns. We summarise them here, then identify an observable decision for each. We checked the final implementation against these concerns using synthetic accounts. The checks establish what the system allows. They leave open how easily learners discover the options.
