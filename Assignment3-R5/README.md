@@ -1,33 +1,35 @@
-# SkillPath R5 · 从一个月报问题开始
+# SkillPath · Assignment 3 · R5
 
-**System Analysis and Design · Assignment 3 · Design refinement and implementation**
+SkillPath lets learners try a task, choose a starting point and plan several goals around the same available time. They can change materials, resume practice and review their progress. The report follows these decisions through the design, implementation and evaluation.
 
-Two shops report ¥250. A learner’s spreadsheet shows ¥200. Before she commits to a course, can she try an approach, keep her work and pick up where she left off?
+学习者可以先体验一项任务，再决定从哪里开始。多个目标共用一份时间预算，练习途中可以换材料、保留草稿、继续学习并回顾进度。报告围绕这些选择介绍系统设计、原型实现及验证结果。
 
-**[Open the offline reader · 离线阅读入口](index.html)**  ·  [Editable report · Word 报告](SkillPath-R5.docx)  ·  [Illustrated report · 英文报告](SkillPath-R5.pdf)  ·  [Summary · 独立摘要](01-Summary-总结.md)  ·  [Run locally · 本机复现](03-Prototype-原型/README.md)
+| Edition / 版本 | Word | PDF |
+| --- | --- | --- |
+| English | [Editable report](SkillPath-R5.docx) | [Read online](SkillPath-R5.pdf) |
+| 中文 | [可编辑报告](SkillPath-R5-ZH.docx) | [在线阅读](SkillPath-R5-ZH.pdf) |
 
-[Class slides · 课堂展示](presentation/SkillPath-R5.pptx)  ·  [Silent demonstration · 英文字幕演示](presentation/SkillPath-R5-demo.mp4)
+For offline reading, extract the complete folder and open [index.html](index.html). 解压整个目录后打开双语阅读页即可切换语言。指向仓库代码的链接需要联网。
 
-The nine-slide presentation pauses after slide 2 for a 90-second silent demonstration with English captions. The sequence uses actual screenshots from synthetic test sessions.
+## Chapters · 报告章节
 
-## Reading guide · 阅读导航
+| § | English | 中文 |
+| --- | --- | --- |
+| 1 | [Design summary](01-Summary-总结.md) | [设计总结](01-Summary-总结.md) |
+| 2 | [Refined design and key decisions](02-Design-设计/README.md) | [细化设计与关键决策](02-Design-设计/README.md) |
+| 3 | [Working prototype and proof of concept](03-Prototype-原型/report.md) | [可运行原型与概念验证](03-Prototype-原型/report.md) |
+| 4 | [Proof-of-concept evaluation](04-Evaluation-实验.md) | [概念验证与评估](04-Evaluation-实验.md) |
+| 5 | [Progress towards production](05-Roadmap-路线.md) | [向生产系统推进的进度](05-Roadmap-路线.md) |
+| 6 | [Reflection on agentic development](06-Agentic-迭代.md) | [智能体开发反思](06-Agentic-迭代.md) |
+| 7 | [Open questions and risks](07-Risks-边界.md) | [未解决问题与风险](07-Risks-边界.md) |
+| 8 | [Critical reflection on AI tools](08-AI-工具.md) | [AI 工具使用反思](08-AI-工具.md) |
 
-| In the report | Companion files | What to look for |
-|---|---|---|
-| 01 · p. 1 | [Summary · 项目摘要](01-Summary-总结.md) | How a missing ¥50 led us to rethink a learning route. |
-| 02 · pp. 2–5 | [Design and change log · 架构与演进](02-Design-设计/README.md) | Editable [logical](02-Design-设计/logical.svg), [deployment](02-Design-设计/deployment.svg) and [technology](02-Design-设计/technology.svg) diagrams. |
-| 03 · p. 6 | [Prototype · 源码与运行](03-Prototype-原型/README.md) | Local demo, two synthetic accounts, server-selected pilot and [course source](03-Prototype-原型/SkillPath-R5-source.zip). |
-| 04 · pp. 7–8 | [PoC evaluation · 实验](04-Evaluation-实验.md) | Five questions about materials, learning continuity, latency and recovery. |
-| 05 · p. 9 | [Production roadmap · 工程路线](05-Roadmap-路线.md) | What works locally and the next engineering experiments. |
-| 06 · p. 10 | [Agentic development · 智能体迭代](06-Agentic-迭代.md) | How legacy requests and a real restore challenged generated code. |
-| 07 · p. 11 | [Open issues and risks · 工程边界](07-Risks-边界.md) | Preserving a deletion decision, delivering files and interpreting coverage. |
-| 08 · p. 12 | [AI tools · 工具反思](08-AI-工具.md) | Design dialogue, coding assistance and the optional product model. |
+## Reproduction and evidence · 复现与证据
 
-## Which version? · 版本依据
-
-**Part II** is the [working V1.0 prototype](evidence/part-ii.md) handed over on `dev-v2` at `b2690d6`. Its Vue, FastAPI and PostgreSQL application already supported route previews, multiple goals, shared tasks, timers and saved positions.
-
-**Part III** follows that prototype through S0–S7 and five refinement rounds. Use the included R5 snapshot for this demonstration. The [assignment3-r5 branch](https://github.com/gjdhsvsv/skillpath/tree/assignment3-r5) contains the application at its root and the submission in `Assignment3-R5/`. The [source note](03-Prototype-原型/README.md) explains the single personal-path substitution in the course copy. Application measurements describe the evaluated local build. The learner in the report is fictional. No participant study or public deployment is claimed.
+- [Run guide / 本地启动](03-Prototype-原型/README.md) · [Source archive / 源码包](03-Prototype-原型/SkillPath-R5-source.zip) · [Repository / 项目分支](https://github.com/gjdhsvsv/skillpath/tree/assignment3-r5)
+- [Part II design comparison / 第二次提交至 R5 的设计变更](evidence/part-ii.md) · [Implementation iterations / 开发迭代](evidence/iterations.md)
+- [Experiments E1–E8 / 原始实验](evidence/README.md) · [Targeted replay / 190 个用例专项复验](evidence/targeted-replay.md) · [Practice data / 合成练习数据](evidence/SkillPath-R5-samples.zip)
+- [Classroom slides / 课堂展示](presentation/SkillPath-R5.pptx) · [90-second example / 单一场景演示](presentation/SkillPath-R5-demo.mp4)
 
 ## Try it offline · 离线复核
 

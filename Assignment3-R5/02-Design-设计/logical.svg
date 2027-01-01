@@ -1,59 +1,49 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="587" viewBox="0 0 1080 587" role="img" aria-labelledby="logicalTitle logicalDesc">
-<title id="logicalTitle">What each learner action changes</title><desc id="logicalDesc">A preview may be saved or confirmed. Learning separates the active return point from browsing and records shared time separately from task marks.</desc>
-<defs><marker id="logicalEnd" viewBox="0 0 10 10" refX="8.6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#527675"/></marker></defs>
-<rect width="1080" height="587" fill="#F3F6F3" rx="16"/>
-<text x="26" y="38" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="700" fill="#126558" text-anchor="start" letter-spacing="1.8">01    EXPLORE</text>
-<text x="388" y="38" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="700" fill="#126558" text-anchor="start" letter-spacing="1.8">02    DECIDE</text>
-<text x="749" y="38" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="700" fill="#126558" text-anchor="start" letter-spacing="1.8">03    LEARN</text>
-<rect x="25" y="55" width="306" height="110" rx="12" fill="#FFFFFF" stroke="#B3C5C1" stroke-width="1.6"/>
-<text x="46" y="90" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700" fill="#143938" text-anchor="start" letter-spacing="0">Try a case</text>
-<text x="46" y="123" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">Append, match or group?</text>
-<text x="46" y="151" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">Inspect the output first.</text>
-<rect x="387" y="55" width="306" height="110" rx="12" fill="#FFFFFF" stroke="#B3C5C1" stroke-width="1.6"/>
-<text x="408" y="90" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700" fill="#143938" text-anchor="start" letter-spacing="0">Preview a route</text>
-<text x="408" y="123" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">Choose a start, filters</text>
-<text x="408" y="151" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">and material.</text>
-<rect x="749" y="55" width="306" height="110" rx="12" fill="#143938" stroke="#143938" stroke-width="1.6"/>
-<text x="770" y="90" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700" fill="#FFFFFF" text-anchor="start" letter-spacing="0">Open the lesson</text>
-<text x="770" y="123" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#DDFAED" text-anchor="start" letter-spacing="0">Use a chapter or example.</text>
-<text x="770" y="151" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#DDFAED" text-anchor="start" letter-spacing="0">Practise if useful.</text>
-<path d="M331 110 H384" fill="none" stroke="#527675" stroke-width="2.6" marker-end="url(#logicalEnd)"/>
-<path d="M693 110 H746" fill="none" stroke="#527675" stroke-width="2.6" marker-end="url(#logicalEnd)"/>
-<path d="M178 165 V216" fill="none" stroke="#527675" stroke-width="2.6" marker-end="url(#logicalEnd)"/>
-<path d="M540 165 V216" fill="none" stroke="#527675" stroke-width="2.6" marker-end="url(#logicalEnd)"/>
-<path d="M902 165 V216" fill="none" stroke="#527675" stroke-width="2.6" marker-end="url(#logicalEnd)"/>
-<rect x="25" y="219" width="306" height="110" rx="12" fill="#E6EFF8" stroke="#ADC2D8" stroke-width="1.6"/>
-<text x="46" y="254" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700" fill="#315779" text-anchor="start" letter-spacing="0">Bookmark</text>
-<text x="46" y="287" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">Keep a case to revisit.</text>
-<text x="46" y="315" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">No task is created.</text>
-<rect x="387" y="219" width="306" height="110" rx="12" fill="#E6EFF8" stroke="#ADC2D8" stroke-width="1.6"/>
-<text x="408" y="254" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700" fill="#315779" text-anchor="start" letter-spacing="0">Save for later</text>
-<text x="408" y="287" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">Keep a private draft or</text>
-<text x="408" y="315" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">an unplanned goal.</text>
-<rect x="749" y="219" width="306" height="110" rx="12" fill="#DFF1E9" stroke="#9BCDBE" stroke-width="1.6"/>
-<text x="770" y="254" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700" fill="#126558" text-anchor="start" letter-spacing="0">Save or continue</text>
-<text x="770" y="287" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">Keep the chosen group.</text>
-<text x="770" y="315" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">Resume from home.</text>
-<text x="721" y="91" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="700" fill="#126558" text-anchor="middle" letter-spacing="0">✓</text>
-<text x="26" y="384" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="700" fill="#126558" text-anchor="start" letter-spacing="1.8">INDEPENDENT EFFECTS OF A LESSON</text>
-<text x="1053" y="383" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="700" fill="#126558" text-anchor="end" letter-spacing="0">✓   Confirm route</text>
-<path d="M1055 111 H1068 V401 H181" fill="none" stroke="#527675" stroke-width="2.6"/>
-<path d="M181 401 V430" fill="none" stroke="#527675" stroke-width="2.6" marker-end="url(#logicalEnd)"/>
-<path d="M540 401 V430" fill="none" stroke="#527675" stroke-width="2.6" marker-end="url(#logicalEnd)"/>
-<path d="M902 401 V430" fill="none" stroke="#527675" stroke-width="2.6" marker-end="url(#logicalEnd)"/>
-<rect x="25" y="433" width="306" height="128" rx="12" fill="#FFFFFF" stroke="#B3C5C1" stroke-width="1.6"/>
-<text x="46" y="468" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700" fill="#143938" text-anchor="start" letter-spacing="0">Browse</text>
-<text x="46" y="501" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">An optional recent view</text>
-<text x="46" y="529" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">keeps the active return</text>
-<text x="46" y="557" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">point unchanged.</text>
-<rect x="387" y="433" width="306" height="128" rx="12" fill="#FDECD8" stroke="#E8B88D" stroke-width="1.6"/>
-<text x="408" y="468" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700" fill="#9F430E" text-anchor="start" letter-spacing="0">Record time</text>
-<text x="408" y="501" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">One 900-second event</text>
-<text x="408" y="529" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">can link to two goals.</text>
-<text x="408" y="557" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">Review totals count it once.</text>
-<rect x="749" y="433" width="306" height="128" rx="12" fill="#FFFFFF" stroke="#B3C5C1" stroke-width="1.6"/>
-<text x="770" y="468" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700" fill="#143938" text-anchor="start" letter-spacing="0">Mark a task</text>
-<text x="770" y="501" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">Tick the monthly goal.</text>
-<text x="770" y="529" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">The analysis goal keeps</text>
-<text x="770" y="557" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">its own state.</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="610" viewBox="0 0 1100 610" font-family="Segoe UI, Arial, sans-serif"><rect width="100%" height="100%" fill="white"/><defs>
+<marker id="ab" viewBox="0 0 11 11" refX="10" refY="5.5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L11 5.5L0 11z" fill="#23588f"/></marker>
+<marker id="ag" viewBox="0 0 11 11" refX="10" refY="5.5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L11 5.5L0 11z" fill="#087565"/></marker>
+<marker id="ap" viewBox="0 0 11 11" refX="10" refY="5.5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L11 5.5L0 11z" fill="#693f9e"/></marker>
+<marker id="an" viewBox="0 0 11 11" refX="10" refY="5.5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L11 5.5L0 11z" fill="#bbcddc"/></marker>
+</defs>
+<rect x="10" y="10" width="320" height="139" rx="10" stroke="#23588f" fill="#ecf4fe" stroke-width="1.7" />
+<text x="170.0" y="55.0" data-max="304" font-size="24" text-anchor="middle" font-weight="700" fill="#23588f">Learner</text>
+<text x="170.0" y="90.0" data-max="306" font-size="21" text-anchor="middle" font-weight="400" fill="#455f75">Describe interests, skills</text>
+<text x="170.0" y="120.0" data-max="306" font-size="21" text-anchor="middle" font-weight="400" fill="#455f75">and time available.</text>
+<rect x="390" y="10" width="320" height="139" rx="10" stroke="#23588f" fill="#ecf4fe" stroke-width="1.7" />
+<text x="550.0" y="55.0" data-max="304" font-size="24" text-anchor="middle" font-weight="700" fill="#23588f">Discovery and goals</text>
+<text x="550.0" y="90.0" data-max="306" font-size="21" text-anchor="middle" font-weight="400" fill="#455f75">Try examples or set a goal.</text>
+<text x="550.0" y="120.0" data-max="306" font-size="21" text-anchor="middle" font-weight="400" fill="#455f75">Define a desired outcome.</text>
+<rect x="770" y="10" width="320" height="139" rx="10" stroke="#23588f" fill="#ecf4fe" stroke-width="1.7" />
+<text x="930.0" y="55.0" data-max="304" font-size="24" text-anchor="middle" font-weight="700" fill="#23588f">Topic map and resources</text>
+<text x="930.0" y="90.0" data-max="306" font-size="21" text-anchor="middle" font-weight="400" fill="#455f75">Check skills and prerequisites.</text>
+<text x="930.0" y="120.0" data-max="306" font-size="21" text-anchor="middle" font-weight="400" fill="#455f75">Match chapters and flag gaps.</text>
+<path d="M330 80H388" fill="none" stroke="#23588f" stroke-width="2"  marker-end="url(#ab)"/>
+<path d="M710 80H768" fill="none" stroke="#23588f" stroke-width="2"  marker-end="url(#ab)"/>
+<path d="M930 149V224" fill="none" stroke="#23588f" stroke-width="2"  marker-end="url(#ab)"/>
+<text x="911" y="195" data-max="214" font-size="20" text-anchor="end" font-weight="400" fill="#23588f">Starting point</text>
+<rect x="10" y="226" width="320" height="139" rx="10" stroke="#087565" fill="#eaf7f3" stroke-width="1.7" />
+<text x="170.0" y="271.0" data-max="304" font-size="24" text-anchor="middle" font-weight="700" fill="#087565">Review and adjustment</text>
+<text x="170.0" y="306.0" data-max="306" font-size="21" text-anchor="middle" font-weight="400" fill="#455f75">Review notes and difficulties.</text>
+<text x="170.0" y="336.0" data-max="306" font-size="21" text-anchor="middle" font-weight="400" fill="#455f75">Confirm proposed changes.</text>
+<rect x="390" y="226" width="320" height="139" rx="10" stroke="#087565" fill="#eaf7f3" stroke-width="1.7" />
+<text x="550.0" y="271.0" data-max="304" font-size="24" text-anchor="middle" font-weight="700" fill="#087565">Study and practice</text>
+<text x="550.0" y="306.0" data-max="306" font-size="21" text-anchor="middle" font-weight="400" fill="#455f75">Keep drafts and resume work.</text>
+<text x="550.0" y="336.0" data-max="306" font-size="21" text-anchor="middle" font-weight="400" fill="#455f75">Log time and mark tasks.</text>
+<rect x="770" y="226" width="320" height="139" rx="10" stroke="#087565" fill="#eaf7f3" stroke-width="1.7" />
+<text x="930.0" y="271.0" data-max="304" font-size="24" text-anchor="middle" font-weight="700" fill="#087565">Routes and calendar</text>
+<text x="930.0" y="306.0" data-max="306" font-size="21" text-anchor="middle" font-weight="400" fill="#455f75">Choose steps for each goal.</text>
+<text x="930.0" y="336.0" data-max="306" font-size="21" text-anchor="middle" font-weight="400" fill="#455f75">Plan across goals if needed.</text>
+<path d="M770 296H712" fill="none" stroke="#087565" stroke-width="2"  marker-end="url(#ag)"/>
+<path d="M390 296H332" fill="none" stroke="#087565" stroke-width="2"  marker-end="url(#ag)"/>
+<path d="M170 226V151" fill="none" stroke="#087565" stroke-width="2"  marker-end="url(#ag)"/>
+<text x="188" y="195" data-max="355" font-size="20" text-anchor="start" font-weight="400" fill="#087565">Feedback and next steps</text>
+<rect x="10" y="390" width="1080" height="210" rx="10" stroke="#bbcddc" fill="#f3f7fa" stroke-width="1.7" />
+<text x="550" y="427" data-max="1000" font-size="24" text-anchor="middle" font-weight="700" fill="#23588f">Services shared across the learning cycle</text>
+<rect x="31" y="447" width="508" height="132" rx="10" stroke="#23588f" fill="#ecf4fe" stroke-width="1.7" />
+<text x="285.0" y="488.5" data-max="492" font-size="24" text-anchor="middle" font-weight="700" fill="#23588f">Accounts and data</text>
+<text x="285.0" y="523.5" data-max="494" font-size="21" text-anchor="middle" font-weight="400" fill="#455f75">Check identity, access and record ownership.</text>
+<text x="285.0" y="553.5" data-max="494" font-size="21" text-anchor="middle" font-weight="400" fill="#455f75">Manage profiles, exports and deletion requests.</text>
+<rect x="561" y="447" width="508" height="132" rx="10" stroke="#693f9e" fill="#f3eefb" stroke-width="1.7" />
+<text x="815.0" y="488.5" data-max="492" font-size="24" text-anchor="middle" font-weight="700" fill="#693f9e">Optional AI assistance</text>
+<text x="815.0" y="523.5" data-max="494" font-size="21" text-anchor="middle" font-weight="400" fill="#455f75">Interpret goals or difficulties with permission.</text>
+<text x="815.0" y="553.5" data-max="494" font-size="21" text-anchor="middle" font-weight="400" fill="#455f75">The learner decides which suggestions to use.</text>
 </svg>

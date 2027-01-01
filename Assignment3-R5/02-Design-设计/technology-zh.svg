@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="614" viewBox="0 0 1100 614" font-family="Microsoft YaHei, Segoe UI, Arial, sans-serif"><rect width="100%" height="100%" fill="white"/><defs>
+<marker id="ab" viewBox="0 0 11 11" refX="10" refY="5.5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L11 5.5L0 11z" fill="#23588f"/></marker>
+<marker id="ag" viewBox="0 0 11 11" refX="10" refY="5.5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L11 5.5L0 11z" fill="#087565"/></marker>
+<marker id="ap" viewBox="0 0 11 11" refX="10" refY="5.5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L11 5.5L0 11z" fill="#693f9e"/></marker>
+<marker id="an" viewBox="0 0 11 11" refX="10" refY="5.5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L11 5.5L0 11z" fill="#bbcddc"/></marker>
+</defs>
+<rect x="10" y="9" width="1080" height="84" rx="10" stroke="#23588f" fill="#ecf4fe" stroke-width="1.7" />
+<text x="550" y="43" data-max="1000" font-size="25" text-anchor="middle" font-weight="700" fill="#23588f">浏览器客户端</text>
+<text x="550" y="75" data-max="1000" font-size="21" text-anchor="middle" font-weight="400" fill="#455f75">Vue 3 与 TypeScript 构建界面，Vue Router 管理导航，Pinia 共享页面状态</text>
+<path d="M212 93V148" fill="none" stroke="#23588f" stroke-width="2"  marker-end="url(#ab)"/>
+<text x="232" y="129" data-max="551" font-size="20" text-anchor="start" font-weight="400" fill="#23588f">Axios 通过 HTTP 发送 JSON 请求</text>
+<rect x="10" y="150" width="722" height="292" rx="10" stroke="#bbcddc" fill="#f3f7fa" stroke-width="1.7" />
+<rect x="28" y="166" width="334" height="91" rx="10" stroke="#23588f" fill="#ecf4fe" stroke-width="1.7" />
+<text x="195.0" y="203.5" data-max="318" font-size="23" text-anchor="middle" font-weight="700" fill="#23588f">FastAPI 与 Pydantic</text>
+<text x="195.0" y="235.5" data-max="320" font-size="20" text-anchor="middle" font-weight="400" fill="#455f75">校验请求、身份与归属</text>
+<rect x="380" y="166" width="334" height="91" rx="10" stroke="#23588f" fill="#ecf4fe" stroke-width="1.7" />
+<text x="547.0" y="203.5" data-max="318" font-size="23" text-anchor="middle" font-weight="700" fill="#23588f">Python 后台进程</text>
+<text x="547.0" y="235.5" data-max="320" font-size="20" text-anchor="middle" font-weight="400" fill="#455f75">领取作业，执行维护</text>
+<path d="M195 257V292" fill="none" stroke="#23588f" stroke-width="2"  marker-end="url(#ab)"/>
+<path d="M547 257V292" fill="none" stroke="#23588f" stroke-width="2"  marker-end="url(#ab)"/>
+<rect x="28" y="294" width="686" height="130" rx="10" stroke="#23588f" fill="#ecf4fe" stroke-width="1.7" />
+<text x="371.0" y="334.5" data-max="670" font-size="24" text-anchor="middle" font-weight="700" fill="#23588f">共用应用服务与业务规则</text>
+<text x="371.0" y="369.5" data-max="672" font-size="21" text-anchor="middle" font-weight="400" fill="#455f75">规划路线、匹配资料、排程、记录与检索学习活动</text>
+<text x="371.0" y="399.5" data-max="672" font-size="21" text-anchor="middle" font-weight="400" fill="#455f75">校验权限、候选建议、请求重试与数据版本</text>
+<rect x="809" y="150" width="281" height="292" rx="10" stroke="#693f9e" fill="#f3eefb" stroke-width="1.7" stroke-dasharray="7 6"/>
+<text x="949" y="193" data-max="263" font-size="23" text-anchor="middle" font-weight="700" fill="#693f9e">可选模型适配器</text>
+<text x="949" y="238" data-max="263" font-size="20" text-anchor="middle" font-weight="400" fill="#455f75">核对授权与额度</text>
+<text x="949" y="272" data-max="263" font-size="20" text-anchor="middle" font-weight="400" fill="#455f75">请求模型建议</text>
+<text x="949" y="306" data-max="263" font-size="20" text-anchor="middle" font-weight="400" fill="#455f75">校验返回内容</text>
+<path d="M838 338H1061" stroke="#c6b9dd" stroke-width="1.7"/>
+<text x="949" y="378" data-max="260" font-size="20" text-anchor="middle" font-weight="700" fill="#693f9e">模型停用时</text>
+<text x="949" y="410" data-max="260" font-size="20" text-anchor="middle" font-weight="700" fill="#693f9e">沿用本地规则</text>
+<path d="M714 353H807" fill="none" stroke="#693f9e" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#ap)"/>
+<path d="M809 386H716" fill="none" stroke="#693f9e" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#ap)"/>
+<path d="M370 442V507" fill="none" stroke="#087565" stroke-width="2"  marker-end="url(#ag)"/>
+<text x="352" y="482" data-max="330" font-size="20" text-anchor="end" font-weight="400" fill="#087565">SQLAlchemy 2 + psycopg 3</text>
+<text x="390" y="482" data-max="668" font-size="20" text-anchor="start" font-weight="400" fill="#087565">同一事务内保存业务记录与请求回执</text>
+<rect x="10" y="509" width="1080" height="95" rx="10" stroke="#087565" fill="#eaf7f3" stroke-width="1.7" />
+<text x="550" y="548" data-max="1000" font-size="24" text-anchor="middle" font-weight="700" fill="#087565">PostgreSQL 17 持久化存储与 Alembic 版本迁移</text>
+<text x="550" y="582" data-max="1000" font-size="21" text-anchor="middle" font-weight="400" fill="#455f75">账户与权限、知识关系与材料、计划与活动、练习草稿、作业和请求回执</text>
+</svg>

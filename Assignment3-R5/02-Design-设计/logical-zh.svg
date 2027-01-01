@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="610" viewBox="0 0 1100 610" font-family="Microsoft YaHei, Segoe UI, Arial, sans-serif"><rect width="100%" height="100%" fill="white"/><defs>
+<marker id="ab" viewBox="0 0 11 11" refX="10" refY="5.5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L11 5.5L0 11z" fill="#23588f"/></marker>
+<marker id="ag" viewBox="0 0 11 11" refX="10" refY="5.5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L11 5.5L0 11z" fill="#087565"/></marker>
+<marker id="ap" viewBox="0 0 11 11" refX="10" refY="5.5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L11 5.5L0 11z" fill="#693f9e"/></marker>
+<marker id="an" viewBox="0 0 11 11" refX="10" refY="5.5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L11 5.5L0 11z" fill="#bbcddc"/></marker>
+</defs>
+<rect x="10" y="10" width="320" height="139" rx="10" stroke="#23588f" fill="#ecf4fe" stroke-width="1.7" />
+<text x="170.0" y="55.0" data-max="304" font-size="24" text-anchor="middle" font-weight="700" fill="#23588f">学习者</text>
+<text x="170.0" y="90.0" data-max="306" font-size="21" text-anchor="middle" font-weight="400" fill="#455f75">说明兴趣与已有基础</text>
+<text x="170.0" y="120.0" data-max="306" font-size="21" text-anchor="middle" font-weight="400" fill="#455f75">设置偏好与可用时间</text>
+<rect x="390" y="10" width="320" height="139" rx="10" stroke="#23588f" fill="#ecf4fe" stroke-width="1.7" />
+<text x="550.0" y="55.0" data-max="304" font-size="24" text-anchor="middle" font-weight="700" fill="#23588f">探索与目标</text>
+<text x="550.0" y="90.0" data-max="306" font-size="21" text-anchor="middle" font-weight="400" fill="#455f75">尝试示例或直接定目标</text>
+<text x="550.0" y="120.0" data-max="306" font-size="21" text-anchor="middle" font-weight="400" fill="#455f75">明确希望完成的成果</text>
+<rect x="770" y="10" width="320" height="139" rx="10" stroke="#23588f" fill="#ecf4fe" stroke-width="1.7" />
+<text x="930.0" y="55.0" data-max="304" font-size="24" text-anchor="middle" font-weight="700" fill="#23588f">知识图谱与选材</text>
+<text x="930.0" y="90.0" data-max="306" font-size="21" text-anchor="middle" font-weight="400" fill="#455f75">核对前置知识和个人记录</text>
+<text x="930.0" y="120.0" data-max="306" font-size="21" text-anchor="middle" font-weight="400" fill="#455f75">筛选章节，标明材料缺口</text>
+<path d="M330 80H388" fill="none" stroke="#23588f" stroke-width="2"  marker-end="url(#ab)"/>
+<path d="M710 80H768" fill="none" stroke="#23588f" stroke-width="2"  marker-end="url(#ab)"/>
+<path d="M930 149V224" fill="none" stroke="#23588f" stroke-width="2"  marker-end="url(#ab)"/>
+<text x="911" y="195" data-max="214" font-size="20" text-anchor="end" font-weight="400" fill="#23588f">推荐起点</text>
+<rect x="10" y="226" width="320" height="139" rx="10" stroke="#087565" fill="#eaf7f3" stroke-width="1.7" />
+<text x="170.0" y="271.0" data-max="304" font-size="24" text-anchor="middle" font-weight="700" fill="#087565">回顾与调整</text>
+<text x="170.0" y="306.0" data-max="306" font-size="21" text-anchor="middle" font-weight="400" fill="#455f75">检索活动、笔记与困难</text>
+<text x="170.0" y="336.0" data-max="306" font-size="21" text-anchor="middle" font-weight="400" fill="#455f75">核对建议，确认计划变更</text>
+<rect x="390" y="226" width="320" height="139" rx="10" stroke="#087565" fill="#eaf7f3" stroke-width="1.7" />
+<text x="550.0" y="271.0" data-max="304" font-size="24" text-anchor="middle" font-weight="700" fill="#087565">学习与记录</text>
+<text x="550.0" y="306.0" data-max="306" font-size="21" text-anchor="middle" font-weight="400" fill="#455f75">练习、保留草稿、继续学习</text>
+<text x="550.0" y="336.0" data-max="306" font-size="21" text-anchor="middle" font-weight="400" fill="#455f75">分别记录用时与完成状态</text>
+<rect x="770" y="226" width="320" height="139" rx="10" stroke="#087565" fill="#eaf7f3" stroke-width="1.7" />
+<text x="930.0" y="271.0" data-max="304" font-size="24" text-anchor="middle" font-weight="700" fill="#087565">路线与日历</text>
+<text x="930.0" y="306.0" data-max="306" font-size="21" text-anchor="middle" font-weight="400" fill="#455f75">按目标选择步骤与材料</text>
+<text x="930.0" y="336.0" data-max="306" font-size="21" text-anchor="middle" font-weight="400" fill="#455f75">多目标共享日历，排程可选</text>
+<path d="M770 296H712" fill="none" stroke="#087565" stroke-width="2"  marker-end="url(#ag)"/>
+<path d="M390 296H332" fill="none" stroke="#087565" stroke-width="2"  marker-end="url(#ag)"/>
+<path d="M170 226V151" fill="none" stroke="#087565" stroke-width="2"  marker-end="url(#ag)"/>
+<text x="188" y="195" data-max="355" font-size="20" text-anchor="start" font-weight="400" fill="#087565">反馈与下一步选择</text>
+<rect x="10" y="390" width="1080" height="210" rx="10" stroke="#bbcddc" fill="#f3f7fa" stroke-width="1.7" />
+<text x="550" y="427" data-max="1000" font-size="24" text-anchor="middle" font-weight="700" fill="#23588f">各学习环节共用的服务</text>
+<rect x="31" y="447" width="508" height="132" rx="10" stroke="#23588f" fill="#ecf4fe" stroke-width="1.7" />
+<text x="285.0" y="488.5" data-max="492" font-size="24" text-anchor="middle" font-weight="700" fill="#23588f">账户与数据管理</text>
+<text x="285.0" y="523.5" data-max="494" font-size="21" text-anchor="middle" font-weight="400" fill="#455f75">核对身份、权限和记录归属</text>
+<text x="285.0" y="553.5" data-max="494" font-size="21" text-anchor="middle" font-weight="400" fill="#455f75">管理个人档案、导出与删除请求</text>
+<rect x="561" y="447" width="508" height="132" rx="10" stroke="#693f9e" fill="#f3eefb" stroke-width="1.7" />
+<text x="815.0" y="488.5" data-max="492" font-size="24" text-anchor="middle" font-weight="700" fill="#693f9e">可选 AI 辅助</text>
+<text x="815.0" y="523.5" data-max="494" font-size="21" text-anchor="middle" font-weight="400" fill="#455f75">经授权后解析目标或分析困难</text>
+<text x="815.0" y="553.5" data-max="494" font-size="21" text-anchor="middle" font-weight="400" fill="#455f75">学习者决定是否采纳建议</text>
+</svg>

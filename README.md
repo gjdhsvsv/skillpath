@@ -4,13 +4,16 @@ SkillPath 帮助自主学习者选择合适的课程、视频和教材，把多�
 
 ## Assignment 3 / SkillPath R5
 
-[Word 报告](Assignment3-R5/SkillPath-R5.docx) · [PDF 报告](Assignment3-R5/SkillPath-R5.pdf) · [课堂展示](Assignment3-R5/presentation/SkillPath-R5.pptx) · [90 秒演示](Assignment3-R5/presentation/SkillPath-R5-demo.mp4) · [完整材料目录](Assignment3-R5/README.md)
+| 设计报告 / Design report | 可编辑版 | 阅读版 |
+| --- | --- | --- |
+| 中文 | [Word](Assignment3-R5/SkillPath-R5-ZH.docx) | [PDF](Assignment3-R5/SkillPath-R5-ZH.pdf) |
+| English | [Word](Assignment3-R5/SkillPath-R5.docx) | [PDF](Assignment3-R5/SkillPath-R5.pdf) |
 
-A learner finds a missing ¥50 in two spreadsheets, chooses where to start and returns to a saved solution after signing in again. SkillPath lets learners try a task before they choose a course.
+[报告与实验目录](Assignment3-R5/README.md) · [运行指南](Assignment3-R5/03-Prototype-原型/README.md) · [实验记录](Assignment3-R5/evidence/README.md) · [专项复验](Assignment3-R5/evidence/targeted-replay.md) · [课堂展示](Assignment3-R5/presentation/SkillPath-R5.pptx) · [90 秒演示](Assignment3-R5/presentation/SkillPath-R5-demo.mp4)
 
-Read the [illustrated study](Assignment3-R5/SkillPath-R5.pdf), [reproduction guide](Assignment3-R5/03-Prototype-原型/README.md) and [independent evidence](Assignment3-R5/evidence/README.md). For the offline reader, download this branch, extract it and open `Assignment3-R5/index.html` in a browser.
+报告介绍 SkillPath 从探索、目标规划到练习、续学与回顾的完整流程。第 2.4 节以第二次提交的设计报告为依据，说明 R5 如何支持开放式学习。根目录与精简源码包中的 472 个应用文件一致。请使用合成账号和本地演示数据。
 
-本分支以交接的 V1.0 原型为起点，包含 S0–S7 和五轮优化后的 R5 版本。根目录可直接用作项目目录。`Assignment3-R5` 中的精简源码包提供同一套 472 个应用文件，供单独复现。请使用合成账号和本地演示数据。
+The report covers discovery, planning, practice, resumption and review. Section 2.4 traces the design from the submitted Part II report to R5. For the bilingual offline reader, extract this branch and open `Assignment3-R5/index.html` in a browser.
 
 下载并解压本分支，进入包含 `compose.yaml` 的项目根目录后，按下文启动。
 

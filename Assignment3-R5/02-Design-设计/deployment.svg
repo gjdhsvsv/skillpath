@@ -1,58 +1,58 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="604" viewBox="0 0 1080 604" role="img" aria-labelledby="deploymentTitle deploymentDesc">
-<title id="deploymentTitle">Local evaluation and packaged deployment topology</title><desc id="deploymentDesc">The local Windows rig used a loopback web app and temporary databases. The separate Compose definition uses Nginx, web, a maintenance worker and PostgreSQL on private networks.</desc>
-<defs><marker id="deploymentEnd" viewBox="0 0 10 10" refX="8.6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#527675"/></marker></defs>
-<rect width="1080" height="604" fill="#F3F6F3" rx="16"/>
-<text x="25" y="38" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="700" fill="#126558" text-anchor="start" letter-spacing="1.8">A    LOCAL DEMO AND ISOLATED TESTS</text>
-<text x="1053" y="38" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="700" fill="#3B5557" text-anchor="end" letter-spacing="0">One Windows host</text>
-<rect x="25" y="58" width="306" height="109" rx="12" fill="#FFFFFF" stroke="#B3C5C1" stroke-width="1.6"/>
-<text x="46" y="93" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700" fill="#143938" text-anchor="start" letter-spacing="0">Browser</text>
-<text x="46" y="126" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">Loopback demo on 5173</text>
-<text x="46" y="154" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">or isolated Chrome runs</text>
-<rect x="387" y="58" width="306" height="109" rx="12" fill="#DFF1E9" stroke="#9BCDBE" stroke-width="1.6"/>
-<text x="408" y="93" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700" fill="#126558" text-anchor="start" letter-spacing="0">Application</text>
-<text x="408" y="126" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">Local web client and API</text>
-<text x="408" y="154" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">Synthetic test fixtures</text>
-<rect x="749" y="58" width="306" height="109" rx="12" fill="#FFFFFF" stroke="#B3C5C1" stroke-width="1.6"/>
-<text x="770" y="93" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700" fill="#143938" text-anchor="start" letter-spacing="0">PostgreSQL 17</text>
-<text x="770" y="126" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">Temporary test clusters</text>
-<text x="770" y="154" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">Separate restore target</text>
-<path d="M331 112 H384" fill="none" stroke="#527675" stroke-width="2.6" marker-end="url(#deploymentEnd)"/>
-<path d="M693 112 H746" fill="none" stroke="#527675" stroke-width="2.6" marker-end="url(#deploymentEnd)"/>
-<path d="M25 201 H1055" stroke="#8DA7A6" stroke-dasharray="8 6" stroke-width="2"/>
-<text x="25" y="243" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="700" fill="#9F430E" text-anchor="start" letter-spacing="1.8">B    PACKAGED COMPOSE DESIGN</text>
-<text x="1053" y="243" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="700" fill="#9F430E" text-anchor="end" letter-spacing="0">Configuration only</text>
-<rect x="25" y="266" width="306" height="110" rx="12" fill="#143938" stroke="#143938" stroke-width="1.6"/>
-<text x="46" y="301" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700" fill="#FFFFFF" text-anchor="start" letter-spacing="0">Nginx gateway</text>
-<text x="46" y="334" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#DDFAED" text-anchor="start" letter-spacing="0">127.0.0.1:443 → 8443</text>
-<text x="46" y="362" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#DDFAED" text-anchor="start" letter-spacing="0">UI and exercise ZIPs</text>
-<rect x="387" y="266" width="306" height="110" rx="12" fill="#DFF1E9" stroke="#9BCDBE" stroke-width="1.6"/>
-<text x="408" y="301" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700" fill="#126558" text-anchor="start" letter-spacing="0">Web API</text>
-<text x="408" y="334" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">FastAPI on web:8000</text>
-<text x="408" y="362" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">Rules mode</text>
-<rect x="749" y="266" width="306" height="110" rx="12" fill="#E6EFF8" stroke="#ADC2D8" stroke-width="1.6"/>
-<text x="770" y="301" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700" fill="#315779" text-anchor="start" letter-spacing="0">Database</text>
-<text x="770" y="334" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">db:5432 · private data</text>
-<text x="770" y="362" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">Persistent pgdata</text>
-<path d="M331 322 H384" fill="none" stroke="#527675" stroke-width="2.6" marker-end="url(#deploymentEnd)"/>
-<path d="M693 322 H746" fill="none" stroke="#527675" stroke-width="2.6" marker-end="url(#deploymentEnd)"/>
-<text x="360" y="305" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="700" fill="#126558" text-anchor="middle" letter-spacing="0">/api/</text>
-<text x="721" y="305" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="700" fill="#126558" text-anchor="middle" letter-spacing="0">SQL</text>
-<rect x="25" y="460" width="306" height="116" rx="12" fill="#FFFFFF" stroke="#B3C5C1" stroke-width="1.6"/>
-<text x="46" y="495" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700" fill="#143938" text-anchor="start" letter-spacing="0">Build inputs</text>
-<text x="46" y="528" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">Vite bundle and five</text>
-<text x="46" y="556" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">generated archives</text>
-<rect x="387" y="460" width="306" height="116" rx="12" fill="#FFFFFF" stroke="#B3C5C1" stroke-width="1.6"/>
-<text x="408" y="495" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700" fill="#143938" text-anchor="start" letter-spacing="0">Setup jobs</text>
-<text x="408" y="528" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">Initialise the volume.</text>
-<text x="408" y="556" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">Migrate the schema.</text>
-<rect x="749" y="460" width="306" height="116" rx="12" fill="#E6EFF8" stroke="#ADC2D8" stroke-width="1.6"/>
-<text x="770" y="495" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700" fill="#315779" text-anchor="start" letter-spacing="0">Worker</text>
-<text x="770" y="528" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">Local maintenance loop</text>
-<text x="770" y="556" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#3B5557" text-anchor="start" letter-spacing="0">60 s between polls</text>
-<path d="M178 460 V379" fill="none" stroke="#527675" stroke-width="2.6" marker-end="url(#deploymentEnd)" stroke-dasharray="7 6"/>
-<path d="M540 460 V419 H798 V379" fill="none" stroke="#527675" stroke-width="2.6" marker-end="url(#deploymentEnd)" stroke-dasharray="7 6"/>
-<path d="M975 460 V379" fill="none" stroke="#527675" stroke-width="2.6" marker-end="url(#deploymentEnd)"/>
-<text x="213" y="426" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="700" fill="#3B5557" text-anchor="start" letter-spacing="0">Build</text>
-<text x="652" y="406" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="700" fill="#3B5557" text-anchor="middle" letter-spacing="0">One-off</text>
-<text x="951" y="425" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="700" fill="#3B5557" text-anchor="end" letter-spacing="0">SQL</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="596" viewBox="0 0 1100 596" font-family="Segoe UI, Arial, sans-serif"><rect width="100%" height="100%" fill="white"/><defs>
+<marker id="ab" viewBox="0 0 11 11" refX="10" refY="5.5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L11 5.5L0 11z" fill="#23588f"/></marker>
+<marker id="ag" viewBox="0 0 11 11" refX="10" refY="5.5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L11 5.5L0 11z" fill="#087565"/></marker>
+<marker id="ap" viewBox="0 0 11 11" refX="10" refY="5.5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L11 5.5L0 11z" fill="#693f9e"/></marker>
+<marker id="an" viewBox="0 0 11 11" refX="10" refY="5.5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L11 5.5L0 11z" fill="#bbcddc"/></marker>
+</defs>
+<rect x="10" y="8" width="1080" height="212" rx="10" stroke="#bbcddc" fill="#f3f7fa" stroke-width="1.7" />
+<text x="32" y="46" data-max="690" font-size="24" text-anchor="start" font-weight="700" fill="#087565">Local demo and isolated tests</text>
+<text x="1066" y="46" data-max="330" font-size="21" text-anchor="end" font-weight="400" fill="#087565">One Windows host</text>
+<rect x="32" y="70" width="288" height="123" rx="10" stroke="#23588f" fill="#ecf4fe" stroke-width="1.7" />
+<text x="176.0" y="110.0" data-max="272" font-size="23" text-anchor="middle" font-weight="700" fill="#23588f">Browser</text>
+<text x="176.0" y="142.0" data-max="274" font-size="20" text-anchor="middle" font-weight="400" fill="#455f75">Local demo on port 5173</text>
+<text x="176.0" y="169.0" data-max="274" font-size="20" text-anchor="middle" font-weight="400" fill="#455f75">Isolated Chrome tests</text>
+<rect x="406" y="70" width="288" height="123" rx="10" stroke="#087565" fill="#eaf7f3" stroke-width="1.7" />
+<text x="550.0" y="110.0" data-max="272" font-size="23" text-anchor="middle" font-weight="700" fill="#087565">Local application</text>
+<text x="550.0" y="142.0" data-max="274" font-size="20" text-anchor="middle" font-weight="400" fill="#455f75">Web client and API</text>
+<text x="550.0" y="169.0" data-max="274" font-size="20" text-anchor="middle" font-weight="400" fill="#455f75">Synthetic test data</text>
+<rect x="780" y="70" width="288" height="123" rx="10" stroke="#087565" fill="#eaf7f3" stroke-width="1.7" />
+<text x="924.0" y="110.0" data-max="272" font-size="23" text-anchor="middle" font-weight="700" fill="#087565">PostgreSQL 17</text>
+<text x="924.0" y="142.0" data-max="274" font-size="20" text-anchor="middle" font-weight="400" fill="#455f75">Temporary test clusters</text>
+<text x="924.0" y="169.0" data-max="274" font-size="20" text-anchor="middle" font-weight="400" fill="#455f75">Separate restore target</text>
+<path d="M320 134H404" fill="none" stroke="#23588f" stroke-width="2"  marker-end="url(#ab)"/>
+<text x="363.0" y="120" data-max="76" font-size="18" text-anchor="middle" font-weight="400" fill="#23588f">HTTP</text>
+<path d="M694 134H778" fill="none" stroke="#087565" stroke-width="2"  marker-end="url(#ag)"/>
+<text x="737.0" y="120" data-max="76" font-size="18" text-anchor="middle" font-weight="400" fill="#087565">SQL</text>
+<rect x="10" y="238" width="1080" height="350" rx="10" stroke="#bbcddc" fill="#f3f7fa" stroke-width="1.7" />
+<text x="32" y="277" data-max="650" font-size="24" text-anchor="start" font-weight="700" fill="#23588f">Docker Compose deployment</text>
+<text x="1066" y="277" data-max="340" font-size="21" text-anchor="end" font-weight="400" fill="#23588f">Configuration only</text>
+<rect x="32" y="299" width="288" height="107" rx="10" stroke="#23588f" fill="#ecf4fe" stroke-width="1.7" />
+<text x="176.0" y="331.0" data-max="272" font-size="23" text-anchor="middle" font-weight="700" fill="#23588f">Nginx gateway</text>
+<text x="176.0" y="363.0" data-max="274" font-size="20" text-anchor="middle" font-weight="400" fill="#455f75">127.0.0.1:443 → 8443</text>
+<text x="176.0" y="390.0" data-max="274" font-size="20" text-anchor="middle" font-weight="400" fill="#455f75">Web UI and exercise files</text>
+<rect x="406" y="299" width="288" height="107" rx="10" stroke="#23588f" fill="#ecf4fe" stroke-width="1.7" />
+<text x="550.0" y="331.0" data-max="272" font-size="23" text-anchor="middle" font-weight="700" fill="#23588f">Web service</text>
+<text x="550.0" y="363.0" data-max="274" font-size="20" text-anchor="middle" font-weight="400" fill="#455f75">FastAPI on web:8000</text>
+<text x="550.0" y="390.0" data-max="274" font-size="20" text-anchor="middle" font-weight="400" fill="#455f75">Rules mode</text>
+<rect x="780" y="299" width="288" height="107" rx="10" stroke="#087565" fill="#eaf7f3" stroke-width="1.7" />
+<text x="924.0" y="331.0" data-max="272" font-size="23" text-anchor="middle" font-weight="700" fill="#087565">PostgreSQL 17</text>
+<text x="924.0" y="363.0" data-max="274" font-size="20" text-anchor="middle" font-weight="400" fill="#455f75">Private endpoint db:5432</text>
+<text x="924.0" y="390.0" data-max="274" font-size="20" text-anchor="middle" font-weight="400" fill="#455f75">Persistent pgdata volume</text>
+<path d="M320 355H404" fill="none" stroke="#23588f" stroke-width="2"  marker-end="url(#ab)"/>
+<text x="363.0" y="341" data-max="76" font-size="18" text-anchor="middle" font-weight="400" fill="#23588f">/api/</text>
+<path d="M694 355H778" fill="none" stroke="#087565" stroke-width="2"  marker-end="url(#ag)"/>
+<text x="737.0" y="341" data-max="76" font-size="18" text-anchor="middle" font-weight="400" fill="#087565">SQL</text>
+<rect x="32" y="481" width="288" height="86" rx="10" stroke="#693f9e" fill="#f3eefb" stroke-width="1.7" />
+<text x="176.0" y="516.0" data-max="272" font-size="23" text-anchor="middle" font-weight="700" fill="#693f9e">Build output</text>
+<text x="176.0" y="548.0" data-max="274" font-size="19.5" text-anchor="middle" font-weight="400" fill="#455f75">Vite bundle and five ZIPs</text>
+<rect x="406" y="481" width="288" height="86" rx="10" stroke="#693f9e" fill="#f3eefb" stroke-width="1.7" />
+<text x="550.0" y="516.0" data-max="272" font-size="23" text-anchor="middle" font-weight="700" fill="#693f9e">One-off setup</text>
+<text x="550.0" y="548.0" data-max="274" font-size="19.5" text-anchor="middle" font-weight="400" fill="#455f75">Set up volume and schema</text>
+<rect x="780" y="481" width="288" height="86" rx="10" stroke="#087565" fill="#eaf7f3" stroke-width="1.7" />
+<text x="924.0" y="516.0" data-max="272" font-size="23" text-anchor="middle" font-weight="700" fill="#087565">Worker</text>
+<text x="924.0" y="548.0" data-max="274" font-size="19.5" text-anchor="middle" font-weight="400" fill="#455f75">Wait 60 s between polls</text>
+<path d="M176 481V408" fill="none" stroke="#693f9e" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#ap)"/>
+<path d="M550 481V444H841V408" fill="none" stroke="#693f9e" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#ap)"/>
+<path d="M968 481V408" fill="none" stroke="#087565" stroke-width="2"  marker-end="url(#ag)"/>
+<text x="986" y="451" data-max="62" font-size="18" text-anchor="start" font-weight="400" fill="#087565">SQL</text>
 </svg>

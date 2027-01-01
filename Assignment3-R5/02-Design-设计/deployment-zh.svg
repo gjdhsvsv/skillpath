@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="596" viewBox="0 0 1100 596" font-family="Microsoft YaHei, Segoe UI, Arial, sans-serif"><rect width="100%" height="100%" fill="white"/><defs>
+<marker id="ab" viewBox="0 0 11 11" refX="10" refY="5.5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L11 5.5L0 11z" fill="#23588f"/></marker>
+<marker id="ag" viewBox="0 0 11 11" refX="10" refY="5.5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L11 5.5L0 11z" fill="#087565"/></marker>
+<marker id="ap" viewBox="0 0 11 11" refX="10" refY="5.5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L11 5.5L0 11z" fill="#693f9e"/></marker>
+<marker id="an" viewBox="0 0 11 11" refX="10" refY="5.5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L11 5.5L0 11z" fill="#bbcddc"/></marker>
+</defs>
+<rect x="10" y="8" width="1080" height="212" rx="10" stroke="#bbcddc" fill="#f3f7fa" stroke-width="1.7" />
+<text x="32" y="46" data-max="690" font-size="24" text-anchor="start" font-weight="700" fill="#087565">本地演示与隔离测试</text>
+<text x="1066" y="46" data-max="330" font-size="21" text-anchor="end" font-weight="400" fill="#087565">单台 Windows 主机</text>
+<rect x="32" y="70" width="288" height="123" rx="10" stroke="#23588f" fill="#ecf4fe" stroke-width="1.7" />
+<text x="176.0" y="110.0" data-max="272" font-size="23" text-anchor="middle" font-weight="700" fill="#23588f">浏览器</text>
+<text x="176.0" y="142.0" data-max="274" font-size="20" text-anchor="middle" font-weight="400" fill="#455f75">演示端口 5173</text>
+<text x="176.0" y="169.0" data-max="274" font-size="20" text-anchor="middle" font-weight="400" fill="#455f75">独立 Chrome 测试</text>
+<rect x="406" y="70" width="288" height="123" rx="10" stroke="#087565" fill="#eaf7f3" stroke-width="1.7" />
+<text x="550.0" y="110.0" data-max="272" font-size="23" text-anchor="middle" font-weight="700" fill="#087565">本地应用</text>
+<text x="550.0" y="142.0" data-max="274" font-size="20" text-anchor="middle" font-weight="400" fill="#455f75">前端界面与 API</text>
+<text x="550.0" y="169.0" data-max="274" font-size="20" text-anchor="middle" font-weight="400" fill="#455f75">合成测试数据</text>
+<rect x="780" y="70" width="288" height="123" rx="10" stroke="#087565" fill="#eaf7f3" stroke-width="1.7" />
+<text x="924.0" y="110.0" data-max="272" font-size="23" text-anchor="middle" font-weight="700" fill="#087565">PostgreSQL 17</text>
+<text x="924.0" y="142.0" data-max="274" font-size="20" text-anchor="middle" font-weight="400" fill="#455f75">临时测试集群</text>
+<text x="924.0" y="169.0" data-max="274" font-size="20" text-anchor="middle" font-weight="400" fill="#455f75">独立的恢复目标集群</text>
+<path d="M320 134H404" fill="none" stroke="#23588f" stroke-width="2"  marker-end="url(#ab)"/>
+<text x="363.0" y="120" data-max="76" font-size="18" text-anchor="middle" font-weight="400" fill="#23588f">HTTP</text>
+<path d="M694 134H778" fill="none" stroke="#087565" stroke-width="2"  marker-end="url(#ag)"/>
+<text x="737.0" y="120" data-max="76" font-size="18" text-anchor="middle" font-weight="400" fill="#087565">SQL</text>
+<rect x="10" y="238" width="1080" height="350" rx="10" stroke="#bbcddc" fill="#f3f7fa" stroke-width="1.7" />
+<text x="32" y="277" data-max="650" font-size="24" text-anchor="start" font-weight="700" fill="#23588f">Docker Compose 部署设计</text>
+<text x="1066" y="277" data-max="340" font-size="21" text-anchor="end" font-weight="400" fill="#23588f">配置方案，尚未上线</text>
+<rect x="32" y="299" width="288" height="107" rx="10" stroke="#23588f" fill="#ecf4fe" stroke-width="1.7" />
+<text x="176.0" y="331.0" data-max="272" font-size="23" text-anchor="middle" font-weight="700" fill="#23588f">Nginx 网关</text>
+<text x="176.0" y="363.0" data-max="274" font-size="20" text-anchor="middle" font-weight="400" fill="#455f75">127.0.0.1:443 → 8443</text>
+<text x="176.0" y="390.0" data-max="274" font-size="20" text-anchor="middle" font-weight="400" fill="#455f75">静态页面与练习包</text>
+<rect x="406" y="299" width="288" height="107" rx="10" stroke="#23588f" fill="#ecf4fe" stroke-width="1.7" />
+<text x="550.0" y="331.0" data-max="272" font-size="23" text-anchor="middle" font-weight="700" fill="#23588f">Web 服务</text>
+<text x="550.0" y="363.0" data-max="274" font-size="20" text-anchor="middle" font-weight="400" fill="#455f75">FastAPI 运行于 web:8000</text>
+<text x="550.0" y="390.0" data-max="274" font-size="20" text-anchor="middle" font-weight="400" fill="#455f75">使用规则模式</text>
+<rect x="780" y="299" width="288" height="107" rx="10" stroke="#087565" fill="#eaf7f3" stroke-width="1.7" />
+<text x="924.0" y="331.0" data-max="272" font-size="23" text-anchor="middle" font-weight="700" fill="#087565">PostgreSQL 17</text>
+<text x="924.0" y="363.0" data-max="274" font-size="20" text-anchor="middle" font-weight="400" fill="#455f75">内部地址 db:5432</text>
+<text x="924.0" y="390.0" data-max="274" font-size="20" text-anchor="middle" font-weight="400" fill="#455f75">持久卷 pgdata</text>
+<path d="M320 355H404" fill="none" stroke="#23588f" stroke-width="2"  marker-end="url(#ab)"/>
+<text x="363.0" y="341" data-max="76" font-size="18" text-anchor="middle" font-weight="400" fill="#23588f">/api/</text>
+<path d="M694 355H778" fill="none" stroke="#087565" stroke-width="2"  marker-end="url(#ag)"/>
+<text x="737.0" y="341" data-max="76" font-size="18" text-anchor="middle" font-weight="400" fill="#087565">SQL</text>
+<rect x="32" y="481" width="288" height="86" rx="10" stroke="#693f9e" fill="#f3eefb" stroke-width="1.7" />
+<text x="176.0" y="516.0" data-max="272" font-size="23" text-anchor="middle" font-weight="700" fill="#693f9e">构建产物</text>
+<text x="176.0" y="548.0" data-max="274" font-size="19.5" text-anchor="middle" font-weight="400" fill="#455f75">Vite 前端与五个练习包</text>
+<rect x="406" y="481" width="288" height="86" rx="10" stroke="#693f9e" fill="#f3eefb" stroke-width="1.7" />
+<text x="550.0" y="516.0" data-max="272" font-size="23" text-anchor="middle" font-weight="700" fill="#693f9e">一次性初始化</text>
+<text x="550.0" y="548.0" data-max="274" font-size="19.5" text-anchor="middle" font-weight="400" fill="#455f75">初始化数据卷并迁移表结构</text>
+<rect x="780" y="481" width="288" height="86" rx="10" stroke="#087565" fill="#eaf7f3" stroke-width="1.7" />
+<text x="924.0" y="516.0" data-max="272" font-size="23" text-anchor="middle" font-weight="700" fill="#087565">后台进程</text>
+<text x="924.0" y="548.0" data-max="274" font-size="19.5" text-anchor="middle" font-weight="400" fill="#455f75">维护任务轮询间隔为 60 秒</text>
+<path d="M176 481V408" fill="none" stroke="#693f9e" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#ap)"/>
+<path d="M550 481V444H841V408" fill="none" stroke="#693f9e" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#ap)"/>
+<path d="M968 481V408" fill="none" stroke="#087565" stroke-width="2"  marker-end="url(#ag)"/>
+<text x="986" y="451" data-max="62" font-size="18" text-anchor="start" font-weight="400" fill="#087565">SQL</text>
+</svg>
