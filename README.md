@@ -2,7 +2,7 @@
 
 SkillPath helps independent learners try a task, choose a starting point and fit several goals into one calendar. The R5 prototype saves unfinished work so learners can return to the same exercise after signing in again.
 
-**[Download the English submission (ZIP)](https://github.com/gjdhsvsv/skillpath/raw/refs/heads/assignment3-r5/SkillPath-Assignment3-Final-EN.zip)** · [Browse all 18 files](Assignment3-R5/README.md)
+**[Download the English submission (ZIP)](https://github.com/gjdhsvsv/skillpath/raw/refs/heads/main/SkillPath-Assignment3-Final-EN.zip)** · [Browse all 18 files](Assignment3-R5/README.md)
 
 | Material | What to look for |
 | --- | --- |
@@ -33,4 +33,4 @@ Learner studies remain separate from these engineering checks. A future study wo
 
 ## Repository layout
 
-The root application files match the source archive in [prototype](Assignment3-R5/prototype). The [engineering documents](docs) preserve the requirements, architecture diagrams and experimental records cited by the report. The [earlier developer and test instructions](https://github.com/gjdhsvsv/skillpath/blob/b575e60aaae3e1c5c5bd05cd9468a40a9569527d/README.md#run) remain available for reproducing historical checks.
+The root application files match the source archive in [prototype](Assignment3-R5/prototype). The [engineering documents](docs) preserve the requirements, architecture diagrams and experimental records cited by the report. The [test environments and replay steps](https://github.com/gjdhsvsv/skillpath/blob/main/Assignment3-R5/evidence/targeted-replay.md#test-environments) describe how the team checked the prototype. The original developer instructions are in the README at revision `b575e60`.

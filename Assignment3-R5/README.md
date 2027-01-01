@@ -16,8 +16,8 @@ SkillPath lets learners try a task before making a plan, fit several goals into 
 
 ## Source and access
 
-- [GitHub repository · assignment3-r5](https://github.com/gjdhsvsv/skillpath/tree/assignment3-r5)
-- [Source revision used for this submission](https://github.com/gjdhsvsv/skillpath/tree/f3def636503e13be1b90f6f65719f7cea5f1d37b)
+- [GitHub repository · main](https://github.com/gjdhsvsv/skillpath/tree/main)
+- [Source archive for this submission](https://github.com/gjdhsvsv/skillpath/blob/main/Assignment3-R5/prototype/SkillPath-R5-source.zip) · Application revision `f3def63`
 
 The application runs locally. The setup script creates credentials on the demonstration machine. No public trial server or external AI key is required. For a fresh installation, open the [setup guide](prototype/README.md) and complete both PowerShell steps.
 

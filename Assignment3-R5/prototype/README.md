@@ -1,6 +1,6 @@
 # Run the SkillPath R5 prototype
 
-[Submission overview](../README.md) · [Source archive](SkillPath-R5-source.zip) · [GitHub branch](https://github.com/gjdhsvsv/skillpath/tree/assignment3-r5) · [Report, Section 3.5](../SkillPath-R5.pdf#page=9)
+[Submission overview](../README.md) · [Source archive](SkillPath-R5-source.zip) · [GitHub · main](https://github.com/gjdhsvsv/skillpath/tree/main) · [Report, Section 3.5](../SkillPath-R5.pdf#page=9)
 
 The archive contains the application, sample data, dependency lockfiles, migrations and launch scripts. It uses a local database. Both demo accounts use synthetic data. Internet access or a populated cache is required for the first installation. No external model key is required.
 
@@ -88,4 +88,4 @@ docker compose --env-file .env.demo.v01 -f compose.yaml -f compose.dev.yaml stop
 
 [Course archive manifest](package-files.csv) · [Original experiment inputs](application-inputs.csv)
 
-All 472 files in the archive match the application files in the linked GitHub revision. Of those, 464 match the original experimental build byte for byte. Seven frontend files cover the [navigation change and its regression tests](../evidence/targeted-replay.md#navigation-checks). In `backend/app/backup.py`, line 37 resolves the Docker Desktop executable relative to `Path.home()` to remove a personal path. The verifier checks both manifests, all archive members, that replacement and the remaining bytes in the file. The launch script uses Docker on PATH.
+The 472 files in the archive match the application files on the main branch at the time of submission (application revision `f3def63`). Of those, 464 match the original experimental build byte for byte. Seven frontend files cover the [navigation change and its regression tests](../evidence/targeted-replay.md#navigation-checks). In `backend/app/backup.py`, line 37 resolves the Docker Desktop executable relative to `Path.home()` to remove a personal path. The verifier checks both manifests, all archive members, that replacement and the remaining bytes in the file. The launch script uses Docker on PATH.

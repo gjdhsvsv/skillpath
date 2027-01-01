@@ -4,7 +4,7 @@ File locations below refer to the included [course source](../prototype/README.m
 
 ## A form that implied success
 
-In the [handover form](https://github.com/gjdhsvsv/skillpath/blob/b2690d64d7ee64a554422a3dc6c01fab59630ac4/frontend/src/journal.ts#L33-L35), a fresh entry received a default result. The first independent S1 replay used the old request shape with `result="completed"` and a new request key.
+At handover (`b2690d6`), the form assigned a default result to a new entry. The [current form](https://github.com/gjdhsvsv/skillpath/blob/main/frontend/src/journal.ts#L33-L39) leaves the result empty when a learner only records time. The first independent S1 replay used the old request shape with `result="completed"` and a new request key.
 
 | Operation | Pilot writes paused | Pilot writes enabled | R5 pilot, incompatible client |
 |---|---|---|---|
