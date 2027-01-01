@@ -1,0 +1,58 @@
+[
+  {
+    "key": "UC01_path_plan",
+    "title": "目标 知识路径与计划用例",
+    "width": 1150,
+    "height": 1000,
+    "folder": "models",
+    "text_items": 10
+  },
+  {
+    "key": "UC02_feedback_cycle",
+    "title": "日志 测验 调整与报告用例",
+    "width": 1150,
+    "height": 1000,
+    "folder": "models",
+    "text_items": 13
+  },
+  {
+    "key": "BP01_initial_plan",
+    "title": "初始登记与API排程流程",
+    "width": 1200,
+    "height": 1240,
+    "folder": "models",
+    "text_items": 22
+  },
+  {
+    "key": "BP02_daily_learning",
+    "title": "学习 日志 测验与状态更新流程",
+    "width": 1200,
+    "height": 1240,
+    "folder": "models",
+    "text_items": 22
+  },
+  {
+    "key": "BP03_adaptive_replan",
+    "title": "约束校验与自动调整边界流程",
+    "width": 1200,
+    "height": 1380,
+    "folder": "models",
+    "text_items": 25
+  },
+  {
+    "key": "BP04_monthly_report",
+    "title": "月度事实报告与下阶段计划流程",
+    "width": 1200,
+    "height": 1200,
+    "folder": "models",
+    "text_items": 19
+  },
+  {
+    "key": "DM01_domain",
+    "title": "领域数据与可追溯关系",
+    "width": 1300,
+    "height": 1270,
+    "folder": "models",
+    "text_items": 38
+  }
+]

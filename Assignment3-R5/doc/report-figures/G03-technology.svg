@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="614" viewBox="0 0 1100 614" font-family="Segoe UI, Arial, sans-serif"><rect width="100%" height="100%" fill="white"/><defs>
+<marker id="ab" viewBox="0 0 11 11" refX="10" refY="5.5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L11 5.5L0 11z" fill="#23588f"/></marker>
+<marker id="ag" viewBox="0 0 11 11" refX="10" refY="5.5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L11 5.5L0 11z" fill="#087565"/></marker>
+<marker id="ap" viewBox="0 0 11 11" refX="10" refY="5.5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L11 5.5L0 11z" fill="#693f9e"/></marker>
+<marker id="an" viewBox="0 0 11 11" refX="10" refY="5.5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L11 5.5L0 11z" fill="#bbcddc"/></marker>
+</defs>
+<rect x="10" y="9" width="1080" height="84" rx="10" stroke="#23588f" fill="#ecf4fe" stroke-width="1.7" />
+<text x="550" y="43" data-max="1000" font-size="25" text-anchor="middle" font-weight="700" fill="#23588f">Browser client</text>
+<text x="550" y="75" data-max="1000" font-size="21" text-anchor="middle" font-weight="400" fill="#455f75">Vue 3 and TypeScript for the interface, Vue Router for navigation and Pinia for shared state</text>
+<path d="M212 93V148" fill="none" stroke="#23588f" stroke-width="2"  marker-end="url(#ab)"/>
+<text x="232" y="129" data-max="551" font-size="20" text-anchor="start" font-weight="400" fill="#23588f">Axios sends JSON requests over HTTP</text>
+<rect x="10" y="150" width="722" height="292" rx="10" stroke="#bbcddc" fill="#f3f7fa" stroke-width="1.7" />
+<rect x="28" y="166" width="334" height="91" rx="10" stroke="#23588f" fill="#ecf4fe" stroke-width="1.7" />
+<text x="195.0" y="203.5" data-max="318" font-size="23" text-anchor="middle" font-weight="700" fill="#23588f">FastAPI and Pydantic</text>
+<text x="195.0" y="235.5" data-max="320" font-size="20" text-anchor="middle" font-weight="400" fill="#455f75">Validate requests and access.</text>
+<rect x="380" y="166" width="334" height="91" rx="10" stroke="#23588f" fill="#ecf4fe" stroke-width="1.7" />
+<text x="547.0" y="203.5" data-max="318" font-size="23" text-anchor="middle" font-weight="700" fill="#23588f">Python worker</text>
+<text x="547.0" y="235.5" data-max="320" font-size="20" text-anchor="middle" font-weight="400" fill="#455f75">Claim jobs and run maintenance.</text>
+<path d="M195 257V292" fill="none" stroke="#23588f" stroke-width="2"  marker-end="url(#ab)"/>
+<path d="M547 257V292" fill="none" stroke="#23588f" stroke-width="2"  marker-end="url(#ab)"/>
+<rect x="28" y="294" width="686" height="130" rx="10" stroke="#23588f" fill="#ecf4fe" stroke-width="1.7" />
+<text x="371.0" y="334.5" data-max="670" font-size="24" text-anchor="middle" font-weight="700" fill="#23588f">Shared Python services and rules</text>
+<text x="371.0" y="369.5" data-max="672" font-size="21" text-anchor="middle" font-weight="400" fill="#455f75">Plan routes, match materials, schedule tasks and record study.</text>
+<text x="371.0" y="399.5" data-max="672" font-size="21" text-anchor="middle" font-weight="400" fill="#455f75">Check permissions, suggestions, retries and record versions.</text>
+<rect x="809" y="150" width="281" height="292" rx="10" stroke="#693f9e" fill="#f3eefb" stroke-width="1.7" stroke-dasharray="7 6"/>
+<text x="949" y="193" data-max="263" font-size="23" text-anchor="middle" font-weight="700" fill="#693f9e">Optional AI adapter</text>
+<text x="949" y="238" data-max="263" font-size="20" text-anchor="middle" font-weight="400" fill="#455f75">Check consent and quota.</text>
+<text x="949" y="272" data-max="263" font-size="20" text-anchor="middle" font-weight="400" fill="#455f75">Request suggestions.</text>
+<text x="949" y="306" data-max="263" font-size="20" text-anchor="middle" font-weight="400" fill="#455f75">Validate the response.</text>
+<path d="M838 338H1061" stroke="#c6b9dd" stroke-width="1.7"/>
+<text x="949" y="378" data-max="260" font-size="20" text-anchor="middle" font-weight="700" fill="#693f9e">When AI is off,</text>
+<text x="949" y="410" data-max="260" font-size="20" text-anchor="middle" font-weight="700" fill="#693f9e">local rules still apply.</text>
+<path d="M714 353H807" fill="none" stroke="#693f9e" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#ap)"/>
+<path d="M809 386H716" fill="none" stroke="#693f9e" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#ap)"/>
+<path d="M370 442V507" fill="none" stroke="#087565" stroke-width="2"  marker-end="url(#ag)"/>
+<text x="352" y="482" data-max="330" font-size="20" text-anchor="end" font-weight="400" fill="#087565">SQLAlchemy 2 + psycopg 3</text>
+<text x="390" y="482" data-max="668" font-size="20" text-anchor="start" font-weight="400" fill="#087565">Store records and retry receipts in one transaction</text>
+<rect x="10" y="509" width="1080" height="95" rx="10" stroke="#087565" fill="#eaf7f3" stroke-width="1.7" />
+<text x="550" y="548" data-max="1000" font-size="24" text-anchor="middle" font-weight="700" fill="#087565">PostgreSQL 17 storage and Alembic schema migrations</text>
+<text x="550" y="582" data-max="1000" font-size="21" text-anchor="middle" font-weight="400" fill="#455f75">Accounts, topics, materials, plans, activities, practice drafts, jobs and request receipts</text>
+</svg>

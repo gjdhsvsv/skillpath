@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="960" viewBox="0 0 1440 960" role="img" aria-labelledby="title desc" xml:lang="zh-CN">
+<title id="title">SkillPath · 资源库与换课对比</title>
+<desc id="desc">我的资源保留当前课程和上次位置。换课窗口对比章节、时长和缺口，用户可先预览路线或保留原课。</desc>
+<g font-family="PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif">
+<rect x="0" y="0" width="1440" height="960" rx="0" fill="#f3f4f0" stroke="none" stroke-width="1.3"/>
+<rect x="0" y="0" width="228" height="960" rx="0" fill="#19211e" stroke="none" stroke-width="1.3"/>
+<path d="M228 0 L228 960" fill="none" stroke="#3a453e" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+<g transform="translate(25 25) scale(1.21875)">
+<rect width="32" height="32" rx="3" fill="#243029"/>
+<path d="M16 12v3M14 16.4l-4 3M18 16.4l4 3" stroke="#e9eee6" stroke-width="1.2" fill="none"/>
+<circle cx="16" cy="9" r="3.1" fill="#e9eee6"/>
+<circle cx="8.5" cy="22" r="3.1" fill="#488266"/>
+<circle cx="23.5" cy="22" r="3.1" fill="#bf8a32"/>
+</g>
+<text x="77" y="54" font-size="28" fill="#f0f3ea" font-weight="500" text-anchor="start" font-family="Georgia, Times New Roman, serif">SkillPath</text>
+<text x="30" y="119" font-size="16" fill="#a5afa6" font-weight="500" text-anchor="start">学习工作台</text>
+<g transform="translate(176 102) scale(0.875)">
+<path d="M4 5H20V19H4ZM10 5V19" fill="none" stroke="#a5afa6" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<g transform="translate(34 156) scale(0.9583333333333334)">
+<path d="M3 10 12 3 21 10V21H15V14H9V21H3Z" fill="none" stroke="#a5afa6" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="75" y="175" font-size="19" fill="#c8d0c6" font-weight="500" text-anchor="start">学习首页</text>
+<g transform="translate(34 216) scale(0.9583333333333334)">
+<path d="M21 12A9 9 0 1 1 12 3M16 12A4 4 0 1 1 12 8M12 12 21 3M17 3V7H21" fill="none" stroke="#a5afa6" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="75" y="235" font-size="19" fill="#c8d0c6" font-weight="500" text-anchor="start">学习目标</text>
+<g transform="translate(34 276) scale(0.9583333333333334)">
+<path d="M3 6Q3 5 5 5H19Q21 5 21 7V20H3ZM3 10H21M8 3V7M16 3V7M8 14H9M13 14H14M8 17H9" fill="none" stroke="#a5afa6" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="75" y="295" font-size="19" fill="#c8d0c6" font-weight="500" text-anchor="start">学习日历</text>
+<g transform="translate(34 336) scale(0.9583333333333334)">
+<path d="M10 5A2 2 0 1 0 14 5A2 2 0 1 0 10 5M3 18A2 2 0 1 0 7 18A2 2 0 1 0 3 18M17 18A2 2 0 1 0 21 18A2 2 0 1 0 17 18M11 7 6 16M13 7 18 16M7 18H17" fill="none" stroke="#a5afa6" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="75" y="355" font-size="19" fill="#c8d0c6" font-weight="500" text-anchor="start">知识图谱</text>
+<rect x="16" y="383" width="196" height="50" rx="3" fill="#2b3530" stroke="none" stroke-width="1.3"/>
+<rect x="16" y="395" width="4" height="26" rx="1" fill="#d9e3d6" stroke="none" stroke-width="1.3"/>
+<g transform="translate(34 396) scale(0.9583333333333334)">
+<path d="M3 5Q8 3 12 6Q16 3 21 5V20Q17 18 12 21Q7 18 3 20ZM12 6V21" fill="none" stroke="#f0f3ea" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="75" y="415" font-size="19" fill="#f0f3ea" font-weight="700" text-anchor="start">资源库</text>
+<g transform="translate(34 456) scale(0.9583333333333334)">
+<path d="M5 3H16L20 7V21H5ZM9 11H16M9 15H14M15 3V8H20" fill="none" stroke="#a5afa6" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="75" y="475" font-size="19" fill="#c8d0c6" font-weight="500" text-anchor="start">学习档案</text>
+<g transform="translate(34 516) scale(0.9583333333333334)">
+<path d="M4 3V21H21M9 16V11M14 16V5M19 16V8" fill="none" stroke="#a5afa6" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="75" y="535" font-size="19" fill="#c8d0c6" font-weight="500" text-anchor="start">学习分析</text>
+<path d="M25 857 L202 857" fill="none" stroke="#3a453e" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+<g transform="translate(34 892) scale(0.9166666666666666)">
+<path d="M3 7H7M12 7H21M3 17H12M17 17H21M7 7A2.5 2.5 0 1 1 12 7A2.5 2.5 0 1 1 7 7M12 17A2.5 2.5 0 1 1 17 17A2.5 2.5 0 1 1 12 17" fill="none" stroke="#a5afa6" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="75" y="911" font-size="19" fill="#c8d0c6" font-weight="400" text-anchor="start">个人设置</text>
+<rect x="229" y="0" width="1211" height="84" rx="0" fill="#ffffff" stroke="none" stroke-width="1.3"/>
+<path d="M229 84 L1440 84" fill="none" stroke="#dddfd6" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="272" y="50" font-size="19" fill="#1b221e" font-weight="600" text-anchor="start">资源库</text>
+<rect x="781" y="21" width="304" height="43" rx="4" fill="#f3f4f0" stroke="#dddfd6" stroke-width="1.3"/>
+<g transform="translate(796 32) scale(0.875)">
+<path d="M3 10A7 7 0 1 0 17 10A7 7 0 1 0 3 10M15 15 21 21" fill="none" stroke="#606b63" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="830" y="49" font-size="16" fill="#606b63" font-weight="400" text-anchor="start">搜索目标、知识或资源</text>
+<text x="1060" y="49" font-size="17" fill="#606b63" font-weight="400" text-anchor="start">/</text>
+<g transform="translate(1115 30) scale(1.0416666666666667)">
+<path d="M5 11Q5 4 12 4Q19 4 19 11V14L21 17H3L5 14ZM10 20Q12 23 14 20M12 2V4" fill="none" stroke="#1b221e" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<circle cx="1137" cy="32" r="4" fill="#2c5947" stroke="#ffffff" stroke-width="1.4"/>
+<rect x="1164" y="21" width="132" height="43" rx="4" fill="#e5ede6" stroke="none" stroke-width="1.3"/>
+<g transform="translate(1178 32.5) scale(0.8333333333333334)">
+<path d="M10 3Q9 11 2 12Q9 13 10 21Q11 13 18 12Q11 11 10 3ZM19 2V8M16 5H22" fill="none" stroke="#2c5947" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="1242" y="48.45" font-size="17" fill="#2c5947" font-weight="600" text-anchor="middle">AI 助手</text>
+<circle cx="1351" cy="42" r="21" fill="#356b55" stroke="none" stroke-width="1.4"/>
+<text x="1351" y="49" font-size="18" fill="#ffffff" font-weight="600" text-anchor="middle">林</text>
+<g transform="translate(1380 33) scale(0.75)">
+<path d="M6 9 12 15 18 9" fill="none" stroke="#606b63" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="272" y="151" font-size="34" fill="#1b221e" font-weight="700" text-anchor="start" font-family="Noto Serif SC, Songti SC, SimSun, serif">学习资源库</text>
+<rect x="1213" y="119" width="179" height="45" rx="4" fill="#2c5947" stroke="none" stroke-width="1.3"/>
+<g transform="translate(1227 131.5) scale(0.8333333333333334)">
+<path d="M5 12H19M12 5V19" fill="none" stroke="#ffffff" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="1314.5" y="147.45" font-size="17" fill="#ffffff" font-weight="600" text-anchor="middle">导入资源</text>
+<path d="M272 223 L1392 223" fill="none" stroke="#dddfd6" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="272" y="205" font-size="19" fill="#2c5947" font-weight="700" text-anchor="start">我的资源</text>
+<rect x="272" y="220" width="76" height="4" rx="2" fill="#2c5947" stroke="none" stroke-width="1.3"/>
+<text x="390" y="205" font-size="19" fill="#606b63" font-weight="500" text-anchor="start">为我推荐</text>
+<text x="508" y="205" font-size="19" fill="#606b63" font-weight="500" text-anchor="start">探索资源</text>
+<rect x="272" y="250" width="450" height="659" rx="4" fill="#ffffff" stroke="#dddfd6" stroke-width="1.3"/>
+<text x="300" y="296" font-size="22" fill="#1b221e" font-weight="700" text-anchor="start" font-family="Noto Serif SC, Songti SC, SimSun, serif">正在使用</text>
+<text x="692" y="296" font-size="17" fill="#606b63" font-weight="500" text-anchor="end">全部目标  ▾</text>
+<rect x="296" y="325" width="402" height="235" rx="4" fill="#e5ede6" stroke="none" stroke-width="1.3"/>
+<rect x="318" y="346" width="72" height="32" rx="4" fill="#ffffff" stroke="none" stroke-width="1.3"/>
+<text x="354" y="368" font-size="16" fill="#2c5947" font-weight="600" text-anchor="middle">主资源</text>
+<text x="420" y="369" font-size="17" fill="#606b63" font-weight="400" text-anchor="start">Python 数据分析</text>
+<text x="318" y="414" font-size="23" fill="#234839" font-weight="700" text-anchor="start" font-family="Noto Serif SC, Songti SC, SimSun, serif">数据分析入门</text>
+<text x="318" y="452" font-size="18" fill="#606b63" font-weight="400" text-anchor="start">上次学到第 12 节 · 08:32</text>
+<rect x="318" y="489" width="141" height="46" rx="4" fill="#2c5947" stroke="none" stroke-width="1.3"/>
+<g transform="translate(332 502) scale(0.8333333333333334)">
+<path d="M6 4 20 12 6 20Z" fill="#ffffff" stroke="#ffffff" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="400.5" y="517.95" font-size="17" fill="#ffffff" font-weight="600" text-anchor="middle">继续学习</text>
+<rect x="470" y="489" width="127" height="46" rx="4" fill="#ffffff" stroke="#c9ccc2" stroke-width="1.3"/>
+<text x="533.5" y="517.95" font-size="17" fill="#1b221e" font-weight="600" text-anchor="middle">查看目录</text>
+<g transform="translate(633 501) scale(1)">
+<path d="M4 12H4.6M11.7 12H12.3M19.4 12H20" fill="none" stroke="#2c5947" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="300" y="611" font-size="21" fill="#1b221e" font-weight="700" text-anchor="start" font-family="Noto Serif SC, Songti SC, SimSun, serif">其他材料</text>
+<path d="M298 635 L694 635" fill="none" stroke="#dddfd6" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+<g transform="translate(300 658) scale(0.9583333333333334)">
+<path d="M3 5Q8 3 12 6Q16 3 21 5V20Q17 18 12 21Q7 18 3 20ZM12 6V21" fill="none" stroke="#2c5947" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="339" y="669" font-size="18" fill="#1b221e" font-weight="600" text-anchor="start">Python 实践手册</text>
+<text x="339" y="699" font-size="16" fill="#606b63" font-weight="400" text-anchor="start">个人教材  ·  第 86 页</text>
+<g transform="translate(668 666) scale(0.8333333333333334)">
+<path d="M9 6 15 12 9 18" fill="none" stroke="#606b63" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<path d="M298 725 L694 725" fill="none" stroke="#dddfd6" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+<g transform="translate(300 748) scale(0.9583333333333334)">
+<path d="M5 3H16L20 7V21H5ZM9 11H16M9 15H14M15 3V8H20" fill="none" stroke="#2c5947" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="339" y="759" font-size="18" fill="#1b221e" font-weight="600" text-anchor="start">Pandas 条件筛选实例</text>
+<text x="339" y="789" font-size="16" fill="#606b63" font-weight="400" text-anchor="start">补充文档  ·  第 3 节</text>
+<g transform="translate(668 756) scale(0.8333333333333334)">
+<path d="M9 6 15 12 9 18" fill="none" stroke="#606b63" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<path d="M298 815 L694 815" fill="none" stroke="#dddfd6" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+<g transform="translate(300 838) scale(0.9583333333333334)">
+<path d="M3 5Q8 3 12 6Q16 3 21 5V20Q17 18 12 21Q7 18 3 20ZM12 6V21" fill="none" stroke="#2c5947" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="339" y="849" font-size="18" fill="#1b221e" font-weight="600" text-anchor="start">月报数据整理</text>
+<text x="339" y="879" font-size="16" fill="#606b63" font-weight="400" text-anchor="start">个人课程  ·  第 2 节</text>
+<g transform="translate(668 846) scale(0.8333333333333334)">
+<path d="M9 6 15 12 9 18" fill="none" stroke="#606b63" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<rect x="744" y="250" width="648" height="659" rx="4" fill="#ffffff" stroke="#dddfd6" stroke-width="1.3"/>
+<text x="772" y="299" font-size="24" fill="#1b221e" font-weight="700" text-anchor="start" font-family="Noto Serif SC, Songti SC, SimSun, serif">比较替代课程</text>
+<g transform="translate(1340 280) scale(0.9166666666666666)">
+<path d="M5 5 19 19M5 19 19 5" fill="none" stroke="#606b63" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="772" y="340" font-size="17" fill="#606b63" font-weight="400" text-anchor="start">你希望每节课更短。备选课程分节更细，但有一处内容缺口。</text>
+<rect x="770" y="370" width="595" height="54" rx="4" fill="#f3f4f0" stroke="none" stroke-width="1.3"/>
+<text x="788" y="404" font-size="17" fill="#606b63" font-weight="600" text-anchor="start">对比项</text>
+<text x="936" y="404" font-size="17" fill="#1b221e" font-weight="700" text-anchor="start">数据分析入门</text>
+<text x="1157" y="404" font-size="17" fill="#2c5947" font-weight="700" text-anchor="start">表格处理短课</text>
+<text x="788" y="460" font-size="17" fill="#606b63" font-weight="400" text-anchor="start">选择</text>
+<text x="936" y="460" font-size="17" fill="#1b221e" font-weight="400" text-anchor="start">当前主课</text>
+<text x="1157" y="460" font-size="17" fill="#1b221e" font-weight="400" text-anchor="start">备选课程</text>
+<path d="M780 475 L1351 475" fill="none" stroke="#dddfd6" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="788" y="508" font-size="17" fill="#606b63" font-weight="400" text-anchor="start">每节约</text>
+<text x="936" y="508" font-size="17" fill="#1b221e" font-weight="400" text-anchor="start">45 分钟</text>
+<text x="1157" y="508" font-size="17" fill="#1b221e" font-weight="400" text-anchor="start">15 分钟</text>
+<path d="M780 523 L1351 523" fill="none" stroke="#dddfd6" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="788" y="556" font-size="17" fill="#606b63" font-weight="400" text-anchor="start">学习方式</text>
+<text x="936" y="556" font-size="17" fill="#1b221e" font-weight="400" text-anchor="start">理论讲解</text>
+<text x="1157" y="556" font-size="17" fill="#1b221e" font-weight="400" text-anchor="start">案例练习</text>
+<path d="M780 571 L1351 571" fill="none" stroke="#dddfd6" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="788" y="604" font-size="17" fill="#606b63" font-weight="400" text-anchor="start">阶段覆盖</text>
+<text x="936" y="604" font-size="17" fill="#1b221e" font-weight="400" text-anchor="start">9 / 10 项要求</text>
+<text x="1157" y="604" font-size="17" fill="#1b221e" font-weight="400" text-anchor="start">8 / 10 项要求</text>
+<path d="M780 619 L1351 619" fill="none" stroke="#dddfd6" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="788" y="652" font-size="17" fill="#606b63" font-weight="400" text-anchor="start">学习位置</text>
+<text x="936" y="652" font-size="17" fill="#1b221e" font-weight="400" text-anchor="start">第 12 节 08:32</text>
+<text x="1157" y="652" font-size="17" fill="#1b221e" font-weight="400" text-anchor="start">建议从第 8 节开始</text>
+<path d="M780 667 L1351 667" fill="none" stroke="#dddfd6" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="771" y="693" width="594" height="103" rx="4" fill="#f5ecd9" stroke="none" stroke-width="1.3"/>
+<text x="790" y="732" font-size="18" fill="#805a19" font-weight="700" text-anchor="start">换课后需要补学「缺失值处理」</text>
+<text x="790" y="766" font-size="17" fill="#805a19" font-weight="400" text-anchor="start">已确认的读表能力和原课记录都会保留。</text>
+<rect x="974" y="831" width="161" height="49" rx="4" fill="#ffffff" stroke="#c9ccc2" stroke-width="1.3"/>
+<text x="1054.5" y="861.45" font-size="17" fill="#1b221e" font-weight="600" text-anchor="middle">保留原课</text>
+<rect x="1147" y="831" width="216" height="49" rx="4" fill="#2c5947" stroke="none" stroke-width="1.3"/>
+<g transform="translate(1161 845.5) scale(0.8333333333333334)">
+<path d="M3 12H21M15 6 21 12 15 18" fill="none" stroke="#ffffff" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="1267" y="861.45" font-size="17" fill="#ffffff" font-weight="600" text-anchor="middle">预览换课影响</text>
+</g>
+</svg>

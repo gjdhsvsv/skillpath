@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="950" viewBox="0 0 1200 950" role="img" aria-labelledby="title desc" xml:lang="zh-CN">
+<title id="title">SkillPath · 部署架构图</title>
+<desc id="desc">本地由 Vite 代理 API，Web 与 Worker 原生运行，连接 Docker 中的 PostgreSQL。单机演示和正式环境使用四个 Compose 服务，对外只开放 Nginx。数据库另做异机加密备份。</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#496879"/></marker><marker id="ok" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#096c60"/></marker><marker id="alt" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#255ca0"/></marker><marker id="warn" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#97510d"/></marker><marker id="tri" markerWidth="13" markerHeight="13" refX="11" refY="6" orient="auto" viewBox="0 0 12 12">
+<path d="M1 1 L11 6 L1 11 Z" fill="#fff" stroke="#496879"/></marker></defs>
+<g font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, WenQuanYi Micro Hei, sans-serif">
+<rect x="0" y="0" width="1200" height="950" rx="0" fill="#f7fafc" stroke="none" stroke-width="0"/>
+<rect x="34" y="28" width="6" height="46" rx="3" fill="#096c60" stroke="none" stroke-width="0"/>
+<text x="56" y="59" text-anchor="start" font-size="31" fill="#123449" font-weight="700">部署架构图</text>
+<text x="1164" y="52" text-anchor="end" font-size="16" fill="#096c60" font-weight="700">SKILLPATH    /    ARCHITECTURE    07</text>
+<path d="M34 94 H1166" stroke="#c9dbe1" stroke-width="1.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="36" y="119" width="1128" height="295" rx="14" fill="#ffffff" stroke="#c9dbe1" stroke-width="1.6"/>
+<text x="60" y="157" text-anchor="start" font-size="21" fill="#123449" font-weight="700">本地开发  ·  开发者电脑</text>
+<text x="1139" y="155" text-anchor="end" font-size="16" fill="#445f70" font-weight="500">前后端原生运行，数据库使用 Docker</text>
+<rect x="60" y="187" width="154" height="79" rx="12" fill="#ffffff" stroke="#c9dbe1" stroke-width="1.6"/>
+<text x="137" y="221.5" text-anchor="middle" font-size="19" fill="#123449" font-weight="700">浏览器</text>
+<text x="137" y="247.5" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">本机访问</text>
+<rect x="274" y="187" width="204" height="79" rx="12" fill="#e7f5f0" stroke="#7bbbaa" stroke-width="1.6"/>
+<text x="376" y="221.5" text-anchor="middle" font-size="19" fill="#096c60" font-weight="700">Vite</text>
+<text x="376" y="247.5" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">Vue 开发服务</text>
+<rect x="586" y="187" width="230" height="79" rx="12" fill="#e7f5f0" stroke="#7bbbaa" stroke-width="1.6"/>
+<text x="701" y="221.5" text-anchor="middle" font-size="19" fill="#096c60" font-weight="700">Web</text>
+<text x="701" y="247.5" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">原生 FastAPI</text>
+<rect x="586" y="303" width="230" height="79" rx="12" fill="#ebf3ff" stroke="#92b3db" stroke-width="1.6"/>
+<text x="701" y="337.5" text-anchor="middle" font-size="19" fill="#255ca0" font-weight="700">Worker</text>
+<text x="701" y="363.5" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">原生 Python</text>
+<rect x="894" y="237" width="246" height="91" rx="12" fill="#edf3f6" stroke="#c9dbe1" stroke-width="1.6"/>
+<text x="1017" y="277.5" text-anchor="middle" font-size="19" fill="#123449" font-weight="700">PostgreSQL</text>
+<text x="1017" y="303.5" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">Docker 容器与数据卷</text>
+<path d="M214 226 H274" stroke="#496879" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<path d="M478 226 H586" stroke="#096c60" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ok)"/>
+<text x="532" y="212" text-anchor="middle" font-size="16" fill="#096c60" font-weight="600">/api</text>
+<path d="M816 226 H853 V258 H894" stroke="#496879" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<path d="M816 342 H853 V307 H894" stroke="#496879" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<text x="60" y="318" text-anchor="start" font-size="17" fill="#445f70" font-weight="500">仅将数据库端口映射到本机回环地址。</text>
+<text x="60" y="352" text-anchor="start" font-size="17" fill="#445f70" font-weight="500">开发、测试、演示与正式数据相互隔离。</text>
+<rect x="230" y="455" width="934" height="301" rx="14" fill="#ffffff" stroke="#c9dbe1" stroke-width="1.6"/>
+<text x="254" y="493" text-anchor="start" font-size="21" fill="#123449" font-weight="700">单机  ·  Docker Compose</text>
+<text x="1140" y="491" text-anchor="end" font-size="16" fill="#445f70" font-weight="500">演示和正式运行各自独立部署</text>
+<rect x="36" y="529" width="154" height="80" rx="12" fill="#ffffff" stroke="#c9dbe1" stroke-width="1.6"/>
+<text x="113" y="564" text-anchor="middle" font-size="19" fill="#123449" font-weight="700">浏览器</text>
+<text x="113" y="590" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">用户访问</text>
+<rect x="254" y="529" width="226" height="80" rx="12" fill="#e7f5f0" stroke="#7bbbaa" stroke-width="1.6"/>
+<text x="367" y="564" text-anchor="middle" font-size="19" fill="#096c60" font-weight="700">Nginx</text>
+<text x="367" y="590" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">Vue 静态文件</text>
+<rect x="589" y="529" width="215" height="80" rx="12" fill="#e7f5f0" stroke="#7bbbaa" stroke-width="1.6"/>
+<text x="696.5" y="564" text-anchor="middle" font-size="19" fill="#096c60" font-weight="700">Web</text>
+<text x="696.5" y="590" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">后端镜像</text>
+<rect x="589" y="650" width="215" height="80" rx="12" fill="#ebf3ff" stroke="#92b3db" stroke-width="1.6"/>
+<text x="696.5" y="685" text-anchor="middle" font-size="19" fill="#255ca0" font-weight="700">Worker</text>
+<text x="696.5" y="711" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">同一后端镜像</text>
+<rect x="892" y="578" width="248" height="101" rx="12" fill="#edf3f6" stroke="#c9dbe1" stroke-width="1.6"/>
+<text x="1016" y="623.5" text-anchor="middle" font-size="19" fill="#123449" font-weight="700">PostgreSQL</text>
+<text x="1016" y="649.5" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">内部网络与持久数据卷</text>
+<path d="M190 569 H254" stroke="#096c60" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ok)"/>
+<path d="M480 569 H589" stroke="#096c60" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ok)"/>
+<text x="534" y="554" text-anchor="middle" font-size="16" fill="#096c60" font-weight="600">/api</text>
+<path d="M804 569 H848 V601 H892" stroke="#496879" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<path d="M804 690 H848 V656 H892" stroke="#496879" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<text x="254" y="669" text-anchor="start" font-size="17" fill="#445f70" font-weight="500">只对外开放 Nginx。</text>
+<text x="254" y="702" text-anchor="start" font-size="17" fill="#445f70" font-weight="500">正式环境启用 HTTPS。</text>
+<path d="M589 590 H540 V785 H316 V808" stroke="#97510d" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#warn)" stroke-dasharray="7 6"/>
+<path d="M589 690 H540" stroke="#97510d" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 6"/>
+<path d="M1016 679 V808" stroke="#255ca0" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#alt)" stroke-dasharray="7 6"/>
+<text x="560" y="780" text-anchor="start" font-size="16" fill="#97510d" font-weight="600">授权后出站</text>
+<text x="994" y="783" text-anchor="end" font-size="16" fill="#255ca0" font-weight="600">正式数据加密备份</text>
+<rect x="36" y="809" width="570" height="86" rx="12" fill="#fff4df" stroke="#dcaf6d" stroke-width="1.6"/>
+<text x="321" y="847" text-anchor="middle" font-size="19" fill="#97510d" font-weight="700">外部模型与可选搜索</text>
+<text x="321" y="873" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">关闭外部服务后仍可保存、查库与排程</text>
+<rect x="658" y="809" width="506" height="86" rx="12" fill="#ebf3ff" stroke="#92b3db" stroke-width="1.6"/>
+<text x="911" y="847" text-anchor="middle" font-size="19" fill="#255ca0" font-weight="700">独立备份位置</text>
+<text x="911" y="873" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">与主机分离，定期演练恢复</text>
+</g>
+</svg>

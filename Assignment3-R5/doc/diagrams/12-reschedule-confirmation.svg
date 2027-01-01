@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1458" viewBox="0 0 1200 1458" role="img" aria-labelledby="title desc" xml:lang="zh-CN">
+<title id="title">SkillPath · 临时改期与计划确认</title>
+<desc id="desc">本次取消周二时段后，日历与当前计划分别保存。先生成差异，再由用户确认，事务内重新校验基准版本，过期不覆盖。</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#496879"/></marker><marker id="ok" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#096c60"/></marker><marker id="alt" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#255ca0"/></marker><marker id="warn" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#97510d"/></marker><marker id="tri" markerWidth="13" markerHeight="13" refX="11" refY="6" orient="auto" viewBox="0 0 12 12">
+<path d="M1 1 L11 6 L1 11 Z" fill="#fff" stroke="#496879"/></marker></defs>
+<g font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, WenQuanYi Micro Hei, sans-serif">
+<rect x="0" y="0" width="1200" height="1458" rx="0" fill="#f7fafc" stroke="none" stroke-width="0"/>
+<rect x="34" y="28" width="6" height="46" rx="3" fill="#096c60" stroke="none" stroke-width="0"/>
+<text x="56" y="59" text-anchor="start" font-size="31" fill="#123449" font-weight="700">临时改期与计划确认</text>
+<text x="1164" y="52" text-anchor="end" font-size="16" fill="#096c60" font-weight="700">SKILLPATH    /    MODULES    12</text>
+<path d="M34 94 H1166" stroke="#c9dbe1" stroke-width="1.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="36.5" y="121" width="191" height="82" rx="12" fill="#e7f5f0" stroke="#7bbbaa" stroke-width="1.6"/>
+<text x="132" y="157" text-anchor="middle" font-size="18" fill="#096c60" font-weight="700">学习者</text>
+<text x="132" y="183" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">修改本周作息</text>
+<path d="M132 203 V1363" stroke="#a0b6c1" stroke-width="1.55" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 6"/>
+<rect x="270.5" y="121" width="191" height="82" rx="12" fill="#ebf3ff" stroke="#92b3db" stroke-width="1.6"/>
+<text x="366" y="157" text-anchor="middle" font-size="18" fill="#255ca0" font-weight="700">应用服务</text>
+<text x="366" y="183" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">协调重排</text>
+<path d="M366 203 V1363" stroke="#a0b6c1" stroke-width="1.55" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 6"/>
+<rect x="504.5" y="121" width="191" height="82" rx="12" fill="#ffffff" stroke="#c9dbe1" stroke-width="1.6"/>
+<text x="600" y="157" text-anchor="middle" font-size="18" fill="#123449" font-weight="700">M06 日历</text>
+<text x="600" y="183" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">作息与例外</text>
+<path d="M600 203 V1363" stroke="#a0b6c1" stroke-width="1.55" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 6"/>
+<rect x="738.5" y="121" width="191" height="82" rx="12" fill="#ffffff" stroke="#c9dbe1" stroke-width="1.6"/>
+<text x="834" y="157" text-anchor="middle" font-size="18" fill="#123449" font-weight="700">M03 与 M07</text>
+<text x="834" y="183" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">目标与学习事实</text>
+<path d="M834 203 V1363" stroke="#a0b6c1" stroke-width="1.55" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 6"/>
+<rect x="972.5" y="121" width="191" height="82" rx="12" fill="#ebf3ff" stroke="#92b3db" stroke-width="1.6"/>
+<text x="1068" y="157" text-anchor="middle" font-size="18" fill="#255ca0" font-weight="700">M06 排程</text>
+<text x="1068" y="183" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">候选与生效版本</text>
+<path d="M1068 203 V1363" stroke="#a0b6c1" stroke-width="1.55" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 6"/>
+<rect x="36" y="228" width="1128" height="40" rx="8" fill="#edf3f6" stroke="none" stroke-width="1.6"/>
+<text x="52" y="255" text-anchor="start" font-size="18" fill="#255ca0" font-weight="700">01   日历修改生效，旧计划的冲突可见</text>
+<path d="M132 327 H365" stroke="#096c60" stroke-width="2.15" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ok)"/>
+<rect x="180" y="301" width="138" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="249" y="317" text-anchor="middle" font-size="16" fill="#096c60" font-weight="600">仅取消本周二时段</text>
+<path d="M366 387 H599" stroke="#096c60" stroke-width="2.15" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ok)"/>
+<rect x="430" y="361" width="106" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="483" y="377" text-anchor="middle" font-size="16" fill="#096c60" font-weight="600">保存单次例外</text>
+<path d="M600 447 H367" stroke="#496879" stroke-width="2.15" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)" stroke-dasharray="7 6"/>
+<rect x="420.4" y="421" width="125.2" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="483" y="437" text-anchor="middle" font-size="16" fill="#445f70" font-weight="600">本周 240 分钟</text>
+<path d="M366 507 H833" stroke="#096c60" stroke-width="2.15" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ok)"/>
+<rect x="467" y="481" width="266" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="600" y="497" text-anchor="middle" font-size="16" fill="#096c60" font-weight="600">读取活动目标、完成记录与相关版本</text>
+<path d="M834 567 H367" stroke="#496879" stroke-width="2.15" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)" stroke-dasharray="7 6"/>
+<rect x="491.64" y="541" width="216.72" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="600" y="557" text-anchor="middle" font-size="16" fill="#445f70" font-weight="600">T1 已完成且由两个目标共享</text>
+<rect x="36" y="580" width="1128" height="40" rx="8" fill="#edf3f6" stroke="none" stroke-width="1.6"/>
+<text x="52" y="607" text-anchor="start" font-size="18" fill="#255ca0" font-weight="700">02   排程读取当前计划与锁定项，计算变更差异</text>
+<path d="M366 679 H1067" stroke="#096c60" stroke-width="2.15" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ok)"/>
+<rect x="522.56" y="653" width="388.88000000000005" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="717" y="669" text-anchor="middle" font-size="16" fill="#096c60" font-weight="600">按 192 分钟上限预排，保留已完成 T1 与锁定 T3</text>
+<path d="M1068 739 H367" stroke="#496879" stroke-width="2.15" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)" stroke-dasharray="7 6"/>
+<rect x="541.4399999999999" y="713" width="351.12000000000006" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="717" y="729" text-anchor="middle" font-size="16" fill="#445f70" font-weight="600">候选共 180 分钟，T2、T4 改期，T5 待安排</text>
+<path d="M366 799 H133" stroke="#496879" stroke-width="2.15" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)" stroke-dasharray="7 6"/>
+<rect x="172" y="773" width="154" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="249" y="789" text-anchor="middle" font-size="16" fill="#445f70" font-weight="600">展示变更与期限影响</text>
+<rect x="52" y="815" width="1096" height="46" rx="8" fill="#fff4df" stroke="none" stroke-width="1.6"/>
+<text x="600" y="845" text-anchor="middle" font-size="17" fill="#97510d" font-weight="600">若用户拒绝，保留旧计划并标明冲突，日历例外仍然有效。以下仅展示用户确认的分支。</text>
+<rect x="36" y="874" width="1128" height="40" rx="8" fill="#edf3f6" stroke="none" stroke-width="1.6"/>
+<text x="52" y="901" text-anchor="start" font-size="18" fill="#255ca0" font-weight="700">03   用户确认后，在同一短事务中复核并提交</text>
+<path d="M132 973 H365" stroke="#096c60" stroke-width="2.15" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ok)"/>
+<rect x="196" y="947" width="106" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="249" y="963" text-anchor="middle" font-size="16" fill="#096c60" font-weight="600">确认本次候选</text>
+<path d="M366 1033 H599" stroke="#096c60" stroke-width="2.15" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ok)"/>
+<rect x="414" y="1007" width="138" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="483" y="1023" text-anchor="middle" font-size="16" fill="#096c60" font-weight="600">核对最新可用时间</text>
+<path d="M366 1093 H833" stroke="#096c60" stroke-width="2.15" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ok)"/>
+<rect x="475" y="1067" width="250" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="600" y="1083" text-anchor="middle" font-size="16" fill="#096c60" font-weight="600">核对目标、已完成事实和最新版本</text>
+<path d="M366 1153 H1067" stroke="#255ca0" stroke-width="2.15" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#alt)"/>
+<rect x="552" y="1127" width="330" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="717" y="1143" text-anchor="middle" font-size="16" fill="#255ca0" font-weight="600">校验候选与基准版本、时间、锁定和前置约束</text>
+<path d="M1068 1213 H367" stroke="#496879" stroke-width="2.15" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)" stroke-dasharray="7 6"/>
+<rect x="576" y="1187" width="282" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="717" y="1203" text-anchor="middle" font-size="16" fill="#445f70" font-weight="600">有效时生成新版本，已失效时拒绝覆盖</text>
+<path d="M366 1273 H133" stroke="#496879" stroke-width="2.15" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)" stroke-dasharray="7 6"/>
+<rect x="180" y="1247" width="138" height="20" rx="4" fill="#f7fafc" stroke="none" stroke-width="1.6"/>
+<text x="249" y="1263" text-anchor="middle" font-size="16" fill="#445f70" font-weight="600">新计划或刷新提示</text>
+<rect x="52" y="1289" width="1096" height="46" rx="8" fill="#e7f5f0" stroke="none" stroke-width="1.6"/>
+<text x="600" y="1319" text-anchor="middle" font-size="17" fill="#096c60" font-weight="600">重复提交同一确认返回既有结果。另一窗口基于旧版本提交的不同候选需要重新计算。</text>
+<rect x="36" y="1379" width="1128" height="52" rx="11" fill="#edf3f6" stroke="none" stroke-width="1.6"/>
+<text x="600" y="1412" text-anchor="middle" font-size="17" fill="#445f70" font-weight="500">日历和排程同属 M06。图中按职责分列，共用数据库事务，无需新增服务。</text>
+</g>
+</svg>

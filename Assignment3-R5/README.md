@@ -1,33 +1,32 @@
 # SkillPath · Assignment 3
 
-**Liang Hanwen and Li Jiayu** · R5 · English submission
+**Liang Hanwen and Li Jiayu** · R5 · Final submission
 
-SkillPath lets learners try a task before making a plan, fit several goals into one calendar and resume unfinished work. The example in the presentation follows a learner who recovers ¥50 missed when two spreadsheets use different column names.
+SkillPath helps learners turn an interest into a concrete task, share a weekly schedule across goals and return to unfinished work. In the monthly report example, a learner finds ¥50 omitted because two worksheets label the same amount differently.
 
-## Submission contents
+## Reading order
 
 | Material | Where to start |
 | --- | --- |
-| [System design report](SkillPath-R5.pdf) | All nine assessment items, including the design changes from Part II in Section 2.4 and team contributions on page 18. |
-| [Presentation](SkillPath-R5.pptx) | Nine slides with English speaker notes. |
-| [Demonstration](SkillPath-R5-demo.mp4) | A 90-second walkthrough with English captions and the original Chinese interface. |
-| [Runnable prototype](prototype/README.md) | Source archive, file manifests, installation instructions and a walkthrough using two synthetic accounts. |
-| [Evaluation evidence](evidence/README.md) | Retained observations, calculations and practice materials for the report and presentation. |
+| [System design report](SkillPath-R5.pdf) | The 18-page report covers all nine assessment items. Page 6 compares R5 with Part II and addresses feedback from class. Page 10 reports the checks. Page 18 records contributions. |
+| [Development changes](doc/Development-Changes.md) | Three instructor comments, the choices they affected and the tests we ran. |
+| [Design documents and editable sources](doc/README.md) | English report source, three final architecture diagrams, the engineering records and an indexed collection of earlier drawings. The original engineering records retain their Chinese terminology. |
+| [Runnable prototype](prototype/README.md) | Source, checksums, a Windows setup guide and two synthetic accounts. |
+| [Evaluation evidence](evidence/README.md) | Experiments E1–E8, sample workbooks, a targeted replay and [15 classroom feedback checks](evidence/feedback-results.json). |
 
 ## Source and access
 
-- [GitHub repository · main](https://github.com/gjdhsvsv/skillpath/tree/main)
-- [Source archive for this submission](https://github.com/gjdhsvsv/skillpath/blob/main/Assignment3-R5/prototype/SkillPath-R5-source.zip) · Application revision `f3def63`
+[GitHub repository on main](https://github.com/gjdhsvsv/skillpath/tree/main) · [Application archive](prototype/SkillPath-R5-source.zip) · Application revision `f3def63`
 
-The application runs locally. The setup script creates credentials on the demonstration machine. No public trial server or external AI key is required. For a fresh installation, open the [setup guide](prototype/README.md) and complete both PowerShell steps.
+The application runs locally. The launcher creates credentials on the demonstration machine. The workflow needs no external model key. Follow the [setup guide](prototype/README.md) for a fresh installation. The current code and the configuration for a future pilot have different operating boundaries.
 
 ## Quick checks without starting a server
 
-Extract this submission first. From the folder containing this README, use Python 3.10 or later to check the source archive and recalculate the retained evidence.
+Extract the submission first. From the folder containing this README, run the following commands with Python 3.10 or later.
 
 ~~~powershell
 python -B prototype/verify.py
 python -B evidence/recheck.py
 ~~~
 
-Both commands use only the Python standard library. The first checks all 472 application files. The second recalculates the recorded results for E1–E8. To try the spreadsheet, HTML or API examples independently, extract the [offline practice pack](evidence/SkillPath-R5-samples.zip) and follow its English README.
+The first command checks the 472 application files. The second recomputes the stored observations for E1–E8. Both use the standard library. The [offline practice archive](evidence/SkillPath-R5-samples.zip) has a separate English guide for the spreadsheet, HTML and API examples.

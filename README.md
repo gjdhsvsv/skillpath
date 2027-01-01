@@ -2,15 +2,17 @@
 
 SkillPath helps independent learners try a task, choose a starting point and fit several goals into one calendar. The R5 prototype saves unfinished work so learners can return to the same exercise after signing in again.
 
-**[Download the English submission (ZIP)](https://github.com/gjdhsvsv/skillpath/raw/refs/heads/main/SkillPath-Assignment3-Final-EN.zip)** · [Browse all 18 files](Assignment3-R5/README.md)
+**[Download the English submission (ZIP)](https://github.com/gjdhsvsv/skillpath/raw/refs/heads/main/SkillPath-Assignment3-Final-EN.zip)** · [Browse the submission](Assignment3-R5/README.md)
 
-| Material | What to look for |
+| Material | Where to start |
 | --- | --- |
-| [Design report](Assignment3-R5/SkillPath-R5.pdf) | The 18-page report covers all nine assessment items. Section 2.4 traces the changes from the submitted Part II report. |
-| [Presentation](Assignment3-R5/SkillPath-R5.pptx) | Nine slides with English speaker notes. |
-| [Demonstration](Assignment3-R5/SkillPath-R5-demo.mp4) | A 90-second recording with English captions and the original Chinese interface. |
+| [Design report](Assignment3-R5/SkillPath-R5.pdf) | The 18-page report covers all nine assessment items. Section 2.6 addresses classroom feedback and page 10 reports the checks. |
+| [Development changes](Assignment3-R5/doc/Development-Changes.md) | How the design evolved from Part II and what 15 targeted checks verified. |
+| [Design source guide](Assignment3-R5/doc/README.md) | Editable Word report, architecture figures, engineering documents and historical diagrams. |
 | [Prototype and setup](Assignment3-R5/prototype/README.md) | A fresh local installation with two synthetic accounts. |
-| [Evaluation evidence](Assignment3-R5/evidence/README.md) | Eight experiments, practice data, the route comparison and verification scripts. |
+| [Evaluation evidence](Assignment3-R5/evidence/README.md) | Experiments, sample data, verification scripts and the scope of the recorded results. |
+
+The [classroom slides](classroom/SkillPath-R5.pptx) and [90-second demonstration](classroom/SkillPath-R5-demo.mp4) remain available separately for presentation use.
 
 ## Run
 

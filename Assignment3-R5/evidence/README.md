@@ -25,7 +25,7 @@ Each character in a route string such as `E1.default.by_route.excel-monthly` rep
 
 The default monthly route has eight chapter matches. Chinese and free leaves two. Skipping file discovery, reading and dictionaries under the Chinese filter starts the learner at header normalization. All five remaining steps have examples. The 49 previews contain 425 step observations across repeated conditions. Coverage describes availability, without judging teaching quality.
 
-### How slide 7 relates to Section 4.2
+### How the earlier release compares with Section 4.2
 
 The [70-step comparison](route-coverage.csv) records the historical R3 change. The HTML table route gained seven examples and the API route gained eleven. Six other routes stayed unchanged. The count of steps without either a chapter or an example fell from 18 to zero. The 16 chapter matches stayed the same. Example-only coverage rose from 36 to 54.
 
@@ -34,7 +34,7 @@ Section 4.2 of the report also examines a different condition. Disabling the bro
 <a id="E2"></a>
 ## E2 · Following every yuan
 
-Group 01 contains 120 and 80 under `金额`, and another 50 under `金额（元）`. Adding only the literal first column produces **CNY 200**. The exercise establishes the same unit and meaning, so the reconciled amount is **CNY 250**. The recheck compares each dated store and amount, preserving duplicate counts, against two recorded outputs per group.
+Group 01 contains 120 and 80 under `金额`, and another 50 under `金额（元）`. Adding only values under the exact heading `金额` gives **CNY 200**. The exercise establishes the same unit and meaning, so the reconciled amount is **CNY 250**. The recheck compares each dated store and amount, preserving duplicate counts, against two recorded outputs per group.
 
 | Group | Change | Rows | Total CNY |
 |---|---|---:|---:|
@@ -89,6 +89,17 @@ The routine flow received 28 files. A separate burst switched cases and triggere
 For the subsequent navigation fix, see the [browser checks and repeat frontend run](targeted-replay.md#navigation-checks).
 
 The full backend run passed 1,559 cases and skipped 16. A 126-case specialist run covered 14 of those skips. Counting only those additions gives **1,573 distinct passes**. Two Linux permission checks remained platform-specific. The frontend suite passed 257 tests. Fourteen independent browser groups captured 141 screenshots. These counts refer to different units.
+
+## Classroom feedback checks
+
+[Section 2.6 of the report](../SkillPath-R5.pdf#page=6) explains three requests raised in class. The [development notes](../doc/Development-Changes.md) map each request to the final behaviour. The [15-case regression record](feedback-results.json) contains the source checksum, versions, run instructions, selectors and case results. The isolated run passed all three purpose checks, five checks on optional outcomes and seven flexibility checks. These overlap earlier test runs.
+
+## Which results can be reproduced?
+
+- The course archive contains the implementation and the tests selected for the classroom feedback replay. Its 12 pytest selectors expand to 15 test cases. The separate [190-case run](targeted-replay.md) documents additional environment requirements.
+- The offline calculator checks the E6 timeline and ledger. The write permissions and rejection marker counts came from a controlled restoration drill with additional tools. Recalculating the timestamps does not repeat that drill.
+- E8 is a historical count. The full and specialist runs overlap. Four specialist modules among the recovered skips were external to the application archive. Their names are `test_r1_restore_external`, `test_r2_restore_external`, `test_r5_loss_external` and `test_s7_restore_ext`. The supplied records allow the count to be checked. Repeating the entire historic specialist run requires those external test fixtures.
+- The 257 frontend passes in E8 describe the measured build. The later navigation regression suite passed 261. Both runs included the original cases.
 
 ## Provenance and scope
 

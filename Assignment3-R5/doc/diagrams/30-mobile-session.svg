@@ -1,0 +1,186 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1010" viewBox="0 0 1440 1010" role="img" aria-labelledby="title desc" xml:lang="zh-CN">
+<title id="title">SkillPath · 手机端从开始到保存</title>
+<desc id="desc">三张手机界面按顺序展示推荐、进行中的会话、快速结束。结束选择部分完成，位置和感受可选，保存后可以继续原活动。</desc>
+<g font-family="PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif">
+<rect x="0" y="0" width="1440" height="1010" rx="0" fill="#f3f4f0" stroke="none" stroke-width="1.3"/>
+<text x="56" y="62" font-size="20" fill="#2c5947" font-weight="700" text-anchor="start">01</text>
+<text x="101" y="63" font-size="24" fill="#1b221e" font-weight="700" text-anchor="start" font-family="Noto Serif SC, Songti SC, SimSun, serif">找到下一步</text>
+<rect x="50" y="99" width="414" height="868" rx="35" fill="#19211e" stroke="none" stroke-width="1.3"/>
+<rect x="57" y="106" width="400" height="854" rx="29" fill="#ffffff" stroke="none" stroke-width="1.3"/>
+<path d="M57 176v-41a29 29 0 0 1 29-29h342a29 29 0 0 1 29 29v41Z" fill="#19211e"/>
+<text x="82" y="153" font-size="24" fill="#f0f3ea" font-weight="500" text-anchor="start" font-family="Georgia, Times New Roman, serif">SkillPath</text>
+<g transform="translate(375 130) scale(0.9583333333333334)">
+<path d="M5 11Q5 4 12 4Q19 4 19 11V14L21 17H3L5 14ZM10 20Q12 23 14 20M12 2V4" fill="none" stroke="#f0f3ea" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<circle cx="419" cy="142" r="17" fill="#356b55" stroke="none" stroke-width="1.4"/>
+<text x="419" y="148" font-size="16" fill="#edf1ea" font-weight="600" text-anchor="middle">林</text>
+<path d="M58 176 L456 176" fill="none" stroke="#313b35" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="518" y="62" font-size="20" fill="#2c5947" font-weight="700" text-anchor="start">02</text>
+<text x="563" y="63" font-size="24" fill="#1b221e" font-weight="700" text-anchor="start" font-family="Noto Serif SC, Songti SC, SimSun, serif">学习与记录</text>
+<rect x="512" y="99" width="414" height="868" rx="35" fill="#19211e" stroke="none" stroke-width="1.3"/>
+<rect x="519" y="106" width="400" height="854" rx="29" fill="#ffffff" stroke="none" stroke-width="1.3"/>
+<path d="M519 176v-41a29 29 0 0 1 29-29h342a29 29 0 0 1 29 29v41Z" fill="#19211e"/>
+<text x="544" y="153" font-size="24" fill="#f0f3ea" font-weight="500" text-anchor="start" font-family="Georgia, Times New Roman, serif">SkillPath</text>
+<g transform="translate(837 130) scale(0.9583333333333334)">
+<path d="M5 11Q5 4 12 4Q19 4 19 11V14L21 17H3L5 14ZM10 20Q12 23 14 20M12 2V4" fill="none" stroke="#f0f3ea" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<circle cx="881" cy="142" r="17" fill="#356b55" stroke="none" stroke-width="1.4"/>
+<text x="881" y="148" font-size="16" fill="#edf1ea" font-weight="600" text-anchor="middle">林</text>
+<path d="M520 176 L918 176" fill="none" stroke="#313b35" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="980" y="62" font-size="20" fill="#2c5947" font-weight="700" text-anchor="start">03</text>
+<text x="1025" y="63" font-size="24" fill="#1b221e" font-weight="700" text-anchor="start" font-family="Noto Serif SC, Songti SC, SimSun, serif">保存本次进度</text>
+<rect x="974" y="99" width="414" height="868" rx="35" fill="#19211e" stroke="none" stroke-width="1.3"/>
+<rect x="981" y="106" width="400" height="854" rx="29" fill="#ffffff" stroke="none" stroke-width="1.3"/>
+<path d="M981 176v-41a29 29 0 0 1 29-29h342a29 29 0 0 1 29 29v41Z" fill="#19211e"/>
+<text x="1006" y="153" font-size="24" fill="#f0f3ea" font-weight="500" text-anchor="start" font-family="Georgia, Times New Roman, serif">SkillPath</text>
+<g transform="translate(1299 130) scale(0.9583333333333334)">
+<path d="M5 11Q5 4 12 4Q19 4 19 11V14L21 17H3L5 14ZM10 20Q12 23 14 20M12 2V4" fill="none" stroke="#f0f3ea" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<circle cx="1343" cy="142" r="17" fill="#356b55" stroke="none" stroke-width="1.4"/>
+<text x="1343" y="148" font-size="16" fill="#edf1ea" font-weight="600" text-anchor="middle">林</text>
+<path d="M982 176 L1380 176" fill="none" stroke="#313b35" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="80" y="230" font-size="26" fill="#1b221e" font-weight="700" text-anchor="start" font-family="Noto Serif SC, Songti SC, SimSun, serif">下午好，小林</text>
+<rect x="75" y="259" width="364" height="236" rx="4" fill="#284c3d" stroke="none" stroke-width="1.3"/>
+<text x="97" y="303" font-size="16" fill="#dfe9d7" font-weight="400" text-anchor="start">建议继续   /   Python 数据分析</text>
+<text x="97" y="347" font-size="24" fill="#ffffff" font-weight="700" text-anchor="start" font-family="Noto Serif SC, Songti SC, SimSun, serif">阅读条件筛选示例</text>
+<text x="97" y="387" font-size="17" fill="#ecf2e8" font-weight="400" text-anchor="start">上次读到第 3 节  ·  约 15 分钟</text>
+<rect x="96" y="417" width="322" height="52" rx="4" fill="#ffffff" stroke="none" stroke-width="1.3"/>
+<g transform="translate(110 433) scale(0.8333333333333334)">
+<path d="M6 4 20 12 6 20Z" fill="#2c5947" stroke="#2c5947" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="269" y="449.65" font-size="19" fill="#2c5947" font-weight="600" text-anchor="middle">开始学习</text>
+<text x="80" y="554" font-size="21" fill="#1b221e" font-weight="700" text-anchor="start" font-family="Noto Serif SC, Songti SC, SimSun, serif">碎片学习</text>
+<rect x="77" y="578" width="85" height="46" rx="4" fill="#ffffff" stroke="#c9ccc2" stroke-width="1.3"/>
+<text x="119.5" y="606.6" font-size="16" fill="#1b221e" font-weight="600" text-anchor="middle">5 分钟</text>
+<rect x="169" y="578" width="85" height="46" rx="4" fill="#ffffff" stroke="#c9ccc2" stroke-width="1.3"/>
+<text x="211.5" y="606.6" font-size="16" fill="#1b221e" font-weight="600" text-anchor="middle">15 分钟</text>
+<rect x="261" y="578" width="85" height="46" rx="4" fill="#ffffff" stroke="#c9ccc2" stroke-width="1.3"/>
+<text x="303.5" y="606.6" font-size="16" fill="#1b221e" font-weight="600" text-anchor="middle">30 分钟</text>
+<rect x="353" y="578" width="85" height="46" rx="4" fill="#ffffff" stroke="#c9ccc2" stroke-width="1.3"/>
+<text x="395.5" y="606.6" font-size="16" fill="#1b221e" font-weight="600" text-anchor="middle">自定义</text>
+<text x="80" y="690" font-size="21" fill="#1b221e" font-weight="700" text-anchor="start" font-family="Noto Serif SC, Songti SC, SimSun, serif">今日计划</text>
+<text x="432" y="688" font-size="17" fill="#606b63" font-weight="500" text-anchor="end">1 / 3 项</text>
+<circle cx="95" cy="731" r="13" fill="#2c5947" stroke="#2c5947" stroke-width="1.4"/>
+<g transform="translate(86 722) scale(0.75)">
+<path d="M4 12 9 17 20 6" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="126" y="738" font-size="18" fill="#1b221e" font-weight="500" text-anchor="start">回忆比较运算</text>
+<circle cx="95" cy="779" r="13" fill="#eaf1f5" stroke="#365e77" stroke-width="1.4"/>
+<circle cx="95" cy="779" r="5" fill="#365e77" stroke="none" stroke-width="1.4"/>
+<text x="126" y="786" font-size="18" fill="#1b221e" font-weight="650" text-anchor="start">阅读条件筛选示例</text>
+<circle cx="95" cy="827" r="13" fill="#ffffff" stroke="#819186" stroke-width="1.4"/>
+<text x="126" y="834" font-size="18" fill="#1b221e" font-weight="500" text-anchor="start">练习组合条件</text>
+<path d="M58 867 L456 867" fill="none" stroke="#dddfd6" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+<g transform="translate(100 884) scale(1)">
+<path d="M3 10 12 3 21 10V21H15V14H9V21H3Z" fill="none" stroke="#2c5947" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="112" y="934" font-size="16" fill="#2c5947" font-weight="700" text-anchor="middle">首页</text>
+<g transform="translate(197 884) scale(1)">
+<path d="M21 12A9 9 0 1 1 12 3M16 12A4 4 0 1 1 12 8M12 12 21 3M17 3V7H21" fill="none" stroke="#606b63" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="209" y="934" font-size="16" fill="#606b63" font-weight="500" text-anchor="middle">目标</text>
+<g transform="translate(294 884) scale(1)">
+<path d="M3 6Q3 5 5 5H19Q21 5 21 7V20H3ZM3 10H21M8 3V7M16 3V7M8 14H9M13 14H14M8 17H9" fill="none" stroke="#606b63" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="306" y="934" font-size="16" fill="#606b63" font-weight="500" text-anchor="middle">日历</text>
+<g transform="translate(391 884) scale(1)">
+<path d="M5 3H16L20 7V21H5ZM9 11H16M9 15H14M15 3V8H20" fill="none" stroke="#606b63" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="403" y="934" font-size="16" fill="#606b63" font-weight="500" text-anchor="middle">我的</text>
+<text x="542" y="230" font-size="25" fill="#1b221e" font-weight="700" text-anchor="start" font-family="Noto Serif SC, Songti SC, SimSun, serif">正在学习</text>
+<g transform="translate(862 211) scale(0.9166666666666666)">
+<path d="M6 9 12 15 18 9" fill="none" stroke="#606b63" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="542" y="278" font-size="20" fill="#1b221e" font-weight="600" text-anchor="start">阅读条件筛选示例</text>
+<rect x="538" y="307" width="362" height="176" rx="4" fill="#e5ede6" stroke="none" stroke-width="1.3"/>
+<text x="719" y="384" font-size="48" fill="#234839" font-weight="650" text-anchor="middle">00:12:40</text>
+<text x="719" y="440" font-size="17" fill="#606b63" font-weight="500" text-anchor="middle">暂停时间已扣除</text>
+<g transform="translate(543 515) scale(0.9166666666666666)">
+<path d="M14 3H21V10M21 3 11 13M11 5H4V20H19V14" fill="none" stroke="#2c5947" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="580" y="533" font-size="18" fill="#1b221e" font-weight="550" text-anchor="start">返回材料</text>
+<g transform="translate(863 515) scale(0.8333333333333334)">
+<path d="M9 6 15 12 9 18" fill="none" stroke="#606b63" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<path d="M541 551 L896 551" fill="none" stroke="#dddfd6" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+<g transform="translate(543 569) scale(0.9166666666666666)">
+<path d="M4 15 16 3 21 8 9 20 3 21ZM13 6 18 11" fill="none" stroke="#2c5947" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="580" y="587" font-size="18" fill="#1b221e" font-weight="550" text-anchor="start">记录位置</text>
+<g transform="translate(863 569) scale(0.8333333333333334)">
+<path d="M9 6 15 12 9 18" fill="none" stroke="#606b63" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<path d="M541 605 L896 605" fill="none" stroke="#dddfd6" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+<g transform="translate(543 623) scale(0.9166666666666666)">
+<path d="M9 21H15M9 17C9 14 5 13 5 9A7 7 0 1 1 19 9C19 13 15 14 15 17Z" fill="none" stroke="#2c5947" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="580" y="641" font-size="18" fill="#1b221e" font-weight="550" text-anchor="start">遇到困难</text>
+<g transform="translate(863 623) scale(0.8333333333333334)">
+<path d="M9 6 15 12 9 18" fill="none" stroke="#606b63" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<path d="M541 659 L896 659" fill="none" stroke="#dddfd6" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="541" y="702" font-size="18" fill="#1b221e" font-weight="650" text-anchor="start">快速笔记</text>
+<rect x="541" y="721" width="356" height="44" rx="4" fill="#f3f4f0" stroke="#dddfd6" stroke-width="1.3"/>
+<text x="558" y="750" font-size="16" fill="#606b63" font-weight="400" text-anchor="start">写下一个想法…</text>
+<rect x="540" y="793" width="146" height="51" rx="4" fill="#ffffff" stroke="#c9ccc2" stroke-width="1.3"/>
+<g transform="translate(554 808.5) scale(0.8333333333333334)">
+<path d="M8 5V19M16 5V19" fill="none" stroke="#1b221e" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="625" y="824.45" font-size="17" fill="#1b221e" font-weight="600" text-anchor="middle">暂停</text>
+<rect x="699" y="793" width="199" height="51" rx="4" fill="#2c5947" stroke="none" stroke-width="1.3"/>
+<text x="798.5" y="824.45" font-size="17" fill="#ffffff" font-weight="600" text-anchor="middle">结束学习</text>
+<path d="M520 867 L918 867" fill="none" stroke="#dddfd6" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+<g transform="translate(562 884) scale(1)">
+<path d="M3 10 12 3 21 10V21H15V14H9V21H3Z" fill="none" stroke="#2c5947" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="574" y="934" font-size="16" fill="#2c5947" font-weight="700" text-anchor="middle">首页</text>
+<g transform="translate(659 884) scale(1)">
+<path d="M21 12A9 9 0 1 1 12 3M16 12A4 4 0 1 1 12 8M12 12 21 3M17 3V7H21" fill="none" stroke="#606b63" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="671" y="934" font-size="16" fill="#606b63" font-weight="500" text-anchor="middle">目标</text>
+<g transform="translate(756 884) scale(1)">
+<path d="M3 6Q3 5 5 5H19Q21 5 21 7V20H3ZM3 10H21M8 3V7M16 3V7M8 14H9M13 14H14M8 17H9" fill="none" stroke="#606b63" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="768" y="934" font-size="16" fill="#606b63" font-weight="500" text-anchor="middle">日历</text>
+<g transform="translate(853 884) scale(1)">
+<path d="M5 3H16L20 7V21H5ZM9 11H16M9 15H14M15 3V8H20" fill="none" stroke="#606b63" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="865" y="934" font-size="16" fill="#606b63" font-weight="500" text-anchor="middle">我的</text>
+<text x="1004" y="230" font-size="25" fill="#1b221e" font-weight="700" text-anchor="start" font-family="Noto Serif SC, Songti SC, SimSun, serif">本次学习</text>
+<g transform="translate(1322 211) scale(0.9166666666666666)">
+<path d="M5 5 19 19M5 19 19 5" fill="none" stroke="#606b63" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="1004" y="278" font-size="19" fill="#1b221e" font-weight="600" text-anchor="start">阅读条件筛选示例</text>
+<text x="1004" y="322" font-size="18" fill="#606b63" font-weight="400" text-anchor="start">用时 12 分 40 秒</text>
+<text x="1351" y="322" font-size="17" fill="#2c5947" font-weight="600" text-anchor="end">修正用时</text>
+<path d="M1004 353 L1356 353" fill="none" stroke="#dddfd6" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="1004" y="403" font-size="20" fill="#1b221e" font-weight="700" text-anchor="start">本次完成情况</text>
+<rect x="1002" y="427" width="112" height="49" rx="4" fill="#ffffff" stroke="#c9ccc2" stroke-width="1.3"/>
+<text x="1058" y="457.45" font-size="17" fill="#1b221e" font-weight="600" text-anchor="middle">已完成</text>
+<rect x="1124" y="427" width="112" height="49" rx="4" fill="#e5ede6" stroke="#2c5947" stroke-width="1.3"/>
+<text x="1180" y="457.45" font-size="17" fill="#2c5947" font-weight="600" text-anchor="middle">部分完成</text>
+<rect x="1246" y="427" width="112" height="49" rx="4" fill="#ffffff" stroke="#c9ccc2" stroke-width="1.3"/>
+<text x="1302" y="457.45" font-size="17" fill="#1b221e" font-weight="600" text-anchor="middle">未完成</text>
+<text x="1004" y="535" font-size="20" fill="#1b221e" font-weight="700" text-anchor="start">学习感受</text>
+<text x="1352" y="534" font-size="16" fill="#606b63" font-weight="500" text-anchor="end">可跳过</text>
+<rect x="1002" y="557" width="112" height="48" rx="4" fill="#ffffff" stroke="#c9ccc2" stroke-width="1.3"/>
+<text x="1058" y="586.95" font-size="17" fill="#1b221e" font-weight="600" text-anchor="middle">很顺利</text>
+<rect x="1124" y="557" width="112" height="48" rx="4" fill="#ffffff" stroke="#c9ccc2" stroke-width="1.3"/>
+<text x="1180" y="586.95" font-size="17" fill="#1b221e" font-weight="600" text-anchor="middle">基本理解</text>
+<rect x="1246" y="557" width="112" height="48" rx="4" fill="#ffffff" stroke="#c9ccc2" stroke-width="1.3"/>
+<text x="1302" y="586.95" font-size="17" fill="#1b221e" font-weight="600" text-anchor="middle">有些困难</text>
+<g transform="translate(1003 657) scale(0.9166666666666666)">
+<path d="M5 12H19M12 5V19" fill="none" stroke="#2c5947" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="1037" y="675" font-size="18" fill="#2c5947" font-weight="600" text-anchor="start">记录学习位置</text>
+<g transform="translate(1003 717) scale(0.9166666666666666)">
+<path d="M5 12H19M12 5V19" fill="none" stroke="#2c5947" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="1037" y="735" font-size="18" fill="#2c5947" font-weight="600" text-anchor="start">补充学习日志</text>
+<rect x="1002" y="780" width="358" height="59" rx="4" fill="#f3f4f0" stroke="none" stroke-width="1.3"/>
+<text x="1181" y="816" font-size="17" fill="#606b63" font-weight="500" text-anchor="middle">保留原任务，下次可以继续。</text>
+<rect x="1002" y="865" width="358" height="56" rx="4" fill="#2c5947" stroke="none" stroke-width="1.3"/>
+<text x="1181" y="899.65" font-size="19" fill="#ffffff" font-weight="600" text-anchor="middle">保存并结束</text>
+</g>
+</svg>

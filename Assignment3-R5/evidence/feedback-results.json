@@ -1,0 +1,144 @@
+{
+  "title": "Classroom feedback regression checks",
+  "date": "2027-01-01",
+  "source": {
+    "archive": "prototype/SkillPath-R5-source.zip",
+    "sha256": "9fc029953518f9f08b9c21210b6d95f5ce74cba07e94e38029d1fea38b8ad570",
+    "input_manifest": "prototype/package-files.csv",
+    "matched_files": 472
+  },
+  "scope": "Selected backend checks against the extracted submission source, using existing local Python dependencies and a fresh disposable PostgreSQL cluster bound to loopback. Synthetic data only. The cluster was stopped and removed after the run.",
+  "limits": [
+    "The selected cases overlap earlier runs. Do not add their count to prior test totals.",
+    "This replay checks application behaviour through the backend. It does not measure learner comprehension, learning outcomes or usability.",
+    "The timings are pytest test durations including setup and teardown, not application response times. This was not a cold-install or deployment test."
+  ],
+  "environment": {
+    "os": "Windows",
+    "python": "3.12.16",
+    "pytest": "9.2.0",
+    "postgresql": "17.12",
+    "psycopg": "3.3.11",
+    "pytest_plugin_autoload": false
+  },
+  "replay": {
+    "working_directory": "backend",
+    "runner": "tests/s1_isolated.py",
+    "instructions": "Use the project Python environment with its test dependencies. Set PYTEST_DISABLE_PLUGIN_AUTOLOAD=1. Supply the directory containing initdb, pg_ctl and postgres in place of POSTGRESQL_BIN. Pass the selectors below as separate arguments to the same command. The runner creates and removes a disposable test cluster.",
+    "command": "python -X utf8 -B tests/s1_isolated.py --bin POSTGRESQL_BIN -v --tb=short --junitxml=feedback-junit.xml",
+    "selectors": [
+      "tests/test_s1_activity.py::test_timer_month_boundary",
+      "tests/test_s3_plans.py::test_one_local_interpretation_and_no_writes",
+      "tests/test_s3_discovery.py::test_favorites_skip_draft_and_owner",
+      "tests/test_s3_plans.py::test_course_skill_and_explicit_troubleshooting_are_distinct",
+      "tests/test_s1_activity.py::test_legacy_values_and_unknown_zero",
+      "tests/test_s1_activity.py::test_old_default_form_and_receipts",
+      "tests/test_r1_practice_drafts.py::test_four_groups_private_exact_restore_no_activity",
+      "tests/test_s3_plans.py::test_monthly_default_beginner_skip_restore_and_chapter_estimates",
+      "tests/test_s3_plans.py::test_save_without_scope_then_choose_once",
+      "tests/test_s3_plans.py::test_no_scope_exit_restore_with_unrelated_timer",
+      "tests/test_plans.py::test_d04_reject_preview_again_confirm_and_refresh_history",
+      "tests/test_s1_mastery.py::test_s1_revisit_is_private_removable_and_never_schedules"
+    ]
+  },
+  "summary": {
+    "tests": 15,
+    "passed": 15,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 0,
+    "pytest_duration_seconds": 9.315
+  },
+  "cases": [
+    {
+      "feedback": "Recording effort without requiring an outcome",
+      "pytest_node_id": "tests/test_s1_activity.py::test_timer_month_boundary",
+      "result": "passed",
+      "duration_seconds": 1.14
+    },
+    {
+      "feedback": "Clarifying the learning purpose",
+      "pytest_node_id": "tests/test_s3_plans.py::test_one_local_interpretation_and_no_writes",
+      "result": "passed",
+      "duration_seconds": 0.448
+    },
+    {
+      "feedback": "Clarifying the learning purpose",
+      "pytest_node_id": "tests/test_s3_discovery.py::test_favorites_skip_draft_and_owner",
+      "result": "passed",
+      "duration_seconds": 0.664
+    },
+    {
+      "feedback": "Clarifying the learning purpose",
+      "pytest_node_id": "tests/test_s3_plans.py::test_course_skill_and_explicit_troubleshooting_are_distinct",
+      "result": "passed",
+      "duration_seconds": 0.333
+    },
+    {
+      "feedback": "Recording effort without requiring an outcome",
+      "pytest_node_id": "tests/test_s1_activity.py::test_legacy_values_and_unknown_zero",
+      "result": "passed",
+      "duration_seconds": 0.333
+    },
+    {
+      "feedback": "Recording effort without requiring an outcome",
+      "pytest_node_id": "tests/test_s1_activity.py::test_old_default_form_and_receipts[R]",
+      "result": "passed",
+      "duration_seconds": 0.232
+    },
+    {
+      "feedback": "Recording effort without requiring an outcome",
+      "pytest_node_id": "tests/test_s1_activity.py::test_old_default_form_and_receipts[W]",
+      "result": "passed",
+      "duration_seconds": 0.234
+    },
+    {
+      "feedback": "Recording effort without requiring an outcome",
+      "pytest_node_id": "tests/test_r1_practice_drafts.py::test_four_groups_private_exact_restore_no_activity",
+      "result": "passed",
+      "duration_seconds": 0.451
+    },
+    {
+      "feedback": "Keeping goals, routes and schedules flexible",
+      "pytest_node_id": "tests/test_s3_plans.py::test_monthly_default_beginner_skip_restore_and_chapter_estimates",
+      "result": "passed",
+      "duration_seconds": 0.168
+    },
+    {
+      "feedback": "Keeping goals, routes and schedules flexible",
+      "pytest_node_id": "tests/test_s3_plans.py::test_save_without_scope_then_choose_once[scope0]",
+      "result": "passed",
+      "duration_seconds": 0.365
+    },
+    {
+      "feedback": "Keeping goals, routes and schedules flexible",
+      "pytest_node_id": "tests/test_s3_plans.py::test_save_without_scope_then_choose_once[scope1]",
+      "result": "passed",
+      "duration_seconds": 0.356
+    },
+    {
+      "feedback": "Keeping goals, routes and schedules flexible",
+      "pytest_node_id": "tests/test_s3_plans.py::test_no_scope_exit_restore_with_unrelated_timer[archive]",
+      "result": "passed",
+      "duration_seconds": 0.368
+    },
+    {
+      "feedback": "Keeping goals, routes and schedules flexible",
+      "pytest_node_id": "tests/test_s3_plans.py::test_no_scope_exit_restore_with_unrelated_timer[complete]",
+      "result": "passed",
+      "duration_seconds": 0.368
+    },
+    {
+      "feedback": "Keeping goals, routes and schedules flexible",
+      "pytest_node_id": "tests/test_plans.py::test_d04_reject_preview_again_confirm_and_refresh_history",
+      "result": "passed",
+      "duration_seconds": 0.345
+    },
+    {
+      "feedback": "Keeping goals, routes and schedules flexible",
+      "pytest_node_id": "tests/test_s1_mastery.py::test_s1_revisit_is_private_removable_and_never_schedules",
+      "result": "passed",
+      "duration_seconds": 0.475
+    }
+  ]
+}

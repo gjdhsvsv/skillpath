@@ -1,0 +1,80 @@
+[
+  {
+    "id": "G01_context",
+    "title": "系统上下文图",
+    "width": 1060,
+    "height": 510
+  },
+  {
+    "id": "G02_logical",
+    "title": "逻辑架构与模块职责",
+    "width": 1120,
+    "height": 676
+  },
+  {
+    "id": "G03_deployment",
+    "title": "部署架构图",
+    "width": 1100,
+    "height": 590
+  },
+  {
+    "id": "G04_domain",
+    "title": "领域类图与证据投影",
+    "width": 1140,
+    "height": 850
+  },
+  {
+    "id": "G05_mastery_state",
+    "title": "知识点掌握与复习状态机",
+    "width": 1120,
+    "height": 610
+  },
+  {
+    "id": "G06_task_state",
+    "title": "任务生命周期状态机",
+    "width": 1090,
+    "height": 585
+  },
+  {
+    "id": "G07_login_sequence",
+    "title": "登录与今日首页（目标设计）",
+    "width": 1120,
+    "height": 486
+  },
+  {
+    "id": "G08_plan_sequence",
+    "title": "计划预览与事务发布",
+    "width": 1120,
+    "height": 655
+  },
+  {
+    "id": "G09_quiz_sequence",
+    "title": "测验提交与状态派生",
+    "width": 1120,
+    "height": 718
+  },
+  {
+    "id": "G10_journal_sequence",
+    "title": "学习日志与困难确认",
+    "width": 1120,
+    "height": 517
+  },
+  {
+    "id": "G11_account_sequence",
+    "title": "账户与数据权利顺序图",
+    "width": 1120,
+    "height": 867
+  },
+  {
+    "id": "G12_user_flows",
+    "title": "用户任务流程",
+    "width": 1120,
+    "height": 726
+  },
+  {
+    "id": "G13_validation",
+    "title": "候选校验、回退与发布门禁",
+    "width": 1080,
+    "height": 662
+  }
+]

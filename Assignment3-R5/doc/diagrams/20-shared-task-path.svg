@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1044" viewBox="0 0 1200 1044" role="img" aria-labelledby="title desc" xml:lang="zh-CN">
+<title id="title">SkillPath · 双目标路线与共享任务</title>
+<desc id="desc">从两个成果反查前置能力，读取表格练习只生成一次。按前置顺序安排时，T1 解锁两条独立实践路线。只有每条路线自己的完成条件得到满足时才提示本人确认目标。</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#496879"/></marker><marker id="ok" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#096c60"/></marker><marker id="alt" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#255ca0"/></marker><marker id="warn" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#97510d"/></marker><marker id="tri" markerWidth="13" markerHeight="13" refX="11" refY="6" orient="auto" viewBox="0 0 12 12">
+<path d="M1 1 L11 6 L1 11 Z" fill="#fff" stroke="#496879"/></marker></defs>
+<g font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, WenQuanYi Micro Hei, sans-serif">
+<rect x="0" y="0" width="1200" height="1044" rx="0" fill="#f7fafc" stroke="none" stroke-width="0"/>
+<rect x="34" y="28" width="6" height="46" rx="3" fill="#096c60" stroke="none" stroke-width="0"/>
+<text x="56" y="59" text-anchor="start" font-size="31" fill="#123449" font-weight="700">双目标路线与共享任务</text>
+<text x="1164" y="52" text-anchor="end" font-size="16" fill="#096c60" font-weight="700">SKILLPATH    /    ALGORITHMS    20</text>
+<path d="M34 94 H1166" stroke="#c9dbe1" stroke-width="1.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="36" y="121" width="1128" height="254" rx="14" fill="#ffffff" stroke="#c9dbe1" stroke-width="1.6"/>
+<text x="62" y="158" text-anchor="start" font-size="21" fill="#123449" font-weight="700">01   从目标反查必要能力</text>
+<text x="1137" y="155" text-anchor="end" font-size="16" fill="#445f70" font-weight="500">从右向左查找前置</text>
+<rect x="816" y="181" width="320" height="75" rx="12" fill="#ebf3ff" stroke="#92b3db" stroke-width="1.6"/>
+<text x="976" y="213.5" text-anchor="middle" font-size="19" fill="#255ca0" font-weight="700">目标 A  ·  分析销售数据</text>
+<text x="976" y="239.5" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">输出分组汇总表</text>
+<rect x="816" y="276" width="320" height="75" rx="12" fill="#e7f5f0" stroke="#7bbbaa" stroke-width="1.6"/>
+<text x="976" y="308.5" text-anchor="middle" font-size="19" fill="#096c60" font-weight="700">目标 B  ·  合并 Excel 月报</text>
+<text x="976" y="334.5" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">批量导出工作表</text>
+<rect x="429" y="181" width="308" height="75" rx="12" fill="#ffffff" stroke="#c9dbe1" stroke-width="1.6"/>
+<text x="583" y="213.5" text-anchor="middle" font-size="19" fill="#123449" font-weight="700">筛选与分组</text>
+<text x="583" y="239.5" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">能选择条件和汇总字段</text>
+<rect x="429" y="276" width="308" height="75" rx="12" fill="#ffffff" stroke="#c9dbe1" stroke-width="1.6"/>
+<text x="583" y="308.5" text-anchor="middle" font-size="19" fill="#123449" font-weight="700">写入与导出</text>
+<text x="583" y="334.5" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">能把结果写入指定文件</text>
+<rect x="62" y="228" width="286" height="76" rx="12" fill="#fff4df" stroke="#dcaf6d" stroke-width="1.6"/>
+<text x="205" y="261" text-anchor="middle" font-size="19" fill="#97510d" font-weight="700">共同前置</text>
+<text x="205" y="287" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">读入工作表并核对字段</text>
+<path d="M816 218 H737" stroke="#255ca0" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#alt)"/>
+<path d="M816 313 H737" stroke="#096c60" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ok)"/>
+<path d="M429 218 H387 V249 H348" stroke="#255ca0" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#alt)"/>
+<path d="M429 313 H387 V284 H348" stroke="#096c60" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ok)"/>
+<rect x="36" y="409" width="1128" height="151" rx="14" fill="#edf3f6" stroke="none" stroke-width="1.6"/>
+<text x="62" y="450" text-anchor="start" font-size="21" fill="#123449" font-weight="700">02   先比较完成条件，再决定是否共享</text>
+<text x="62" y="490" text-anchor="start" font-size="17" fill="#123449" font-weight="500">两个目标都要求读入同样的样表、核对相同字段，且材料与设备要求兼容。合并后没有引入依赖环。</text>
+<text x="62" y="524" text-anchor="start" font-size="17" fill="#123449" font-weight="500">保留一项任务 T1，分别关联目标 A 和 B。若目标 B 还要求独立编写脚本，额外实践仍需保留。</text>
+<rect x="36" y="594" width="1128" height="339" rx="14" fill="#ffffff" stroke="#c9dbe1" stroke-width="1.6"/>
+<text x="62" y="635" text-anchor="start" font-size="21" fill="#123449" font-weight="700">03   按前置顺序执行，两个目标分别验收</text>
+<text x="1137" y="634" text-anchor="end" font-size="16" fill="#445f70" font-weight="500">从左向右推进</text>
+<rect x="62" y="723" width="286" height="94" rx="12" fill="#fff4df" stroke="#dcaf6d" stroke-width="1.6"/>
+<text x="205" y="765" text-anchor="middle" font-size="19" fill="#97510d" font-weight="700">T1  ·  读取表格</text>
+<text x="205" y="791" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">共享活动，30 分钟</text>
+<rect x="429" y="664" width="308" height="77" rx="12" fill="#ebf3ff" stroke="#92b3db" stroke-width="1.6"/>
+<text x="583" y="697.5" text-anchor="middle" font-size="19" fill="#255ca0" font-weight="700">T2  ·  筛选数据</text>
+<text x="583" y="723.5" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">目标 A，45 分钟</text>
+<rect x="816" y="664" width="320" height="77" rx="12" fill="#ebf3ff" stroke="#92b3db" stroke-width="1.6"/>
+<text x="976" y="697.5" text-anchor="middle" font-size="19" fill="#255ca0" font-weight="700">T4  ·  分组汇总</text>
+<text x="976" y="723.5" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">目标 A，60 分钟</text>
+<rect x="429" y="798" width="308" height="77" rx="12" fill="#e7f5f0" stroke="#7bbbaa" stroke-width="1.6"/>
+<text x="583" y="831.5" text-anchor="middle" font-size="19" fill="#096c60" font-weight="700">T3  ·  写入工作表</text>
+<text x="583" y="857.5" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">目标 B，45 分钟</text>
+<rect x="816" y="798" width="320" height="77" rx="12" fill="#e7f5f0" stroke="#7bbbaa" stroke-width="1.6"/>
+<text x="976" y="831.5" text-anchor="middle" font-size="19" fill="#096c60" font-weight="700">T5  ·  批量导出</text>
+<text x="976" y="857.5" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">目标 B，60 分钟</text>
+<path d="M348 747 H387 V702 H429" stroke="#255ca0" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#alt)"/>
+<path d="M348 792 H387 V836 H429" stroke="#096c60" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ok)"/>
+<path d="M737 702 H816" stroke="#255ca0" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#alt)"/>
+<path d="M737 836 H816" stroke="#096c60" stroke-width="2.25" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ok)"/>
+<text x="600" y="908" text-anchor="middle" font-size="17" fill="#445f70" font-weight="500">T1 的一次完成可被两条路线引用。T4 和 T5 保留各自的实践要求。</text>
+<rect x="36" y="964" width="1128" height="52" rx="11" fill="#edf3f6" stroke="none" stroke-width="1.6"/>
+<text x="600" y="997" text-anchor="middle" font-size="17" fill="#445f70" font-weight="500">按任务标识合计 30 + 45 + 45 + 60 + 60 = 240 分钟。按目标分别相加会把共享的 30 分钟计算两次。</text>
+</g>
+</svg>

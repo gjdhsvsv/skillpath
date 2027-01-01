@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="750" viewBox="0 0 1200 750" role="img" aria-labelledby="title desc" xml:lang="zh-CN">
+<title id="title">SkillPath · 系统上下文图</title>
+<desc id="desc">学习者通过同一 Web 应用制定目标和学习。管理员维护公共数据与账号。模型和搜索服务可选，实际教学由外部平台承载。</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#496879"/></marker><marker id="ok" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#096c60"/></marker><marker id="alt" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#255ca0"/></marker><marker id="warn" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9.2" refY="5" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#97510d"/></marker><marker id="tri" markerWidth="13" markerHeight="13" refX="11" refY="6" orient="auto" viewBox="0 0 12 12">
+<path d="M1 1 L11 6 L1 11 Z" fill="#fff" stroke="#496879"/></marker></defs>
+<g font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, WenQuanYi Micro Hei, sans-serif">
+<rect x="0" y="0" width="1200" height="750" rx="0" fill="#f7fafc" stroke="none" stroke-width="0"/>
+<rect x="34" y="28" width="6" height="46" rx="3" fill="#096c60" stroke="none" stroke-width="0"/>
+<text x="56" y="59" text-anchor="start" font-size="31" fill="#123449" font-weight="700">系统上下文图</text>
+<text x="1164" y="52" text-anchor="end" font-size="16" fill="#096c60" font-weight="700">SKILLPATH    /    SRS    01</text>
+<path d="M34 94 H1166" stroke="#c9dbe1" stroke-width="1.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="37" y="129" text-anchor="start" font-size="18" fill="#445f70" font-weight="700">使用者</text>
+<text x="927" y="129" text-anchor="start" font-size="18" fill="#445f70" font-weight="700">外部服务与资源</text>
+<rect x="34" y="163" width="220" height="181" rx="14" fill="#fff" stroke="#096c60" stroke-width="1.6"/>
+<text x="144" y="202" text-anchor="middle" font-size="22" fill="#096c60" font-weight="700">学习者</text>
+<text x="144" y="236" text-anchor="middle" font-size="17" fill="#123449" font-weight="500">管理个人档案</text>
+<text x="144" y="264" text-anchor="middle" font-size="17" fill="#123449" font-weight="500">选择资源并安排时间</text>
+<text x="144" y="292" text-anchor="middle" font-size="17" fill="#123449" font-weight="500">反馈困难、确认变更</text>
+<rect x="34" y="420" width="220" height="181" rx="14" fill="#fff" stroke="#096c60" stroke-width="1.6"/>
+<text x="144" y="459" text-anchor="middle" font-size="22" fill="#096c60" font-weight="700">管理员</text>
+<text x="144" y="493" text-anchor="middle" font-size="17" fill="#123449" font-weight="500">维护知识与资源</text>
+<text x="144" y="521" text-anchor="middle" font-size="17" fill="#123449" font-weight="500">审核候选、管理账号</text>
+<text x="144" y="549" text-anchor="middle" font-size="17" fill="#123449" font-weight="500">设置模型与预算</text>
+<rect x="392" y="150" width="396" height="484" rx="20" fill="#fff" stroke="#096c60" stroke-width="2.5"/>
+<text x="590" y="195" text-anchor="middle" font-size="30" fill="#123449" font-weight="700">SkillPath</text>
+<text x="590" y="226" text-anchor="middle" font-size="18" fill="#445f70" font-weight="500">个人学习管理 Web 应用</text>
+<rect x="416" y="251" width="348" height="86" rx="13" fill="#e6f5ef" stroke="#baded2" stroke-width="1.7"/>
+<text x="590" y="290" text-anchor="middle" font-size="19" fill="#096c60" font-weight="700">目标、知识与资源</text>
+<text x="590" y="315" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">选择学习起点，建立阶段路线</text>
+<rect x="416" y="357" width="348" height="86" rx="13" fill="#e6f5ef" stroke="#baded2" stroke-width="1.7"/>
+<text x="590" y="396" text-anchor="middle" font-size="19" fill="#096c60" font-weight="700">学习计划与会话</text>
+<text x="590" y="421" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">共用日历，跟踪执行与困难</text>
+<rect x="416" y="463" width="348" height="86" rx="13" fill="#e6f5ef" stroke="#baded2" stroke-width="1.7"/>
+<text x="590" y="502" text-anchor="middle" font-size="19" fill="#096c60" font-weight="700">权限、记录与建议</text>
+<text x="590" y="527" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">按授权分析，正式变更须确认</text>
+<text x="590" y="604" text-anchor="middle" font-size="17" fill="#096c60" font-weight="500">核心学习流程支持无 AI 运行</text>
+<rect x="926" y="150" width="240" height="130" rx="14" fill="#fff" stroke="#255ca0" stroke-width="1.6"/>
+<text x="1046" y="189" text-anchor="middle" font-size="22" fill="#255ca0" font-weight="700">外部学习平台</text>
+<text x="1046" y="223" text-anchor="middle" font-size="17" fill="#123449" font-weight="500">课程、视频、文档</text>
+<text x="1046" y="251" text-anchor="middle" font-size="17" fill="#123449" font-weight="500">由用户访问并学习</text>
+<rect x="926" y="327" width="240" height="130" rx="14" fill="#fff" stroke="#255ca0" stroke-width="1.6"/>
+<text x="1046" y="366" text-anchor="middle" font-size="22" fill="#255ca0" font-weight="700">大模型服务 · 可选</text>
+<text x="1046" y="400" text-anchor="middle" font-size="17" fill="#123449" font-weight="500">模板与必要上下文</text>
+<text x="1046" y="428" text-anchor="middle" font-size="17" fill="#123449" font-weight="500">返回结构化候选</text>
+<rect x="926" y="504" width="240" height="130" rx="14" fill="#fff" stroke="#255ca0" stroke-width="1.6"/>
+<text x="1046" y="543" text-anchor="middle" font-size="22" fill="#255ca0" font-weight="700">搜索服务 · 可选</text>
+<text x="1046" y="577" text-anchor="middle" font-size="17" fill="#123449" font-weight="500">资源不足时补充</text>
+<text x="1046" y="605" text-anchor="middle" font-size="17" fill="#123449" font-weight="500">公开推荐前须审核</text>
+<path d="M254 221 H391" stroke="#496879" stroke-width="2.3" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<text x="323" y="209" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">目标与反馈</text>
+<path d="M392 285 H255" stroke="#496879" stroke-width="2.3" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<text x="323" y="273" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">路线与建议</text>
+<path d="M254 478 H391" stroke="#496879" stroke-width="2.3" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<text x="323" y="466" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">配置与审核</text>
+<path d="M392 542 H255" stroke="#496879" stroke-width="2.3" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr)"/>
+<text x="323" y="530" text-anchor="middle" font-size="16" fill="#445f70" font-weight="500">待办与统计</text>
+<path d="M788 225 H925" stroke="#255ca0" stroke-width="2.3" fill="none" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#alt)"/>
+<text x="857" y="211" text-anchor="middle" font-size="16" fill="#255ca0" font-weight="500">资源跳转</text>
+<path d="M788 372 H925" stroke="#255ca0" stroke-width="2.3" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="8 6" marker-end="url(#alt)"/>
+<text x="857" y="359" text-anchor="middle" font-size="16" fill="#255ca0" font-weight="500">获准数据</text>
+<path d="M926 424 H789" stroke="#255ca0" stroke-width="2.3" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="8 6" marker-end="url(#alt)"/>
+<text x="857" y="412" text-anchor="middle" font-size="16" fill="#255ca0" font-weight="500">候选与解释</text>
+<path d="M788 549 H925" stroke="#255ca0" stroke-width="2.3" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="8 6" marker-end="url(#alt)"/>
+<text x="857" y="536" text-anchor="middle" font-size="16" fill="#255ca0" font-weight="500">检索条件</text>
+<path d="M926 601 H789" stroke="#255ca0" stroke-width="2.3" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="8 6" marker-end="url(#alt)"/>
+<text x="857" y="589" text-anchor="middle" font-size="16" fill="#255ca0" font-weight="500">候选资源</text>
+<rect x="34" y="669" width="1132" height="52" rx="10" fill="#edf3f6" stroke="none" stroke-width="0"/>
+<text x="600" y="702" text-anchor="middle" font-size="17" fill="#445f70" font-weight="400">虚线表示可选调用。管理员只接触管理所需信息，第三方平台不必提供播放进度接口。</text>
+</g>
+</svg>

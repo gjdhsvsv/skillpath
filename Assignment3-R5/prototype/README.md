@@ -61,7 +61,7 @@ $account = 'planner'
 
 If needed, repeat the enrolment block with the planner's own public ID. Check that both accounts have write access before trying the complete walkthrough.
 
-## 4. Sign in and reproduce the demonstration
+## 4. Sign in and try the two workflows
 
 Open [http://127.0.0.1:5173/](http://127.0.0.1:5173/) using the address exactly as shown. The launcher writes each password into a separate local file under `$HOME\.skillpath\skillpath-demo-v01\`. Open the file named `learner` or `planner` locally to obtain that account's password. Keep the credential directory private.
 
