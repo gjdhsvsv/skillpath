@@ -2,7 +2,7 @@
 
 [Report, Section 2.4](../SkillPath-R5.pdf#page=6) · [Submission overview](../README.md)
 
-The comparison uses the submitted Part II design report dated 20 November 2026. The middle column distinguishes the working prototype from the proposed course pilot. The last column identifies changes that can be inspected or reproduced in R5.
+Part I defined a planner for 24 Python topics, time constraints and quiz evidence. Part II connected them in a learning cycle. The comparison uses the submitted Part II design report dated 20 November 2026. The middle column distinguishes the working prototype from the proposed course pilot. The last column identifies changes that can be inspected or reproduced in R5.
 
 | Area | Basis in the Part II report | Final implementation and evidence |
 | --- | --- | --- |

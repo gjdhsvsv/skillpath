@@ -88,4 +88,4 @@ docker compose --env-file .env.demo.v01 -f compose.yaml -f compose.dev.yaml stop
 
 [Course archive manifest](package-files.csv) · [Original experiment inputs](application-inputs.csv)
 
-All 472 files in the archive match the application files in the linked GitHub revision. Of those, 471 match the original experimental build byte for byte. In `backend/app/backup.py`, line 37 resolves the Docker Desktop executable relative to `Path.home()` to remove a personal path. The verifier checks both manifests, all archive members, that replacement and the remaining bytes in the file. The launch script uses Docker on PATH.
+All 472 files in the archive match the application files in the linked GitHub revision. Of those, 464 match the original experimental build byte for byte. Seven frontend files cover the [navigation change and its regression tests](../evidence/targeted-replay.md#navigation-checks). In `backend/app/backup.py`, line 37 resolves the Docker Desktop executable relative to `Path.home()` to remove a personal path. The verifier checks both manifests, all archive members, that replacement and the remaining bytes in the file. The launch script uses Docker on PATH.

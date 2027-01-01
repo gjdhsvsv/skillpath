@@ -37,3 +37,24 @@
 - `tests/test_s3_discovery.py::test_restore_does_not_resurrect_deleted_discovery`
 
 For reproduction, use the backend test environment with a dedicated, disposable database. The first column identifies the files selected for pytest. Run the three recovery cases from the backend directory with `python -B tests/s1_isolated.py --bin <PostgreSQL-17-bin> -q` followed by the three identifiers above. The run uses the PostgreSQL installation's binary directory.
+
+## Navigation checks
+
+The original interface hid the sidebar, header and page during routine session checks. This made the screen flash on every move between sections. The [updated frontend](https://github.com/gjdhsvsv/skillpath/tree/f3def636503e13be1b90f6f65719f7cea5f1d37b/frontend/src) leaves the current page visible and temporarily blocks interaction while checking the session. The next page opens only after verification. On a first visit, Home waits for the account data before choosing the dashboard or the exploration view.
+
+We tested the production build in Chrome with synthetic accounts. For each transition we sampled the application shell and the full-page login check on animation frames. A transition counted as a flash if the shell disappeared or the full-page check appeared on any sampled frame. The delay column is the extra wait per session or workspace request, not the total time to open a page.
+
+| Build | Viewport | Added delay | Transitions | Transitions with a flash | Frames sampled |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Before | 1366 × 840 | 0 ms | 6 | 6 | 531 |
+| Before | 1366 × 840 | 300 ms | 6 | 6 | 907 |
+| After | 1366 × 840 | 0 ms | 6 | 0 | 563 |
+| After | 1366 × 840 | 300 ms | 6 | 0 | 898 |
+| After | 390 × 840 | 180 ms | 6 | 0 | 753 |
+| After | 1366 × 840, including secondary links | 100 ms | 16 | 0 | 1,163 |
+
+The six primary destinations were Explore, Goals, Resources, History, Settings and Home. The secondary navigation run also covered the calendar, profile, knowledge map, exercises, records, journals, outcomes, analysis, search and account controls. The shell stayed visible across all 34 post-fix transitions. Individual panels still load their own data.
+
+Separate browser checks covered loss of connectivity and retry, returning to a tab, changed permissions, an expired session and a different account. We also delayed a navigation check while an older private request returned HTTP 401. The security check hid the workspace immediately. A late success could not reopen it.
+
+The extracted source passed all 261 frontend tests across 31 files and built successfully. The four additional cases are in [store.test.ts](https://github.com/gjdhsvsv/skillpath/blob/f3def636503e13be1b90f6f65719f7cea5f1d37b/frontend/src/store.test.ts). The 257 frontend passes in [E8](README.md#E8) and the timing data in [E5](README.md#E5) describe the earlier measured build. These totals overlap and should be read separately.

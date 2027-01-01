@@ -14,7 +14,18 @@ LINE = br'DOCKER = str(Path.home() / r"AppData\Local\Programs\DockerDesktop\reso
 REMAINDER = "25e8f4c51206cfbd3b84774125d858dabe467da4c3dbddfb9979f50a1d9b4307"
 ORIGINAL_LINE = "e692c48af93057e2f3c01a1b871bedc77b4b1dc79b157c56354f7a9d34f7dfab"
 ORIGINAL = "b5e3bc29e78640b2f47f4140ee6c0a9d05d30d109064e56f9665e34505339fdf"
-SOURCE = "922a703974d0d4e092cf7f5d6903cd6a91e43735e59d970b12e78c52b7683b2c"
+SOURCE = "9fc029953518f9f08b9c21210b6d95f5ce74cba07e94e38029d1fea38b8ad570"
+
+
+NAVIGATION = {
+    "frontend/src/App.vue",
+    "frontend/src/AppShell.vue",
+    "frontend/src/DiscoveryHome.vue",
+    "frontend/src/main.ts",
+    "frontend/src/store.test.ts",
+    "frontend/src/store.ts",
+    "frontend/src/style.css",
+}
 
 
 def require(ok, message):
@@ -61,11 +72,11 @@ def main():
     cli.add_argument("--original", type=Path, help="Also verify the locally held original ZIP")
     args = cli.parse_args()
     old = manifest("application-inputs.csv", "6c93a620db2cda8a3c5372ab94d6be615583ceaaa8e581434b997e9e20ed0331")
-    new = manifest("package-files.csv", "9d98420a091191ef6582096f49b338371d3aba048a3f6879f511745b0c24be4a")
+    new = manifest("package-files.csv", "5b46eca07c46d79c81f233b213b9733faff032d1e3ed0123c8970bdd6b663eec")
     require(old.keys() == new.keys(), "Application input paths changed")
-    require({p for p in old if new[p] != old[p]} == {EDIT}, "Unexpected file changes")
+    require({p for p in old if new[p] != old[p]} == NAVIGATION | {EDIT}, "Unexpected file changes")
     inspect_zip(HERE / "SkillPath-R5-source.zip", SOURCE, new)
-    print("Course ZIP verified. 471 original inputs match. Only backup.py line 37 differs.")
+    print("Course ZIP verified. 464 original inputs match. Seven frontend files and backup.py line 37 differ.")
     if args.original:
         inspect_zip(args.original, ORIGINAL, old, original=True)
         print("Original ZIP also verified. All 472 original application inputs match.")

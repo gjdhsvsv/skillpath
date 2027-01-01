@@ -86,6 +86,8 @@ The routine flow received 28 files. A separate burst switched cases and triggere
 <a id="E8"></a>
 ## E8 · Counting independent checks
 
+For the subsequent navigation fix, see the [browser checks and repeat frontend run](targeted-replay.md#navigation-checks).
+
 The full backend run passed 1,559 cases and skipped 16. A 126-case specialist run covered 14 of those skips. Counting only those additions gives **1,573 distinct passes**. Two Linux permission checks remained platform-specific. The frontend suite passed 257 tests. Fourteen independent browser groups captured 141 screenshots. These counts refer to different units.
 
 ## Provenance and scope
