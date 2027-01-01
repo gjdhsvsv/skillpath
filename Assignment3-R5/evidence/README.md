@@ -1,4 +1,8 @@
-# SkillPath R5 · Reproducible findings / 实验附证
+# SkillPath R5 · Reproducible findings
+
+[Report, Chapter 4](../SkillPath-R5.pdf#page=10) · [Design changes](part-ii.md) · [Development reviews](iterations.md) · [Targeted replay](targeted-replay.md) · [Offline exercises](SkillPath-R5-samples.zip)
+
+The practice archive contains an English guide and an updated manifest for that guide. All exercise programs, input data and expected results match the original practice archive. The original Chinese labels are part of the test data.
 
 **How far can one learner get with the material on hand?** Start with a monthly sales report, keep an unfinished solution, then return from a second goal. E1–E4 trace that example through synthetic data. E5–E8 measure what the local system did under repeatable conditions. No participant observations were collected.
 
@@ -20,6 +24,12 @@ Each character in a route string such as `E1.default.by_route.excel-monthly` rep
 | S4 disabled and writes paused | 8 | 16 | 23 | 31 |
 
 The default monthly route has eight chapter matches. Chinese and free leaves two. Skipping file discovery, reading and dictionaries under the Chinese filter starts the learner at header normalization. All five remaining steps have examples. The 49 previews contain 425 step observations across repeated conditions. Coverage describes availability, without judging teaching quality.
+
+### How slide 7 relates to Section 4.2
+
+The [70-step comparison](route-coverage.csv) records the historical R3 change. The HTML table route gained seven examples and the API route gained eleven. Six other routes stayed unchanged. The count of steps without either a chapter or an example fell from 18 to zero. The 16 chapter matches stayed the same. Example-only coverage rose from 36 to 54.
+
+Section 4.2 of the report also examines a different condition. Disabling the broader set of S4 additions in the final prototype leaves 31 gaps across the eight routes. That experiment and the historical change use different baselines.
 
 <a id="E2"></a>
 ## E2 · Following every yuan
@@ -83,4 +93,3 @@ The full backend run passed 1,559 cases and skipped 16. A 126-case specialist ru
 The `sources` object records the relative archive names and SHA-256 digests for two R5 archives and 35 raw members. Archive 03 contains independent checks. Archive 04 contains the implementation experiments. E1–E3 use the content runs, E4 the return and calendar traces, E5 the timed requests, E6 the recovery ledger, E7 the download events and E8 the independent totals.
 
 The extract retains synthetic worksheet rows, outputs, state transitions and timing arrays. It omits accounts, written solutions, personal identifiers and request traces. The original archives are unnecessary for the calculations. A custodian with both archives can also run `python -B evidence/recheck.py --archives R5` from the submission root, replacing `R5` with the folder that contains archives 03 and 04 in their original subfolders, to verify archive and member digests. This optional check compares file identities. It does not replay the application.
-

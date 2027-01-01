@@ -1,6 +1,6 @@
-# Three reviews that changed the implementation · 迭代实证
+# Three reviews that changed the implementation
 
-File locations below refer to the included [course source](../03-Prototype-原型/README.md) after extraction. Early observations refer to superseded test copies. The adverse cases are preserved here as findings, without distributing account data or the earlier builds.
+File locations below refer to the included [course source](../prototype/README.md) after extraction. Early observations refer to superseded test copies. The adverse cases are preserved here as findings, without distributing account data or the earlier builds.
 
 ## A form that implied success
 
@@ -27,6 +27,6 @@ Original difference report SHA-256 `05299fe9386891b7061e34ab24da595376374bee6d61
 
 The [65 recorded negative cases](verifier-cases.json) include omitted scripts, missing acknowledgement fields, a changed key time, duplicate rows and Python optimisation flags. Inspect `correct_rejections` against the length of `cases`. All 65 altered cases were rejected. The original input set remained unchanged.
 
-The verifier in that observation belongs to the **R5 restoration experiment**. The smaller [evidence calculator](recheck.py) and [course source verifier](../03-Prototype-原型/verify.py) serve different purposes. Neither runs a database recovery.
+The verifier in that observation belongs to the **R5 restoration experiment**. The smaller [evidence calculator](recheck.py) and [course source verifier](../prototype/verify.py) serve different purposes. Neither runs a database recovery.
 
-[Agentic development reflection](../06-Agentic-迭代.md) · [Recovery sequence](README.md#E6)
+[Agentic development reflection](../SkillPath-R5.pdf#page=15) · [Recovery sequence](README.md#E6)

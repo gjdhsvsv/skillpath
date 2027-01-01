@@ -1,0 +1,71 @@
+route,step,topic,before_R3,after_R3
+python-basics,1,py.run,Example only,Example only
+python-basics,2,py.values,Example only,Example only
+python-basics,3,py.text,Example only,Example only
+python-basics,4,py.lists,Example only,Example only
+python-basics,5,py.branch,Example only,Example only
+python-basics,6,py.loop,Example only,Example only
+excel-monthly,1,py.files,Chapter,Chapter
+excel-monthly,2,py.read,Chapter,Chapter
+excel-monthly,3,py.dict,Chapter,Chapter
+excel-monthly,4,py.rename,Chapter,Chapter
+excel-monthly,5,py.select,Chapter,Chapter
+excel-monthly,6,py.concat,Chapter,Chapter
+excel-monthly,7,py.check,Chapter,Chapter
+excel-monthly,8,py.export,Chapter,Chapter
+python-fast,1,py.run,Example only,Example only
+python-fast,2,py.values,Example only,Example only
+python-fast,3,py.function,Example only,Example only
+python-fast,4,py.lists,Example only,Example only
+python-fast,5,py.loop,Example only,Example only
+python-fast,6,py.dict,Chapter,Chapter
+python-fast,7,py.records,Example only,Example only
+python-fast,8,py.branch,Example only,Example only
+python-fast,9,py.errors,Example only,Example only
+file-organize,1,py.run,Example only,Example only
+file-organize,2,py.values,Example only,Example only
+file-organize,3,py.text,Example only,Example only
+file-organize,4,py.files,Chapter,Chapter
+file-organize,5,py.pathparts,Example only,Example only
+file-organize,6,py.lists,Example only,Example only
+file-organize,7,py.loop,Example only,Example only
+file-organize,8,py.naming,Example only,Example only
+file-organize,9,py.branch,Example only,Example only
+file-organize,10,py.conflicts,Example only,Example only
+file-organize,11,py.errors,Example only,Example only
+file-organize,12,py.move,Example only,Example only
+sales-analysis,1,py.files,Chapter,Chapter
+sales-analysis,2,py.read,Chapter,Chapter
+sales-analysis,3,py.numeric,Example only,Example only
+sales-analysis,4,py.missing,Example only,Example only
+sales-analysis,5,py.mask,Example only,Example only
+sales-analysis,6,py.conditions,Example only,Example only
+sales-analysis,7,py.group,Example only,Example only
+sales-chart,1,py.files,Chapter,Chapter
+sales-chart,2,py.read,Chapter,Chapter
+sales-chart,3,py.bar,Example only,Example only
+sales-chart,4,py.figure,Example only,Example only
+html-tables,1,py.run,Example only,Example only
+html-tables,2,py.values,Example only,Example only
+html-tables,3,py.text,Gap,Example only
+html-tables,4,py.html,Gap,Example only
+html-tables,5,py.lists,Gap,Example only
+html-tables,6,py.loop,Gap,Example only
+html-tables,7,py.dict,Chapter,Chapter
+html-tables,8,py.records,Gap,Example only
+html-tables,9,py.table,Gap,Example only
+html-tables,10,py.csv,Gap,Example only
+public-api,1,py.run,Example only,Example only
+public-api,2,py.values,Example only,Example only
+public-api,3,py.text,Gap,Example only
+public-api,4,py.dict,Chapter,Chapter
+public-api,5,py.query,Gap,Example only
+public-api,6,py.branch,Gap,Example only
+public-api,7,py.errors,Gap,Example only
+public-api,8,py.http,Gap,Example only
+public-api,9,py.lists,Gap,Example only
+public-api,10,py.json,Gap,Example only
+public-api,11,py.loop,Gap,Example only
+public-api,12,py.records,Gap,Example only
+public-api,13,py.fields,Gap,Example only
+public-api,14,py.csv,Gap,Example only
